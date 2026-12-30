@@ -21,6 +21,7 @@ export type LiveBrowserState = {
   zoom: number
   viewportWidth: number
   viewportHeight: number
+  contentWidth?: number
   activeAction: LiveBrowserAction | null
   error: string | null
 }

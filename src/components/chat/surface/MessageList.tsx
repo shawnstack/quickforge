@@ -12,14 +12,14 @@ import { UserMessage } from './UserMessage'
 import { isRenderableMessage } from './content-parts'
 import { createRenderKeyIndex } from './render-key-index'
 import { CompactionMessage } from './CompactionMessage'
-import { isCompactionMessage } from './compaction-message'
+import { compactionDetailsOf, isCompactionMessage } from './compaction-message'
 import { BotHeartbeatMessage } from './BotHeartbeatMessage'
 import { isBotHeartbeatMessage } from './bot-heartbeat-message'
 import { BotLiveProcessAnchor } from './BotLiveProcessAnchor'
 import { buildBotLiveProcessState } from './bot-live-process'
 import { BackgroundCommandNotice } from './BackgroundCommandNotice'
 import { backgroundCommandNoticeDetailsOf } from './background-command-notice'
-import { isBackgroundCommandMessage } from '../conversation-message-visibility'
+import { isBackgroundCommandMessage, isNonConversationUserMessage } from '../conversation-message-visibility'
 import { ContextCompactionStatusRow } from './ContextCompactionStatusRow'
 import { AssistantWaitingBubble } from './AssistantWaitingBubble'
 import { assistantActionDisplayIndexes } from '../panel-decoration/message-action-visibility'
@@ -66,6 +66,42 @@ export function collectToolResultsById(messages: AgentMessage[]): Map<string, To
 }
 
 type RenderableMessage = Extract<AgentMessage, { role: 'user' | 'user-with-attachments' | 'assistant' }>
+
+function isPrivateMessage(message: unknown): boolean {
+  if (!message || typeof message !== 'object') return false
+  type Flags = { hidden?: boolean; private?: boolean; internal?: boolean }
+  const record = message as Flags & { metadata?: Flags; details?: Flags }
+  return [record, record.metadata, record.details].some((flags) => Boolean(flags?.hidden || flags?.private || flags?.internal))
+}
+
+function hasSystemPrefixText(message: AgentMessage): boolean {
+  const content = (message as { content?: unknown }).content
+  const firstText = typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.find((block) => block && typeof block === 'object' && (block as { type?: unknown }).type === 'text' && typeof (block as { text?: unknown }).text === 'string')?.text
+      : undefined
+  return typeof firstText === 'string' && /^\s*(?:<task-notification[\s>]|\[心跳\])/.test(firstText)
+}
+
+/** 向上回溯本轮对应的真实用户提问；跨过中途压缩消息，遇到系统/内部轮次边界立即停止以防误配。 */
+function findTurnQuestionMessage(sourceMessages: readonly AgentMessage[], assistantIndex: number): AgentMessage | undefined {
+  for (let i = assistantIndex - 1; i >= 0; i -= 1) {
+    const candidate = sourceMessages[i]
+    if (!candidate || (candidate.role !== 'user' && candidate.role !== 'user-with-attachments')) continue
+    if (compactionDetailsOf(candidate) || isCompactionMessage(candidate)) continue
+    if (
+      isNonConversationUserMessage(candidate)
+      || isBotHeartbeatMessage(candidate)
+      || isPrivateMessage(candidate)
+      || hasSystemPrefixText(candidate)
+    ) {
+      return undefined
+    }
+    return candidate
+  }
+  return undefined
+}
 
 export function MessageList({
   messages,
@@ -310,6 +346,11 @@ export function MessageList({
     const isTerminalError = Boolean(isTerminalRow && isErrorMessage(message as unknown as MessageWithUsage))
     const artifactPlan = artifactPlans?.get(rowIndex)
     const artifactRolledBack = Boolean(artifactPlan?.rollbackKey && rolledBackTurns?.has(artifactPlan.rollbackKey))
+    const showActionBar = actionMetadata?.assistantActionIndexes.has(rowIndex) ?? false
+    const exportSessionId = isTerminalRow && actionMetadata?.windowCutsTurn ? undefined : processScopeKey
+    const exportQuestion = showActionBar && exportSessionId
+      ? findTurnQuestionMessage(fullMessages ?? messages, fullMessages ? fullIndex : index)
+      : undefined
     return (
       <AssistantMessage
         key={key}
@@ -323,8 +364,9 @@ export function MessageList({
         processPlan={processPlans?.get(rowIndex)}
         processScopeKey={resolvedScopeKey}
         actionMessageIndex={actionsConfig ? fullIndex : undefined}
-        showActionBar={actionMetadata?.assistantActionIndexes.has(rowIndex) ?? false}
-        exportSessionId={isTerminalRow && actionMetadata?.windowCutsTurn ? undefined : processScopeKey}
+        showActionBar={showActionBar}
+        exportSessionId={exportSessionId}
+        exportQuestion={exportQuestion}
         actionsStreaming={effectiveActionsStreaming}
         isTerminalError={isTerminalError}
         turnErrorRetrying={isTerminalError ? actionMetadata?.turnErrorView.retrying ?? false : false}
@@ -337,6 +379,8 @@ export function MessageList({
     )
   }), [
     items,
+    messages,
+    fullMessages,
     renderKeys,
     messageIndexOffset,
     lastCompactionRow,

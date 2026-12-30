@@ -220,4 +220,61 @@ describe('server browser host', () => {
     expect(harness.launchBrowser).toHaveBeenCalledTimes(2)
     await host.dispose()
   })
+
+  it('supports extended viewport height, 30% zoom floor, and guards contentWidth against stale out-of-order probes', async () => {
+    let pendingResolvers = []
+    let evalCallCount = 0
+    const harness = createFakeCdpHarness()
+    const baseCreate = harness.createCdpClient
+    const createCdpClient = vi.fn((wsUrl) => {
+      const client = baseCreate(wsUrl)
+      const originalSend = client.send.getMockImplementation()
+      client.send.mockImplementation(async (method, params = {}) => {
+        if (method === 'Runtime.evaluate' && typeof params.expression === 'string' && params.expression.includes('scrollWidth') && !params.expression.includes('location.href')) {
+          evalCallCount += 1
+          return new Promise((resolve) => {
+            pendingResolvers.push({ call: evalCallCount, resolve })
+          })
+        }
+        if (method === 'Runtime.evaluate' && typeof params.expression === 'string' && params.expression.includes('location.href')) {
+          client.calls.push({ method, params })
+          return { result: { value: { url: 'https://wide.example/', title: 'Wide', readyState: 'complete', contentWidth: 1440 } } }
+        }
+        return originalSend(method, params)
+      })
+      return client
+    })
+
+    const host = createBrowserHost({
+      detectBrowser: () => ({ available: true, mode: 'launch', executablePath: '/usr/bin/chrome' }),
+      launchBrowser: harness.launchBrowser,
+      createCdpClient,
+      resolveHost: async () => [{ address: '93.184.216.34' }],
+      idleTimeoutMs: 0,
+    })
+
+    await host.navigateManual('https://wide.example/')
+    expect(host.getState().contentWidth).toBe(1440)
+
+    // 放宽后的视口高度与 30% 缩放下限生效
+    const tallState = await host.setViewport({ width: 1440, height: 2100, deviceScaleFactor: 2 })
+    expect(tallState.viewportWidth).toBe(1440)
+    expect(tallState.viewportHeight).toBe(2100)
+
+    const zoomedState = await host.setZoom(30)
+    expect(zoomedState.zoom).toBe(30)
+
+    // 先发后到：第 1 次 setViewport 触发的旧测量晚于第 2 次 setZoom 的新测量返回，不得覆写新值
+    expect(pendingResolvers.length).toBeGreaterThanOrEqual(2)
+    const [firstProbe, secondProbe] = pendingResolvers
+    secondProbe.resolve({ result: { value: 960 } })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(host.getState().contentWidth).toBe(960)
+
+    firstProbe.resolve({ result: { value: 1920 } })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(host.getState().contentWidth).toBe(960)
+
+    await host.dispose()
+  })
 })

@@ -287,6 +287,7 @@ export function SharedConversationPage({ shareId }: { shareId: string }) {
 
       <ChatPanelHost
         agent={agent}
+        sessionTitle={title}
         capabilities={SHARED_CONVERSATION_CHAT_CAPABILITIES}
         revision={0}
         agentAccessMode={workspaceToolsEnabled ? 'full-access' : 'default'}

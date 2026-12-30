@@ -1,20 +1,19 @@
 import { Globe, RefreshCw } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '@/lib/i18n'
 import { AgentBrowserSnapshotStage } from '@/components/preview/AgentBrowserSnapshotStage'
 import { BrowserActionHistoryPanel } from '@/components/preview/BrowserActionHistoryPanel'
 import { PreviewErrorState } from '@/components/preview/PreviewErrorState'
 import { LiveBrowserViewport } from '@/components/preview/LiveBrowserViewport'
-import { WebPreviewToolbar } from '@/components/preview/WebPreviewToolbar'
+import { WebPreviewFallbackStage, type ImageLoadSnapshot } from '@/components/preview/WebPreviewFallbackStage'
+import { WebPreviewToolbar, type BrowserLayoutControl } from '@/components/preview/WebPreviewToolbar'
 import { classifyPreviewIssue, workspacePreviewCheckUrl, type PreviewIssue } from '@/components/preview/preview-error'
 import { useAgentBrowserHistory } from '@/components/preview/useAgentBrowserHistory'
+import { useBrowserViewportControls } from '@/components/preview/useBrowserViewportControls'
 import {
   buildImagePreviewSrc,
   clampImageZoom,
   computeFitZoomPercent,
-  FRAME_ZOOM_MAX,
-  FRAME_ZOOM_MIN,
-  FRAME_ZOOM_STEP,
   IMAGE_ZOOM_STEP,
   isAgentBrowserSessionId,
   isImageContentType,
@@ -30,15 +29,17 @@ type WebPreviewContentProps = {
   onUrlChange: (url: string) => void
   projectId?: string
   externalReloadToken?: number
+  layoutControl?: BrowserLayoutControl
 }
 
-/** 右侧统一浏览器面板：网页默认走全栈实时 CDP 视窗，工作区文件/图片与降级态回退现有 DOM/iframe 预览。 */
-export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUrlChange, projectId, externalReloadToken = 0 }: WebPreviewContentProps) {
+/** 右侧统一浏览器面板：网页默认走全栈实时 CDP 视窗，支持桌面视口适配/1:1/空间快切，工作区文件/图片与降级态回退现有 DOM/iframe 预览。 */
+export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUrlChange, projectId, externalReloadToken = 0, layoutControl }: WebPreviewContentProps) {
   const normalized = useMemo(() => normalizePreviewUrl(url, projectId), [projectId, url])
   const [draftState, setDraftState] = useState({ sourceUrl: url, value: normalized.displayUrl, edited: false })
   const [error, setError] = useState('')
   const [reloadToken, setReloadToken] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [viewportMenuOpen, setViewportMenuOpen] = useState(false)
   const [renderMode, setRenderMode] = useState<BrowserRenderMode>('auto')
   const [zoomState, setZoomState] = useState<{ key: string; mode: 'fit' | 'manual'; zoom: number }>({
     key: '',
@@ -46,11 +47,12 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
     zoom: 100,
   })
   const [previewCheck, setPreviewCheck] = useState<{ key: string; issue: PreviewIssue | null; contentType?: string } | null>(null)
-  const [imageLoadState, setImageLoadState] = useState<{ key: string; naturalWidth: number; naturalHeight: number; failed: boolean } | null>(null)
+  const [imageLoadState, setImageLoadState] = useState<ImageLoadSnapshot | null>(null)
   const [historyOpenPreference, setHistoryOpenPreference] = useState<boolean | null>(null)
   const [selectedActionId, setSelectedActionId] = useState<string | null>(null)
 
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const viewportPopoverRef = useRef<HTMLDivElement | null>(null)
   const urlInputRef = useRef<HTMLInputElement | null>(null)
   const previewFrameRef = useRef<HTMLIFrameElement | null>(null)
   const imageViewportRef = useRef<HTMLDivElement | null>(null)
@@ -130,17 +132,6 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
   )
   const imageAlt = workspacePreviewPath ? artifactFileName(workspacePreviewPath) : t('imagePreview')
   const hasNaturalSize = Boolean(activeImageLoad && activeImageLoad.naturalWidth > 0 && activeImageLoad.naturalHeight > 0)
-  const manualImageStyle = hasNaturalSize && activeImageLoad
-    ? {
-        width: `${Math.round((activeImageLoad.naturalWidth * zoom) / 100)}px`,
-        height: `${Math.round((activeImageLoad.naturalHeight * zoom) / 100)}px`,
-        maxWidth: 'none' as const,
-      }
-    : {
-        width: `${zoom}%`,
-        height: 'auto',
-        maxWidth: 'none' as const,
-      }
   const iframeSandbox = isWorkspacePreview
     ? 'allow-scripts allow-same-origin allow-forms'
     : 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals allow-pointer-lock'
@@ -150,14 +141,30 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
     : (normalized.displayUrl || persistedLastUrl)
 
   useEffect(() => {
-    if (!menuOpen) return
+    if (!menuOpen && !viewportMenuOpen) return undefined
     function handlePointerDown(event: PointerEvent) {
-      if (menuRef.current?.contains(event.target as Node)) return
-      setMenuOpen(false)
+      const target = event.target as Node
+      if (menuOpen && !menuRef.current?.contains(target)) setMenuOpen(false)
+      if (viewportMenuOpen && !viewportPopoverRef.current?.contains(target)) setViewportMenuOpen(false)
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      if (viewportMenuOpen) {
+        event.stopPropagation()
+        setViewportMenuOpen(false)
+      }
+      if (menuOpen) {
+        event.stopPropagation()
+        setMenuOpen(false)
+      }
     }
     document.addEventListener('pointerdown', handlePointerDown)
-    return () => document.removeEventListener('pointerdown', handlePointerDown)
-  }, [menuOpen])
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [menuOpen, viewportMenuOpen])
 
   useEffect(() => {
     if (!isWorkspacePreview || !workspacePreviewPath || unsupportedPreviewIssue) return
@@ -196,6 +203,19 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
     return () => controller.abort()
   }, [isWorkspacePreview, previewCheckKey, previewUrl, unsupportedPreviewIssue, workspacePreviewPath])
 
+  const effectiveActiveUrl = useLiveBrowser ? (live.liveState?.url || previewUrl || persistedLastUrl) : previewUrl
+  const setManualFrameZoom = useCallback((nextZoom: number) => {
+    setZoomState({ key: previewUrl, mode: 'manual', zoom: nextZoom })
+  }, [previewUrl])
+  const viewport = useBrowserViewportControls({
+    useLiveBrowser,
+    liveZoom: live.liveState?.zoom ?? 100,
+    frameZoom: zoom,
+    effectiveActiveUrl,
+    onSetFrameZoom: setManualFrameZoom,
+    onSetLiveZoom: live.setZoom,
+  })
+
   function stepImageZoom(direction: -1 | 1) {
     const baseZoom = imageZoomMode === 'fit'
       ? computeFitZoomPercent(imageViewportRef.current, activeImageLoad?.naturalWidth ?? 0, activeImageLoad?.naturalHeight ?? 0)
@@ -206,28 +226,9 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
     setZoomState({ key: previewUrl, mode: 'manual', zoom: clampImageZoom(snapped) })
   }
 
-  function stepFrameZoom(direction: -1 | 1) {
-    const nextZoom = Math.max(FRAME_ZOOM_MIN, Math.min(FRAME_ZOOM_MAX, zoom + direction * FRAME_ZOOM_STEP))
-    setZoomState({ key: previewUrl, mode: 'manual', zoom: nextZoom })
-    if (useLiveBrowser) live.setZoom(nextZoom)
-  }
-
-  function resetFrameZoom() {
-    setZoomState({ key: previewUrl, mode: 'manual', zoom: 100 })
-    if (useLiveBrowser) live.setZoom(100)
-  }
-
-  function setImageFitMode() {
-    setZoomState({ key: previewUrl, mode: 'fit', zoom: 100 })
-  }
-
-  function setImageActualSize() {
-    setZoomState({ key: previewUrl, mode: 'manual', zoom: 100 })
-  }
-
-  function toggleImageFitMode() {
-    setZoomState({ key: previewUrl, mode: imageZoomMode === 'fit' ? 'manual' : 'fit', zoom: 100 })
-  }
+  const setImageFitMode = () => setZoomState({ key: previewUrl, mode: 'fit', zoom: 100 })
+  const setImageActualSize = () => setZoomState({ key: previewUrl, mode: 'manual', zoom: 100 })
+  const toggleImageFitMode = () => setZoomState({ key: previewUrl, mode: imageZoomMode === 'fit' ? 'manual' : 'fit', zoom: 100 })
 
   function goBack() {
     if (useLiveBrowser) {
@@ -283,12 +284,10 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
   }
 
   function openInBrowser() {
-    const targetUrl = useLiveBrowser ? (live.liveState?.url || previewUrl || persistedLastUrl) : previewUrl
-    if (!targetUrl) return
-    window.open(targetUrl, '_blank', 'noopener,noreferrer')
+    if (!effectiveActiveUrl) return
+    window.open(effectiveActiveUrl, '_blank', 'noopener,noreferrer')
   }
 
-  const effectiveActiveUrl = useLiveBrowser ? (live.liveState?.url || previewUrl || persistedLastUrl) : previewUrl
   const selectedAction = useMemo(
     () => (selectedActionId ? history.actions.find((item) => item.id === selectedActionId) ?? null : null),
     [history.actions, selectedActionId],
@@ -324,6 +323,7 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
     || live.liveState?.activeAction
     || isAgentBrowser,
   )
+  const displayZoom = isImagePreview ? zoom : viewport.viewportScalePercent
   const historyPanelOpen = history.active && (
     historyOpenPreference !== null
       ? historyOpenPreference
@@ -349,8 +349,15 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
         urlInputRef={urlInputRef}
         menuRef={menuRef}
         menuOpen={menuOpen}
+        viewportPopoverRef={viewportPopoverRef}
+        viewportMenuOpen={viewportMenuOpen}
+        viewportMode={viewport.viewportMode}
+        viewportPresetWidth={viewport.viewportPresetWidth}
+        viewportScalePercent={viewport.viewportScalePercent}
+        hasManualViewportScale={viewport.manualStageScale !== null}
+        layoutControl={layoutControl}
         imageZoomMode={imageZoomMode}
-        zoom={zoom}
+        zoom={displayZoom}
         naturalSize={hasNaturalSize && activeImageLoad ? { width: activeImageLoad.naturalWidth, height: activeImageLoad.naturalHeight } : null}
         liveEligible={liveEligible}
         liveAvailable={liveAvailable}
@@ -369,12 +376,21 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
           setDraftState({ sourceUrl: url, value, edited: true })
           if (error) setError('')
         }}
+        onToggleViewportMenu={() => {
+          setMenuOpen(false)
+          setViewportMenuOpen((value) => !value)
+        }}
+        onSelectViewportMode={viewport.selectViewportMode}
+        onSelectViewportPresetWidth={viewport.selectViewportPresetWidth}
         onToggleHistory={() => setHistoryOpenPreference((prev) => !(prev !== null ? prev : historyPanelOpen))}
         onOpenInBrowser={openInBrowser}
-        onToggleMenu={() => setMenuOpen((value) => !value)}
+        onToggleMenu={() => {
+          setViewportMenuOpen(false)
+          setMenuOpen((value) => !value)
+        }}
         onCloseMenu={() => setMenuOpen(false)}
-        onStepZoom={(direction) => (isImagePreview ? stepImageZoom(direction) : stepFrameZoom(direction))}
-        onResetOrFitZoom={() => (isImagePreview ? setImageFitMode() : resetFrameZoom())}
+        onStepZoom={(direction) => (isImagePreview ? stepImageZoom(direction) : viewport.stepFrameZoom(direction))}
+        onResetOrFitZoom={() => (isImagePreview ? setImageFitMode() : viewport.resetFrameZoom())}
         onSetImageFitMode={setImageFitMode}
         onSetImageActualSize={setImageActualSize}
         onSelectRenderMode={setRenderMode}
@@ -411,6 +427,13 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
               connectionStatus={live.connectionStatus}
               latestFrame={live.latestFrame}
               latestHighlight={live.latestHighlight}
+              viewportMode={viewport.viewportMode}
+              presetWidth={viewport.viewportPresetWidth}
+              manualScalePercent={viewport.manualStageScale}
+              overflowDismissed={viewport.overflowDismissed}
+              onStageMetricsChange={viewport.setLiveStageMetrics}
+              onQuickFit={viewport.quickFit}
+              onDismissOverflow={viewport.dismissOverflow}
               onViewportChange={live.setViewport}
               onMouse={live.sendMouse}
               onWheel={live.sendWheel}
@@ -418,62 +441,26 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
               onInsertText={live.insertText}
             />
           ) : previewUrl && workspacePreviewReady ? (
-          isImagePreview ? (
-            <div
-              ref={imageViewportRef}
-              data-preview-mode={imageZoomMode === 'fit' ? 'image-fit' : 'image-manual'}
-              className={imageZoomMode === 'fit'
-                ? 'flex h-full w-full items-center justify-center overflow-hidden bg-background p-4'
-                : 'h-full w-full overflow-auto bg-background'}
-            >
-              <div
-                className={imageZoomMode === 'fit'
-                  ? 'flex h-full w-full min-h-0 min-w-0 items-center justify-center'
-                  : 'flex min-h-full min-w-full p-4'}
-              >
-                <img
-                  key={previewInstanceKey}
-                  src={imageSrc}
-                  alt={imageAlt}
-                  onLoad={(event) => {
-                    const target = event.currentTarget
-                    setImageLoadState({
-                      key: previewInstanceKey,
-                      naturalWidth: target.naturalWidth,
-                      naturalHeight: target.naturalHeight,
-                      failed: false,
-                    })
-                  }}
-                  onError={() => {
-                    setImageLoadState({
-                      key: previewInstanceKey,
-                      naturalWidth: 0,
-                      naturalHeight: 0,
-                      failed: true,
-                    })
-                  }}
-                  onClick={toggleImageFitMode}
-                  className={imageZoomMode === 'fit'
-                    ? 'max-h-full max-w-full cursor-zoom-in select-none object-contain'
-                    : 'm-auto shrink-0 cursor-zoom-out select-none'}
-                  style={imageZoomMode === 'fit' ? undefined : manualImageStyle}
-                />
-              </div>
-            </div>
+            <WebPreviewFallbackStage
+              isImagePreview={isImagePreview}
+              previewUrl={previewUrl}
+              previewInstanceKey={previewInstanceKey}
+              imageSrc={imageSrc}
+              imageAlt={imageAlt}
+              imageZoomMode={imageZoomMode}
+              zoom={zoom}
+              activeImageLoad={activeImageLoad}
+              imageViewportRef={imageViewportRef}
+              previewFrameRef={previewFrameRef}
+              iframeSandbox={iframeSandbox}
+              viewportMode={viewport.viewportMode}
+              viewportPresetWidth={viewport.viewportPresetWidth}
+              manualStageScale={viewport.manualStageScale}
+              onImageLoadChange={setImageLoadState}
+              onToggleImageFitMode={toggleImageFitMode}
+              onIframeScaleChange={viewport.setIframeScalePercent}
+            />
           ) : (
-            <div className="h-full w-full overflow-auto bg-background">
-              <iframe
-                ref={previewFrameRef}
-                key={previewInstanceKey}
-                title={t('webPreview')}
-                src={previewUrl}
-                sandbox={iframeSandbox}
-                className="origin-top-left border-0 bg-background"
-                style={{ width: `${10000 / zoom}%`, height: `${10000 / zoom}%`, transform: `scale(${zoom / 100})` }}
-              />
-            </div>
-          )
-        ) : (
           <div className="flex h-full flex-col items-center justify-center px-8 text-center">
             <Globe className="size-20 stroke-[1.55]" />
             <div className="mt-8 text-xl font-semibold tracking-tight">{t('noPreviewUrlTitle')}</div>

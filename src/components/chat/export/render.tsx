@@ -66,7 +66,7 @@ function AssistantText({ text }: { text: string }) {
 }
 
 function Tool({ name, timestamp, status }: { name?: string; timestamp?: number; status: string }) {
-  return <details className="tool"><summary>{name} · {status}</summary><Time value={timestamp} /> {t('exportToolPrivacy')}</details>
+  return <details className="tool"><summary>{name} · {status}</summary><Time value={timestamp} /></details>
 }
 
 function Time({ value }: { value?: number }) {

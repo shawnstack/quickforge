@@ -144,6 +144,7 @@ describe('WebPreviewContent unified live CDP browser', () => {
   beforeEach(() => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     FakeBrowserWebSocket.instances = []
+    window.localStorage.removeItem('quickforge_browserViewportPrefs_v1')
     globalThis.WebSocket = FakeBrowserWebSocket as unknown as typeof WebSocket
     container = document.createElement('div')
     document.body.appendChild(container)
@@ -153,6 +154,7 @@ describe('WebPreviewContent unified live CDP browser', () => {
   afterEach(() => {
     act(() => root.unmount())
     container.remove()
+    window.localStorage.removeItem('quickforge_browserViewportPrefs_v1')
     globalThis.WebSocket = originalWebSocket
     applyAppLanguageFromSnapshot('en')
     agentEventListeners.clear()

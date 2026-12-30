@@ -114,8 +114,8 @@ components/
 │       ├── AssistantArtifactCards.tsx # React 原生回合产物卡组（`present_files` 单文件卡、`write_file`/`edit_file` 折叠聚合更改卡、回滚/审查/外部打开分裂菜单与全局互斥关闭）；窄屏（≤767px）文件行名称/目录上下堆叠，行内「审查」「打开」收进「⋯」更多菜单，两个菜单共用 `useArtifactOpenMenuBehavior`
 │       ├── artifact-turn-model.ts  # 纯函数回合产物卡投影（`buildTurnArtifactPlans` / `areTurnArtifactPlansEqual`）、同名文件净增减合并与按会话+回合作用域的展开态 LRU 缓存（上限 500）
 │       ├── GoalIterationDivider.tsx # React 原生 Goal 轮次分隔线（复用 `goal-iteration-divider.ts` 纯规则，随 `UserMessage`/`AssistantMessage` 同帧渲染）
-│       ├── ExportAnswerButton.tsx  # 分支旁按需导出本轮最终可见文本，不读取其他轮；与整会话共用脱敏、离线渲染与下载
-│       ├── MessageActionBar.tsx    # React 原生消息底部操作栏（复制带定时反馈与卸载清理、分叉、导出本轮最终回答、编辑/回滚、重试、时间戳）与回合错误行 `TurnErrorLine`（译文、就地重试、升级切换模型、原文折叠）
+│       ├── ExportAnswerButton.tsx  # 分支旁按需导出本轮用户提问与最终可见回答（标题使用当前会话标题，侧边聊天同样可用），不读取其他轮；与整会话共用投影、脱敏、离线渲染与下载
+│       ├── MessageActionBar.tsx    # React 原生消息底部操作栏（复制带定时反馈与卸载清理、分叉、导出本轮问答、编辑/回滚、重试、时间戳）与回合错误行 `TurnErrorLine`（译文、就地重试、升级切换模型、原文折叠）
 │       ├── message-actions-context.ts # 表面级消息动作上下文（`MessageActionsContext`），供 `ChatPanelHost` → `ChatSurface` → `MessageList` 向下分发动作与产物卡回调及能力开关
 │       ├── ProcessGroup.tsx        # React 原生过程折叠组与内层阶段组件（`.quickforge-process-group` / `.quickforge-process-stage` / `ProcessThinkingBlock`），消除命令式 DOM 搬运与释放边界闪烁
 │       ├── process-turn-model.ts   # 纯函数回合投影（`buildTurnProcessPlans`）：将连续 assistant 回合切分为过程时间线、阶段与终答，并通过 WeakMap 复用未变动历史回合的对象引用

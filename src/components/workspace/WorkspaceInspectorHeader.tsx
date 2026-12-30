@@ -1,10 +1,12 @@
-import { Maximize, Minimize, PanelRight, Plus, SquareTerminal } from 'lucide-react'
+import { Download, Loader2, Maximize, Minimize, PanelRight, Plus, SquareTerminal } from 'lucide-react'
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { viewFromPanelKind } from './useInspectorTabs'
+import { useSideChatExport } from './useSideChatExport'
+import type { SideChatAgent } from './side-chat-agent'
 import type { WorkspacePanelTab, WorkspacePanelPrimaryTabKind } from './workspace-inspector-tabs'
 import type { WorkspacePanelTabMeta } from './workspace-panel-tabs'
 import { WorkspaceTabStrip } from './WorkspaceTabStrip'
@@ -35,9 +37,11 @@ type WorkspaceInspectorHeaderProps = {
   onShowGlobalTerminal?: () => void
   onOpenChange: (open: boolean) => void
   toggleFullscreen: (afterExit?: () => void) => void
+  sideChatExport?: { agent: SideChatAgent; revision: number; sessionId?: string; sessionTitle?: string }
 }
 
-export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectName, tabListOpen, setTabListOpen, tabListRef, menuRef, menuOpen, setMenuOpen, draggingPanelTabId, activatePanelTab, closePanelTab, closeOtherPanelTabs, closeAllPanelTabs, handlePanelTabDragStart, finishPanelTabDrag, handlePanelTabDragEnd, openPanelTab, availablePanelTabItems, fullscreen, fullscreenAnimating, globalTerminalOpen, onShowGlobalTerminal, onOpenChange, toggleFullscreen }: WorkspaceInspectorHeaderProps) {
+export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectName, tabListOpen, setTabListOpen, tabListRef, menuRef, menuOpen, setMenuOpen, draggingPanelTabId, activatePanelTab, closePanelTab, closeOtherPanelTabs, closeAllPanelTabs, handlePanelTabDragStart, finishPanelTabDrag, handlePanelTabDragEnd, openPanelTab, availablePanelTabItems, fullscreen, fullscreenAnimating, globalTerminalOpen, onShowGlobalTerminal, onOpenChange, toggleFullscreen, sideChatExport }: WorkspaceInspectorHeaderProps) {
+  const { sideChatExportReady, sideChatExporting, handleExportSideChat } = useSideChatExport(sideChatExport)
   return (
     <div className={cn(
       'flex h-14 shrink-0 items-center gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background pl-3 transition-opacity duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)',
@@ -61,6 +65,21 @@ export function WorkspaceInspectorHeader({ panelTabs, activePanelTab, projectNam
         handlePanelTabDragEnd={handlePanelTabDragEnd}
       />
       <div className="flex shrink-0 items-center gap-1">
+        {activePanelTab?.kind === 'side-chat' && sideChatExport ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            type="button"
+            className="shrink-0 rounded-[10px] text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground disabled:opacity-40"
+            disabled={!sideChatExportReady || sideChatExporting}
+            onClick={handleExportSideChat}
+            aria-label={sideChatExporting ? t('exportBusy') : t('exportHtml')}
+            title={sideChatExporting ? t('exportBusy') : t('exportHtml')}
+            data-quickforge-action="export-side-chat"
+          >
+            {sideChatExporting ? <Loader2 className="size-[18px] animate-spin" /> : <Download className="size-[18px] stroke-[1.85]" />}
+          </Button>
+        ) : null}
         {panelTabs.length > 0 || fullscreen ? (
           <div ref={menuRef} className="relative shrink-0">
             <Button

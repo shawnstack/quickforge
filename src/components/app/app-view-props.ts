@@ -338,6 +338,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     project: agentManager.currentToolProject,
     worktreePath: workspace.activeWorktreePath,
     sessionId: agentManager.currentSessionId,
+    sessionTitle: sessionTitle(agentManager.currentTitle),
     botProcessAgent: agentManager.agent,
     open: workspaceInspectorOpen,
     onOpenChange: handleWorkspaceInspectorOpenChange,

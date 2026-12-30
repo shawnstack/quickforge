@@ -3,8 +3,17 @@ import type { RefObject } from 'react'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { BrowserViewportPopover } from '@/components/preview/BrowserViewportPopover'
 import { WebPreviewMoreMenu } from '@/components/preview/WebPreviewMoreMenu'
 import type { BrowserRenderMode } from '@/components/preview/useLiveBrowserSession'
+import type { BrowserViewportMode } from '@/components/preview/web-preview-utils'
+import type { InspectorSpaceMode } from '@/components/workspace/useInspectorLayout'
+
+export type BrowserLayoutControl = {
+  mode: InspectorSpaceMode
+  canWide: boolean
+  onSelectMode: (mode: InspectorSpaceMode) => void
+}
 
 type WebPreviewToolbarProps = {
   useLiveBrowser: boolean
@@ -18,6 +27,13 @@ type WebPreviewToolbarProps = {
   urlInputRef: RefObject<HTMLInputElement | null>
   menuRef: RefObject<HTMLDivElement | null>
   menuOpen: boolean
+  viewportPopoverRef: RefObject<HTMLDivElement | null>
+  viewportMenuOpen: boolean
+  viewportMode: BrowserViewportMode
+  viewportPresetWidth: number
+  viewportScalePercent: number
+  hasManualViewportScale: boolean
+  layoutControl?: BrowserLayoutControl
   imageZoomMode: 'fit' | 'manual'
   zoom: number
   naturalSize: { width: number; height: number } | null
@@ -35,6 +51,9 @@ type WebPreviewToolbarProps = {
   onInputFocus: () => void
   onInputBlur: () => void
   onDraftChange: (value: string) => void
+  onToggleViewportMenu: () => void
+  onSelectViewportMode: (mode: BrowserViewportMode) => void
+  onSelectViewportPresetWidth: (width: number) => void
   onToggleHistory: () => void
   onOpenInBrowser: () => void
   onToggleMenu: () => void
@@ -46,7 +65,7 @@ type WebPreviewToolbarProps = {
   onSelectRenderMode: (mode: BrowserRenderMode) => void
 }
 
-/** 浏览器面板顶部导航栏：承载前进/后退/刷新、地址栏、AI 会话徽标、操作记录开关与更多菜单。 */
+/** 浏览器面板顶部导航栏：承载前进/后退/刷新、地址栏、视口适配胶囊、空间布局快切与更多菜单。 */
 export function WebPreviewToolbar({
   useLiveBrowser,
   isAgentBrowser,
@@ -59,6 +78,13 @@ export function WebPreviewToolbar({
   urlInputRef,
   menuRef,
   menuOpen,
+  viewportPopoverRef,
+  viewportMenuOpen,
+  viewportMode,
+  viewportPresetWidth,
+  viewportScalePercent,
+  hasManualViewportScale,
+  layoutControl,
   imageZoomMode,
   zoom,
   naturalSize,
@@ -76,6 +102,9 @@ export function WebPreviewToolbar({
   onInputFocus,
   onInputBlur,
   onDraftChange,
+  onToggleViewportMenu,
+  onSelectViewportMode,
+  onSelectViewportPresetWidth,
   onToggleHistory,
   onOpenInBrowser,
   onToggleMenu,
@@ -86,6 +115,16 @@ export function WebPreviewToolbar({
   onSetImageActualSize,
   onSelectRenderMode,
 }: WebPreviewToolbarProps) {
+  const spaceOptions: Array<{ mode: InspectorSpaceMode; label: string; title: string }> = layoutControl
+    ? [
+        { mode: 'normal', label: t('liveBrowserSpaceNormal'), title: t('liveBrowserSpaceNormalTooltip') },
+        ...(layoutControl.canWide
+          ? [{ mode: 'wide' as const, label: t('liveBrowserSpaceWide'), title: t('liveBrowserSpaceWideTooltip') }]
+          : []),
+        { mode: 'fullscreen', label: t('liveBrowserSpaceFullscreen'), title: t('liveBrowserSpaceFullscreenTooltip') },
+      ]
+    : []
+
   return (
     <div className="flex shrink-0 flex-col gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] p-3">
       <form
@@ -130,7 +169,7 @@ export function WebPreviewToolbar({
         >
           {useLiveBrowser && isLoading ? <Square className="size-3.5" /> : <RefreshCw className="size-4" />}
         </Button>
-        <label className="mx-auto flex h-9 min-w-0 max-w-xl flex-1 items-center gap-2 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/30 px-3 text-sm transition-colors focus-within:border-ring focus-within:bg-background">
+        <label className="mx-auto flex h-9 min-w-[96px] max-w-xl flex-1 items-center gap-2 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/30 px-3 text-sm transition-colors focus-within:border-ring focus-within:bg-background">
           <span className="sr-only">{t('previewUrl')}</span>
           {isAgentBrowser ? (
             <span
@@ -152,6 +191,51 @@ export function WebPreviewToolbar({
             className="min-w-0 flex-1 bg-transparent text-center text-sm outline-none"
           />
         </label>
+        {!isImagePreview ? (
+          <BrowserViewportPopover
+            popoverRef={viewportPopoverRef}
+            open={viewportMenuOpen}
+            mode={viewportMode}
+            presetWidth={viewportPresetWidth}
+            scalePercent={viewportScalePercent}
+            hasManualScale={hasManualViewportScale}
+            onToggleOpen={onToggleViewportMenu}
+            onSelectMode={onSelectViewportMode}
+            onSelectPresetWidth={onSelectViewportPresetWidth}
+            onStepZoom={onStepZoom}
+            onResetZoom={onResetOrFitZoom}
+          />
+        ) : null}
+        {!isImagePreview && layoutControl && spaceOptions.length > 0 ? (
+          <div
+            data-browser-space-switcher="true"
+            role="group"
+            aria-label={t('liveBrowserSpaceModeLabel')}
+            className="hidden shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5 md:inline-flex"
+          >
+            {spaceOptions.map((option) => {
+              const active = layoutControl.mode === option.mode
+              return (
+                <button
+                  key={option.mode}
+                  type="button"
+                  data-browser-space-option={option.mode}
+                  aria-pressed={active}
+                  title={option.title}
+                  onClick={() => layoutControl.onSelectMode(option.mode)}
+                  className={cn(
+                    'h-7 rounded-md border px-2 text-[11.5px] transition-colors whitespace-nowrap',
+                    active
+                      ? 'border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background font-medium text-foreground'
+                      : 'border-transparent text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
         {historyActive ? (
           <Button
             type="button"

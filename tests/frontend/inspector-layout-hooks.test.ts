@@ -21,6 +21,9 @@ type Layout = {
   resizeByKeyboard: (delta: number) => void
   startNavResizing: (event: Pointer) => void; navResize: (event: Pointer) => void; stopNavResizing: (event: Pointer) => void
   toggleFullscreen: (afterExit?: () => void) => void
+  spaceMode: 'normal' | 'wide' | 'fullscreen'
+  setSpaceMode: (mode: 'normal' | 'wide' | 'fullscreen') => void
+  canWideSplit: boolean
 }
 function inputs() { return { open: true, onFullscreenChange: vi.fn(), leftSidebarWidth: 240, conversationMinWidth: 440, activePanelTab: undefined as { kind: string } | undefined, activeReaderTabId: undefined as string | undefined } }
 let lifecycle: HookLifecycle
@@ -153,4 +156,34 @@ it('preserves fullscreen animation geometry, Escape exit and delayed afterExit c
   lifecycle.unmount()
   expect(document.removeEventListener).toHaveBeenCalledWith('keydown', expect.any(Function))
   expect(props.onFullscreenChange).toHaveBeenLastCalledWith(false)
+})
+
+it('switches between normal, wide split, and fullscreen space modes while remembering prior normal width', async () => {
+  const props = inputs(); const render = () => lifecycle.render(() => useLayout(props)); const node = aside()
+  render().asideRef.current = node.element
+  await flushPromises(); frame(); render()
+  expect(render().canWideSplit).toBe(true)
+  expect(render().spaceMode).toBe('normal')
+  expect(render().width).toBe(380)
+
+  // 切宽屏分屏并记住之前的 380px
+  render().setSpaceMode('wide'); render()
+  expect(render().width).toBe(919)
+  expect(render().spaceMode).toBe('wide')
+
+  // 切回侧栏恢复记住的 380px
+  render().setSpaceMode('normal'); render()
+  expect(render().width).toBe(380)
+  expect(render().spaceMode).toBe('normal')
+
+  // 切全屏再切宽屏，退出全屏后落地到宽屏宽度
+  render().setSpaceMode('fullscreen'); frame()
+  node.animations[0].onfinish?.(); render(); frame(); frame()
+  expect(render().spaceMode).toBe('fullscreen')
+
+  render().setSpaceMode('wide'); frame()
+  node.animations[1].onfinish?.(); render(); frame(); frame()
+  expect(render().fullscreen).toBe(false)
+  expect(render().width).toBe(919)
+  expect(render().spaceMode).toBe('wide')
 })

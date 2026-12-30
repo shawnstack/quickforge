@@ -13,7 +13,7 @@
 body { margin: 0; color: var(--foreground); background: var(--background); font: 14px/1.625 system-ui, sans-serif; overflow-wrap: anywhere; }
 main { margin: auto; padding: 24px clamp(14px,4vw,36px) 60px; max-width: var(--quickforge-chat-content-max-width, 900px); }
 main > header { padding-bottom: 16px; border-bottom: 1px solid var(--border); }
-main > header h1 { font-size: 1.3rem; margin: 0 0 6px; }
+main > header h1 { font-size: 1.3rem; margin: 0; }
 article { margin: 26px 0; min-width: 0; }
 article > header { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 8px; }
 article > header svg { padding: 4px; border-radius: 50%; background: var(--muted); }

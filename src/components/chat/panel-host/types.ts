@@ -55,6 +55,7 @@ export type SideChatComposerDraftMemory = {
 export type ChatPanelHostSessionProps = {
   mode?: 'main' | 'side-chat'
   agent: AgentLike | null
+  sessionTitle?: string
   sideChatInputMemory?: SideChatComposerDraftMemory
   revision: number
   agentAccessMode: AgentAccessMode
@@ -181,6 +182,7 @@ export function normalizeHostProps(raw: ChatPanelHostBaseProps) {
   return {
     mode: raw.mode ?? 'main',
     agent: raw.agent,
+    sessionTitle: raw.sessionTitle,
     sideChatInputMemory: raw.sideChatInputMemory,
     revision: raw.revision,
     agentAccessMode: raw.agentAccessMode,

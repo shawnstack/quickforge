@@ -2,112 +2,22 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { CdpTimeoutError } from './cdp-client.mjs'
+import {
+  CONSOLE_ERROR_BUFFER,
+  LOAD_TIMEOUT_MS,
+  MODIFIER_BITS,
+  MOUSE_BUTTON_BITS,
+  pruneOldScreenshots,
+  quadCenter,
+  resolveKeySpec,
+  sleep,
+  truncate,
+  TYPE_SETTLE_MS,
+} from './page-actions-helpers.mjs'
 import { buildSnapshot, resolveRef } from './page-snapshot.mjs'
-
-const LOAD_TIMEOUT_MS = 20_000
-const TYPE_SETTLE_MS = 40
-const MAX_EVALUATE_CHARS = 8_000
-const CONSOLE_ERROR_BUFFER = 5
-const MAX_SAVED_SCREENSHOTS = 50
-
-const KEY_TABLE = {
-  Enter: { key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' },
-  Tab: { key: 'Tab', code: 'Tab', keyCode: 9 },
-  Escape: { key: 'Escape', code: 'Escape', keyCode: 27 },
-  Backspace: { key: 'Backspace', code: 'Backspace', keyCode: 8 },
-  Delete: { key: 'Delete', code: 'Delete', keyCode: 46 },
-  ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
-  ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
-  ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
-  ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
-  Home: { key: 'Home', code: 'Home', keyCode: 36 },
-  End: { key: 'End', code: 'End', keyCode: 35 },
-  PageUp: { key: 'PageUp', code: 'PageUp', keyCode: 33 },
-  PageDown: { key: 'PageDown', code: 'PageDown', keyCode: 34 },
-  Space: { key: ' ', code: 'Space', keyCode: 32, text: ' ' },
-}
-
-const PUNCTUATION_KEY_CODES = {
-  '-': { code: 'Minus', keyCode: 189 },
-  '=': { code: 'Equal', keyCode: 187 },
-  '[': { code: 'BracketLeft', keyCode: 219 },
-  ']': { code: 'BracketRight', keyCode: 221 },
-  '\\': { code: 'Backslash', keyCode: 220 },
-  ';': { code: 'Semicolon', keyCode: 186 },
-  "'": { code: 'Quote', keyCode: 222 },
-  ',': { code: 'Comma', keyCode: 188 },
-  '.': { code: 'Period', keyCode: 190 },
-  '/': { code: 'Slash', keyCode: 191 },
-  '`': { code: 'Backquote', keyCode: 192 },
-}
-
-const MODIFIER_BITS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }
-const MOUSE_BUTTON_BITS = { left: 1, right: 2, middle: 4 }
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 function rethrowIfCdpTimeout(error) {
   if (error instanceof CdpTimeoutError) throw error
-}
-
-function resolveKeySpec(key) {
-  if (typeof key !== 'string' || !key) return null
-  if (KEY_TABLE[key]) return KEY_TABLE[key]
-  if (key.length !== 1) return null
-  if (/^[a-z]$/i.test(key)) {
-    const upper = key.toUpperCase()
-    return { key, code: `Key${upper}`, keyCode: upper.charCodeAt(0), text: key }
-  }
-  if (/^[0-9]$/.test(key)) {
-    return { key, code: `Digit${key}`, keyCode: key.charCodeAt(0), text: key }
-  }
-  const punct = PUNCTUATION_KEY_CODES[key]
-  if (punct) {
-    return { key, code: punct.code, keyCode: punct.keyCode, text: key }
-  }
-  return { key, code: key, keyCode: key.toUpperCase().charCodeAt(0), text: key }
-}
-
-function quadCenter(quads) {
-  const quad = Array.isArray(quads) ? quads[0] : null
-  if (!Array.isArray(quad) || quad.length < 8) return null
-  const xs = [quad[0], quad[2], quad[4], quad[6]]
-  const ys = [quad[1], quad[3], quad[5], quad[7]]
-  return {
-    x: xs.reduce((sum, value) => sum + value, 0) / xs.length,
-    y: ys.reduce((sum, value) => sum + value, 0) / ys.length,
-  }
-}
-
-function truncate(value, max = MAX_EVALUATE_CHARS) {
-  const text = typeof value === 'string' ? value : String(value ?? '')
-  return text.length > max ? `${text.slice(0, max)}\n… [truncated ${text.length - max} characters]` : text
-}
-
-async function pruneOldScreenshots(dir, maxFiles = MAX_SAVED_SCREENSHOTS) {
-  try {
-    const entries = await fs.readdir(dir)
-    const shotNames = entries.filter((name) => name.startsWith('browser-') && name.endsWith('.png'))
-    if (shotNames.length <= maxFiles) return
-    const stats = await Promise.all(
-      shotNames.map(async (name) => {
-        const fullPath = path.join(dir, name)
-        try {
-          const stat = await fs.stat(fullPath)
-          return { fullPath, mtimeMs: stat.mtimeMs }
-        } catch {
-          return null
-        }
-      }),
-    )
-    const sorted = stats.filter(Boolean).sort((a, b) => b.mtimeMs - a.mtimeMs)
-    const stale = sorted.slice(maxFiles)
-    await Promise.all(stale.map((item) => fs.unlink(item.fullPath).catch(() => {})))
-  } catch {
-    return
-  }
 }
 
 /** 纯 CDP 页面动作层：不依赖 Electron webContents，统一服务于桌面端与 npm/Web 端。 */
@@ -127,6 +37,8 @@ export class PageActions {
     this.isLoading = false
     this.canGoBack = false
     this.canGoForward = false
+    this.contentWidth = 0
+    this.contentWidthEpoch = 0
     this.mainFrameId = null
     this.bindEvents()
   }
@@ -144,12 +56,15 @@ export class PageActions {
     this.cdp.on('Page.frameStartedLoading', (params) => {
       if (this.mainFrameId && params?.frameId && params.frameId !== this.mainFrameId) return
       this.isLoading = true
+      this.resetContentWidth()
       this.notifyStateChange()
     })
     this.cdp.on('Page.frameStoppedLoading', (params) => {
       if (this.mainFrameId && params?.frameId && params.frameId !== this.mainFrameId) return
       this.isLoading = false
-      void this.syncNavigationState().catch(() => {})
+      void this.syncNavigationState()
+        .then(() => this.measureContentWidth())
+        .catch(() => {})
     })
     this.cdp.on('Page.frameNavigated', (params) => {
       if (params?.frame?.parentId) return
@@ -157,6 +72,7 @@ export class PageActions {
       if (typeof params?.frame?.url === 'string' && params.frame.url !== 'about:blank') {
         this.currentUrl = params.frame.url
       }
+      this.resetContentWidth()
       this.invalidateSnapshot()
       void this.syncNavigationState().catch(() => {})
     })
@@ -206,6 +122,31 @@ export class PageActions {
     return [...this.consoleErrors]
   }
 
+  resetContentWidth() {
+    this.contentWidthEpoch += 1
+    this.contentWidth = 0
+  }
+
+  /** 轻量探测文档水平滚动宽度，带代次守卫防止旧测量结果覆盖新页面或新视口。 */
+  async measureContentWidth() {
+    if (!this.cdp?.attached) return 0
+    const epoch = ++this.contentWidthEpoch
+    try {
+      const measured = await this.evaluateRaw(
+        'Math.round(Math.max(document.documentElement?.scrollWidth || 0, document.body?.scrollWidth || 0))',
+      )
+      if (epoch !== this.contentWidthEpoch || !this.cdp?.attached) return this.contentWidth
+      const nextWidth = Number.isFinite(Number(measured)) && Number(measured) > 0 ? Math.round(Number(measured)) : 0
+      if (nextWidth !== this.contentWidth) {
+        this.contentWidth = nextWidth
+        this.notifyStateChange()
+      }
+      return this.contentWidth
+    } catch {
+      return this.contentWidth
+    }
+  }
+
   state() {
     return {
       url: this.currentUrl,
@@ -215,6 +156,7 @@ export class PageActions {
       canGoForward: this.canGoForward,
       generation: this.generation,
       hasSnapshot: Boolean(this.snapshot),
+      contentWidth: this.contentWidth,
     }
   }
 
@@ -241,10 +183,17 @@ export class PageActions {
   }
 
   async docInfo() {
-    const info = await this.evaluateRaw('({ url: location.href, title: document.title, readyState: document.readyState })')
+    const epoch = ++this.contentWidthEpoch
+    const info = await this.evaluateRaw(
+      '({ url: location.href, title: document.title, readyState: document.readyState, contentWidth: Math.round(Math.max(document.documentElement?.scrollWidth || 0, document.body?.scrollWidth || 0)) })',
+    )
     if (info && typeof info === 'object') {
       if (typeof info.url === 'string' && info.url !== 'about:blank') this.currentUrl = info.url
       if (typeof info.title === 'string') this.currentTitle = info.title
+      if (epoch === this.contentWidthEpoch) {
+        const measured = Number(info.contentWidth)
+        if (Number.isFinite(measured) && measured > 0) this.contentWidth = Math.round(measured)
+      }
       return info
     }
     return { url: this.currentUrl, title: this.currentTitle, readyState: 'unknown' }
@@ -268,6 +217,7 @@ export class PageActions {
     await this.ensureEnabled()
     this.isLoading = true
     this.currentUrl = url
+    this.resetContentWidth()
     this.notifyStateChange()
     const loaded = this.cdp.waitForEvent('Page.loadEventFired', { timeoutMs: LOAD_TIMEOUT_MS })
     let result

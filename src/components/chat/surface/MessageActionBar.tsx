@@ -193,7 +193,7 @@ export const MessageActionBar = memo(function MessageActionBar({
         />
       ) : null}
       {showFork && finalAnswer ? (
-        <ExportAnswerButton answer={finalAnswer} timestamp={timestamp} className={ACTION_BUTTON_CLASS} disabled={config.historyActionsDisabled} />
+        <ExportAnswerButton answer={finalAnswer} timestamp={timestamp} title={config.sessionTitle} className={ACTION_BUTTON_CLASS} disabled={false} />
       ) : null}
       {isAssistant && processToggle ? (
         <button

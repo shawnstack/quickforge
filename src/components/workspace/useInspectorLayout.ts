@@ -12,11 +12,14 @@ function getDesktopTitlebarHeight() {
 export const WORKSPACE_INSPECTOR_MIN_WIDTH = 340
 export const INSPECTOR_KEYBOARD_RESIZE_STEP = 16
 const WORKSPACE_INSPECTOR_DEFAULT_WIDTH = 380
-const WORKSPACE_INSPECTOR_MAX_WIDTH = 1200
+const WORKSPACE_INSPECTOR_MAX_WIDTH = 1440
 const WORKSPACE_INSPECTOR_MAX_VIEWPORT_RATIO = 0.75
 
 const WORKSPACE_INSPECTOR_AUTO_EXPAND_WIDTH = 640
+const WORKSPACE_INSPECTOR_WIDE_TOLERANCE_PX = 24
 const WORKSPACE_INSPECTOR_WIDTH_STORAGE_KEY = 'quickforge_workspaceInspectorWidth_v2'
+
+export type InspectorSpaceMode = 'normal' | 'wide' | 'fullscreen'
 const WORKSPACE_NAV_WIDTH_STORAGE_KEY = 'quickforge_workspaceNavWidth_v1'
 export const NAV_PANEL_MIN_WIDTH = 140
 const NAV_PANEL_DEFAULT_WIDTH = 200
@@ -84,8 +87,9 @@ export function useInspectorLayoutState({ open, leftSidebarWidth, conversationMi
   const resizeFrameRef = useRef<number | null>(null)
   const fullscreenAnimationRef = useRef<Animation | null>(null)
   const fullscreenExitActionRef = useRef<(() => void) | null>(null)
+  const normalWidthBeforeWideRef = useRef<number | null>(null)
   const previousBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
-  return { leftWidth, setLeftWidth, isNavResizing, setIsNavResizing, mounted, setMounted, visible, setVisible, narrowViewport, setNarrowViewport, mobileOverlay, width, setWidth, isResizing, setIsResizing, fullscreen, setFullscreen, fullscreenAnimating, setFullscreenAnimating, asideRef, navResizeDragRef, navResizeFrameRef, resizeDragRef, resizeFrameRef, fullscreenAnimationRef, fullscreenExitActionRef, previousBodyStyleRef }
+  return { leftWidth, setLeftWidth, isNavResizing, setIsNavResizing, mounted, setMounted, visible, setVisible, narrowViewport, setNarrowViewport, mobileOverlay, width, setWidth, isResizing, setIsResizing, fullscreen, setFullscreen, fullscreenAnimating, setFullscreenAnimating, asideRef, navResizeDragRef, navResizeFrameRef, resizeDragRef, resizeFrameRef, fullscreenAnimationRef, fullscreenExitActionRef, normalWidthBeforeWideRef, previousBodyStyleRef }
 }
 
 type LayoutOptions = ReturnType<typeof useInspectorLayoutState> & { open: boolean; onFullscreenChange?: (fullscreen: boolean) => void; leftSidebarWidth: number; conversationMinWidth: number; activePanelTab?: WorkspacePanelTab; activeReaderTabId?: string }
@@ -169,7 +173,7 @@ export function useInspectorWidth({ visible, mobileOverlay, width, setWidth, ful
   return { expandInspectorToMax }
 }
 
-export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavResizing, width, setWidth, setIsResizing, fullscreen, setFullscreen, setFullscreenAnimating, asideRef, navResizeDragRef, navResizeFrameRef, resizeDragRef, resizeFrameRef, fullscreenAnimationRef, fullscreenExitActionRef, previousBodyStyleRef, onFullscreenChange, leftSidebarWidth, conversationMinWidth }: LayoutOptions) {
+export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavResizing, width, setWidth, setIsResizing, fullscreen, setFullscreen, setFullscreenAnimating, asideRef, navResizeDragRef, navResizeFrameRef, resizeDragRef, resizeFrameRef, fullscreenAnimationRef, fullscreenExitActionRef, normalWidthBeforeWideRef, previousBodyStyleRef, onFullscreenChange, leftSidebarWidth, conversationMinWidth }: LayoutOptions) {
   function startResizing(event: React.PointerEvent<HTMLDivElement>) {
     resizeDragRef.current = { startX: event.clientX, startWidth: width, currentWidth: width }
     previousBodyStyleRef.current = {
@@ -392,6 +396,48 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
     })
   }, [asideRef, conversationMinWidth, fullscreen, fullscreenAnimationRef, fullscreenExitActionRef, leftSidebarWidth, onFullscreenChange, setFullscreen, setFullscreenAnimating, width])
 
+  const maxSplitWidth = getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth)
+  const canWideSplit = maxSplitWidth > WORKSPACE_INSPECTOR_AUTO_EXPAND_WIDTH + 40
+  const spaceMode: InspectorSpaceMode = fullscreen
+    ? 'fullscreen'
+    : (canWideSplit && width >= maxSplitWidth - WORKSPACE_INSPECTOR_WIDE_TOLERANCE_PX ? 'wide' : 'normal')
+
+  const setSpaceMode = useCallback((nextMode: InspectorSpaceMode) => {
+    const targetWideWidth = getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth)
+    const resolveNormalWidth = () => {
+      const remembered = normalWidthBeforeWideRef.current
+      const fallback = clampInspectorWidth(WORKSPACE_INSPECTOR_AUTO_EXPAND_WIDTH, leftSidebarWidth, conversationMinWidth)
+      if (remembered !== null && remembered < targetWideWidth - WORKSPACE_INSPECTOR_WIDE_TOLERANCE_PX) {
+        return clampInspectorWidth(remembered, leftSidebarWidth, conversationMinWidth)
+      }
+      return fallback
+    }
+
+    if (nextMode === 'fullscreen') {
+      if (!fullscreen) toggleFullscreen()
+      return
+    }
+
+    if (nextMode === 'wide') {
+      if (width < targetWideWidth - WORKSPACE_INSPECTOR_WIDE_TOLERANCE_PX) {
+        normalWidthBeforeWideRef.current = width
+      }
+      if (fullscreen) {
+        toggleFullscreen(() => setWidth(targetWideWidth))
+      } else {
+        setWidth(targetWideWidth)
+      }
+      return
+    }
+
+    const restored = resolveNormalWidth()
+    if (fullscreen) {
+      toggleFullscreen(() => setWidth(restored))
+    } else if (width !== restored) {
+      setWidth(restored)
+    }
+  }, [conversationMinWidth, fullscreen, leftSidebarWidth, normalWidthBeforeWideRef, setWidth, toggleFullscreen, width])
+
   useEffect(() => {
     if (!fullscreen) return undefined
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -417,5 +463,5 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
       previousBodyStyleRef.current = null
     }
   }, [asideRef, fullscreenAnimationRef, navResizeFrameRef, previousBodyStyleRef, resizeFrameRef])
-  return { startResizing, resize, stopResizing, resizeByKeyboard, startNavResizing, navResize, stopNavResizing, toggleFullscreen }
+  return { startResizing, resize, stopResizing, resizeByKeyboard, startNavResizing, navResize, stopNavResizing, toggleFullscreen, spaceMode, setSpaceMode, canWideSplit }
 }

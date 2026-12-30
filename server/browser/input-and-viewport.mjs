@@ -1,13 +1,13 @@
 export const DEFAULT_VIEWPORT = { width: 1024, height: 768, deviceScaleFactor: 2 }
-export const MIN_ZOOM = 50
+export const MIN_ZOOM = 30
 export const MAX_ZOOM = 200
 
 const MIN_VIEWPORT_WIDTH = 320
 const MAX_VIEWPORT_WIDTH = 2560
 const MIN_VIEWPORT_HEIGHT = 200
-const MAX_VIEWPORT_HEIGHT = 1600
+const MAX_VIEWPORT_HEIGHT = 2400
 const MAX_SCREENCAST_WIDTH = 3840
-const MAX_SCREENCAST_HEIGHT = 2400
+const MAX_SCREENCAST_HEIGHT = 2880
 
 export const ACTION_LABELS = {
   navigate: 'Navigating',

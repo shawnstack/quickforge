@@ -42,6 +42,7 @@ type WorkspaceInspectorProps = {
   project?: ProjectInfo
   worktreePath?: string
   sessionId?: string
+  sessionTitle?: string
   runtimeScopeId: string
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -79,7 +80,7 @@ const MOBILE_DESKTOP_ONLY_PANEL_KINDS = new Set<WorkspacePanelTab['kind']>([
   'side-chat',
 ])
 
-export function WorkspaceInspector({ goalBinding, project, worktreePath, sessionId, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenGitWorkbench, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, botProcessAgent, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false, hideFileChanges = false }: WorkspaceInspectorProps) {
+export function WorkspaceInspector({ goalBinding, project, worktreePath, sessionId, sessionTitle, runtimeScopeId, open, onOpenChange, onOpenCommitPush, onOpenGitWorkbench, onOpenProjectInExplorer, onOpenProjectInVSCode, onOpenProjectInIDEA, onPreviewArtifact, request, onRequestHandled, artifacts = [], pendingTerminalCommand, onPendingTerminalCommandHandled, globalTerminalOpen = false, onShowGlobalTerminal, sideChatAgent, sideChatInputMemory, sideChatRevision, sideChatEnabled, botProcessAgent, backgroundTasks = [], onStopBackgroundTask, onOpenBackgroundTaskLog, onClearSideChat, onFullscreenChange, conversationMinWidth = 440, leftSidebarWidth = 0, isMobileViewport = false, hideFileChanges = false }: WorkspaceInspectorProps) {
   const gitState = useInspectorGitState()
   const { setChanges, setGitBranch, setIsGitRepository, setGitLoadStatus, setGitError, gitControllerRef } = gitState
 
@@ -320,7 +321,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
     tree.revealPath(filePath)
   }
 
-  const { startResizing, resize, stopResizing, resizeByKeyboard, startNavResizing, navResize, stopNavResizing, toggleFullscreen } = useInspectorLayoutActions({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
+  const { startResizing, resize, stopResizing, resizeByKeyboard, startNavResizing, navResize, stopNavResizing, toggleFullscreen, spaceMode, setSpaceMode, canWideSplit } = useInspectorLayoutActions({ ...layoutState, open, onFullscreenChange, leftSidebarWidth, conversationMinWidth, activePanelTab: activePanelTab, activeReaderTabId: activeReaderTabId })
 
   if (!mounted) return null
 
@@ -407,8 +408,8 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
             fullscreenAnimating={fullscreenAnimating}
             globalTerminalOpen={globalTerminalOpen}
             onShowGlobalTerminal={onShowGlobalTerminal}
-            onOpenChange={onOpenChange}
-            toggleFullscreen={toggleFullscreen}
+            onOpenChange={onOpenChange} toggleFullscreen={toggleFullscreen}
+            sideChatExport={{ agent: sideChatAgent, revision: sideChatRevision, sessionId, sessionTitle }}
           />
         )}
 
@@ -437,21 +438,18 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
           ) : activePanelTab.kind === 'workflow' ? (
             <WorkflowRunDetailContent payload={activePanelTab.workflowRun} />
           ) : activePanelTab.kind === 'side-chat' ? (
-            <SideChatTabContent
-              agent={sideChatAgent}
-              inputMemory={sideChatInputMemory}
-              revision={sideChatRevision}
-            />
+            <SideChatTabContent agent={sideChatAgent} sessionTitle={sessionTitle} inputMemory={sideChatInputMemory} revision={sideChatRevision} />
           ) : activePanelTab.kind === 'browser' ? (
             <WebPreviewContent
               key={`${activePanelTab.id}:${activePanelTab.browserSessionId || 'user-browser'}`}
               url={activePanelTab.url || ''}
-               browserSessionId={activePanelTab.browserSessionId || 'user-browser'}
+              browserSessionId={activePanelTab.browserSessionId || 'user-browser'}
               onUrlChange={(url) => {
                 updatePanelTab(activePanelTab.id, (tab) => ({ ...tab, url }))
               }}
               projectId={project?.id}
               externalReloadToken={activePanelTab.reloadNonce}
+              layoutControl={!isMobileViewport && !mobileOverlay ? { mode: spaceMode, canWide: canWideSplit, onSelectMode: setSpaceMode } : undefined}
             />
           ) : activePanelTab.kind === 'document' && activePanelTab.document && projectId ? (
             <WorkspaceDocumentContent

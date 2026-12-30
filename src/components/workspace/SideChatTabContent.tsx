@@ -10,6 +10,7 @@ export type SideChatComposerDraftMemory = {
 
 type SideChatTabContentProps = {
   agent: SideChatAgent
+  sessionTitle?: string
   inputMemory: SideChatComposerDraftMemory
   revision: number
 }
@@ -17,12 +18,13 @@ type SideChatTabContentProps = {
 const noop = () => {}
 const copyAnswer = (text: string) => copyTextToClipboard(text)
 
-export function SideChatTabContent({ agent, inputMemory, revision }: SideChatTabContentProps) {
+export function SideChatTabContent({ agent, sessionTitle, inputMemory, revision }: SideChatTabContentProps) {
   return (
     <ChatConversationSurface>
       <ChatPanelHost
         mode="side-chat"
         agent={agent}
+        sessionTitle={sessionTitle}
         sideChatInputMemory={inputMemory}
         revision={revision}
         agentAccessMode="default"

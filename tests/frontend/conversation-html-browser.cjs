@@ -63,7 +63,7 @@ async function inspect() {
   }
   await save(output, `ExportTest.downloadTranscript('workspace')`, 5103)
   const answer = path.join(dir, 'answer.html')
-  await save(answer, `ExportTest.downloadFinalAnswer([pages['/api/sessions/workspace/export?from=0'].messages[1].parts[0].text, 'ANSWER_TAIL token=DO_NOT_LEAK'], 1770000000000)`, 1)
+  await save(answer, `ExportTest.downloadFinalAnswer([pages['/api/sessions/workspace/export?from=0'].messages[1].parts[0].text, 'ANSWER_TAIL token=DO_NOT_LEAK'], 1770000000000, { role: 'user', timestamp: 1769999990000, content: 'TURN_QUESTION token=DO_NOT_LEAK' }, 'Offline test')`, 2)
   assert.doesNotMatch(fs.readFileSync(answer, 'utf8'), /DO_NOT_LEAK|evil\.invalid|<script|Row-0-end|ASSISTANT_TAIL/i)
   const html = fs.readFileSync(output, 'utf8')
   assert.doesNotMatch(html, /DO_NOT_LEAK|evil\.invalid|<script|<link|src="(?!data:)/i)
@@ -94,11 +94,16 @@ async function inspect() {
   const single = await web.executeJavaScript(`(async () => {
     await document.fonts.ready
     document.querySelector('.hc summary').click()
-    return !navigator.onLine && document.querySelectorAll('article').length === 1
+    return !navigator.onLine && document.querySelectorAll('article').length === 2
+      && document.title === 'Offline test'
+      && document.querySelector('main > header > h1')?.textContent === 'Offline test'
+      && !document.querySelector('main > header small')
+      && document.body.innerText.includes('TURN_QUESTION')
       && document.body.innerText.includes('ANSWER_TAIL') && document.body.innerText.includes('HIDDEN_DETAIL')
+      && !!document.querySelector('.qf-user-message')
       && !!document.querySelector('.hc-trend svg') && !!document.querySelector('.katex')
       && !!document.querySelector('.qf-hl-keyword') && !!document.querySelector('table')
-      && !document.querySelector('.tool,.qf-user-message,a[href],script,button:enabled')
+      && !document.querySelector('.tool,a[href],script,button:enabled')
   })()`)
   assert.equal(single, true)
   console.log({ ...facts, single, requests, bytes: html.length })

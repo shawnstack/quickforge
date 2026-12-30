@@ -1,0 +1,2511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge · 内置浏览器大页面浏览方案对比</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.145 0 0);
+      --popover: oklch(1 0 0);
+      --primary: oklch(0.205 0 0);
+      --primary-hover: oklch(0.28 0 0);
+      --primary-foreground: oklch(0.985 0 0);
+      --muted: oklch(0.968 0 0);
+      --muted-foreground: oklch(0.52 0 0);
+      --destructive: oklch(0.577 0.245 27.325);
+      --success: oklch(0.55 0.13 158);
+      --warning: oklch(0.66 0.15 70);
+      --info: oklch(0.52 0.15 244);
+      --border: oklch(0.922 0 0);
+      --ring: oklch(0.708 0 0);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-sidebar-bg: #f5f5f6;
+      --qf-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 5.5%, transparent);
+      --qf-sidebar-active-bg: #ffffff;
+      --qf-main-bg: #ffffff;
+      --qf-canvas-bg: #eceef1;
+      --qf-stage-bg: #f3f4f6;
+      --qf-section-bg: color-mix(in oklab, var(--background) 96%, var(--muted));
+      --qf-shadow: 0 10px 28px -10px rgb(15 23 42 / 0.18), 0 1px 3px rgb(15 23 42 / 0.06);
+      --qf-shadow-window: 0 24px 60px -22px rgb(15 23 42 / 0.18), 0 2px 8px rgb(15 23 42 / 0.05);
+
+      --qf-dur-fast: 120ms;
+      --qf-dur-base: 180ms;
+      --qf-dur-slow: 280ms;
+      --qf-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --background: oklch(0.195 0.006 260);
+      --foreground: oklch(0.945 0.004 260);
+      --popover: oklch(0.248 0.008 260);
+      --primary: oklch(0.935 0.004 260);
+      --primary-hover: oklch(0.98 0.002 260);
+      --primary-foreground: oklch(0.175 0.006 260);
+      --muted: oklch(0.255 0.007 260);
+      --muted-foreground: oklch(0.68 0.008 260);
+      --destructive: oklch(0.704 0.191 22.216);
+      --success: oklch(0.74 0.14 158);
+      --warning: oklch(0.78 0.14 75);
+      --info: oklch(0.74 0.13 242);
+      --border: oklch(0.305 0.008 260);
+      --ring: oklch(0.56 0.01 260);
+
+      --qf-sidebar-bg: oklch(0.168 0.006 260);
+      --qf-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+      --qf-sidebar-active-bg: oklch(0.242 0.008 260);
+      --qf-main-bg: var(--background);
+      --qf-canvas-bg: oklch(0.135 0.006 260);
+      --qf-stage-bg: oklch(0.155 0.006 260);
+      --qf-section-bg: color-mix(in oklab, var(--background) 92%, var(--muted));
+      --qf-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.56), 0 2px 6px rgb(0 0 0 / 0.34);
+      --qf-shadow-window: 0 28px 64px -18px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.38);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 13px; font-family: var(--font-sans); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--qf-canvas-bg);
+      color: var(--foreground);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out),
+        color var(--qf-dur-fast) var(--qf-ease-out),
+        border-color var(--qf-dur-fast) var(--qf-ease-out),
+        opacity var(--qf-dur-fast) var(--qf-ease-out),
+        transform var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 1px;
+    }
+    svg { display: block; flex-shrink: 0; }
+
+    /* ================= 顶部演示控制台 ================= */
+    .demo-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      padding: 10px 20px;
+      background: color-mix(in oklab, var(--qf-main-bg) 90%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--divider);
+    }
+    .demo-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .demo-brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--foreground);
+    }
+    .demo-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .demo-subtitle {
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .demo-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Segmented 切换（严格遵循 DESIGN_LANGUAGE.md） */
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      background: var(--muted);
+      border-radius: 9px;
+    }
+    .segmented button {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .segmented button:hover {
+      color: var(--foreground);
+    }
+    .segmented button.active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+      border-color: var(--divider);
+    }
+    .badge-rec {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 0 5px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 500;
+      background: color-mix(in oklab, var(--info) 14%, transparent);
+      color: var(--info);
+      vertical-align: 1px;
+    }
+
+    .icon-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--background);
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .icon-pill-btn:hover {
+      color: var(--foreground);
+      background: var(--qf-sidebar-hover-bg);
+    }
+    .icon-pill-btn.active {
+      color: var(--foreground);
+      border-color: var(--ring);
+      background: var(--muted);
+      font-weight: 500;
+    }
+
+    /* ================= 主容器 ================= */
+    .page-wrap {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 16px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* 方案说明条 */
+    .proposal-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 20px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+    }
+    .proposal-banner-left {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 280px;
+      flex: 1;
+    }
+    .proposal-banner-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .proposal-banner-desc {
+      font-size: 12.5px;
+      color: var(--muted-foreground);
+    }
+    .proposal-banner-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .width-slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--qf-section-bg);
+      border: 1px solid var(--divider);
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .width-slider-wrap input[type="range"] {
+      width: 110px;
+      accent-color: var(--foreground);
+      cursor: pointer;
+    }
+    .mono-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--foreground);
+      font-size: 11.5px;
+    }
+
+    /* ================= QuickForge 模拟窗口 ================= */
+    .qf-window {
+      position: relative;
+      display: flex;
+      height: 670px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: var(--qf-sidebar-bg);
+      border: 1px solid var(--divider);
+      box-shadow: var(--qf-shadow-window);
+    }
+
+    /* 极简左侧栏 */
+    .qf-nav-rail {
+      width: 52px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 0;
+      gap: 8px;
+      background: var(--qf-sidebar-bg);
+      border-right: 1px solid var(--divider);
+    }
+    .qf-nav-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--foreground);
+      color: var(--background);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .qf-nav-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted-foreground);
+    }
+    .qf-nav-dot.active {
+      background: var(--qf-sidebar-active-bg);
+      color: var(--foreground);
+    }
+
+    /* 主内容双栏 */
+    .qf-main-shell {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      background: var(--qf-main-bg);
+      border-top-left-radius: 14px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 对话区 */
+    .qf-chat {
+      flex: 1;
+      min-width: 220px;
+      display: flex;
+      flex-direction: column;
+      background: var(--qf-main-bg);
+      transition: flex-basis var(--qf-dur-slow) var(--qf-ease-out);
+    }
+    .qf-chat-header {
+      height: 46px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--divider);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .qf-chat-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .chat-msg-user {
+      align-self: flex-end;
+      max-width: 85%;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--muted);
+      font-size: 12.5px;
+    }
+    .chat-msg-ai {
+      font-size: 12.5px;
+      color: var(--foreground);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chat-tool-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--background) 60%, var(--muted));
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      width: fit-content;
+    }
+    .qf-chat-composer {
+      margin: 0 14px 14px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--divider);
+      background: var(--background);
+      box-shadow: 0 4px 14px -8px rgb(15 23 42 / 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+    .qf-send-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 拖拽分割线 */
+    .qf-resizer {
+      width: 5px;
+      flex-shrink: 0;
+      cursor: col-resize;
+      position: relative;
+      background: transparent;
+      z-index: 15;
+    }
+    .qf-resizer::before {
+      content: "";
+      position: absolute;
+      inset: 0 2px;
+      background: var(--divider);
+      transition: background-color var(--qf-dur-fast);
+    }
+    .qf-resizer:hover::before,
+    .qf-resizer.dragging::before {
+      background: var(--ring);
+      inset: 0 1px;
+    }
+
+    /* 右侧 Inspector 面板 */
+    .qf-inspector {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--background);
+      min-width: 340px;
+      transition: width var(--qf-dur-slow) var(--qf-ease-out);
+      position: relative;
+    }
+    .qf-inspector.dragging {
+      transition: none;
+    }
+
+    /* Inspector Header（与真实 WorkspaceInspectorHeader 一致） */
+    .qf-inspector-header {
+      height: 46px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 0 12px;
+      border-bottom: 1px solid var(--divider);
+      gap: 8px;
+    }
+    .qf-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .qf-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+    .qf-tab.active {
+      background: var(--muted);
+      color: var(--foreground);
+      font-weight: 500;
+    }
+    .qf-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .qf-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted-foreground);
+    }
+    .qf-icon-btn:hover:not(:disabled) {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+    .qf-icon-btn.active {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    /* 浏览器 Toolbar（与真实 WebPreviewToolbar 一致） */
+    .qf-browser-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--divider);
+      flex-shrink: 0;
+      position: relative;
+      background: var(--background);
+    }
+    .qf-url-bar {
+      flex: 1;
+      min-width: 0;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 45%, transparent);
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .qf-url-text {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: center;
+      color: var(--foreground);
+    }
+
+    /* 工具栏内联视口胶囊（方案 A / D） */
+    .vp-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--background);
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .vp-pill:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+    .vp-pill.is-adapted {
+      color: var(--foreground);
+      border-color: color-mix(in oklab, var(--info) 45%, var(--border));
+      background: color-mix(in oklab, var(--info) 8%, var(--background));
+    }
+    .vp-pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--info);
+    }
+
+    /* 视口设置浮层（Popover） */
+    .vp-popover {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 10px;
+      z-index: 40;
+      width: 268px;
+      padding: 10px;
+      border-radius: 14px;
+      border: 1px solid var(--divider);
+      background: var(--popover);
+      box-shadow: var(--qf-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      animation: popIn var(--qf-dur-base) var(--qf-ease-out);
+      transform-origin: top right;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .vp-pop-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .vp-pop-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      padding: 0 2px;
+    }
+    .vp-pop-seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2px;
+      padding: 3px;
+      background: var(--muted);
+      border-radius: 8px;
+    }
+    .vp-pop-seg button {
+      padding: 4px 4px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      border: 1px solid transparent;
+    }
+    .vp-pop-seg button.active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+      border-color: var(--divider);
+    }
+    .vp-preset-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+    .vp-preset-btn {
+      padding: 5px 4px;
+      border-radius: 7px;
+      border: 1px solid var(--divider);
+      font-size: 11px;
+      text-align: center;
+      color: var(--muted-foreground);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+    }
+    .vp-preset-btn:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+    .vp-preset-btn.active {
+      background: var(--muted);
+      color: var(--foreground);
+      border-color: var(--ring);
+      font-weight: 500;
+    }
+    .vp-preset-sub {
+      font-size: 10px;
+      opacity: 0.72;
+      font-family: var(--font-mono);
+    }
+    .vp-zoom-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--qf-section-bg);
+      border: 1px solid var(--divider);
+    }
+    .vp-zoom-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .vp-zoom-val:hover {
+      background: var(--muted);
+    }
+    .vp-pop-hint {
+      font-size: 11px;
+      color: var(--muted-foreground);
+      line-height: 1.45;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--qf-section-bg);
+    }
+
+    /* 方案 C 空间模式快切条（工具栏内嵌轻分段） */
+    .space-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .space-seg button {
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      color: var(--muted-foreground);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px solid transparent;
+    }
+    .space-seg button:hover { color: var(--foreground); }
+    .space-seg button.active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+      border-color: var(--divider);
+    }
+
+    /* ================= 浏览器视口舞台 ================= */
+    .qf-viewport-stage {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      background: var(--qf-stage-bg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .qf-viewport-scroll {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      overflow: auto;
+      padding: 0;
+    }
+    .qf-viewport-scroll.fit-mode {
+      overflow-x: hidden;
+      overflow-y: auto;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 10px 10px 28px;
+    }
+    .qf-viewport-scroll.pan-ready {
+      cursor: grab;
+      user-select: none;
+    }
+    .qf-viewport-scroll.pan-active {
+      cursor: grabbing;
+      user-select: none;
+    }
+
+    /* 渲染出来的网页画布外壳 */
+    .page-canvas-wrap {
+      position: relative;
+      transform-origin: top left;
+      flex-shrink: 0;
+    }
+    .page-canvas-wrap.framed {
+      border-radius: 8px;
+      box-shadow: 0 6px 22px -12px rgb(15 23 42 / 0.25), 0 0 0 1px var(--divider);
+      overflow: hidden;
+    }
+
+    /* 智能溢出提醒胶囊（方案 A / D） */
+    .overflow-toast {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      z-index: 25;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--popover) 94%, transparent);
+      backdrop-filter: blur(10px);
+      box-shadow: var(--qf-shadow);
+      font-size: 11.5px;
+      color: var(--foreground);
+      animation: popIn var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .overflow-toast-badge {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--warning);
+      flex-shrink: 0;
+    }
+    .overflow-toast-cta {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .overflow-toast-cta:hover {
+      background: var(--primary-hover);
+    }
+
+    /* 方案 B：底部浮岛 + 迷你地图 */
+    .canvas-dock {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 26;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--popover) 92%, transparent);
+      backdrop-filter: blur(12px);
+      box-shadow: var(--qf-shadow);
+      font-size: 11.5px;
+    }
+    .dock-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+    .dock-btn:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+    .dock-btn.active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      font-weight: 500;
+    }
+    .dock-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--divider);
+      margin: 0 2px;
+    }
+
+    /* 迷你小地图（方案 B 在 1:1 溢出时出现） */
+    .minimap-box {
+      position: absolute;
+      right: 14px;
+      bottom: 54px;
+      z-index: 25;
+      width: 136px;
+      padding: 6px;
+      border-radius: 10px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--popover) 94%, transparent);
+      backdrop-filter: blur(10px);
+      box-shadow: var(--qf-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .minimap-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--muted-foreground);
+    }
+    .minimap-surface {
+      position: relative;
+      width: 122px;
+      height: 76px;
+      border-radius: 5px;
+      background: var(--qf-stage-bg);
+      border: 1px solid var(--divider);
+      overflow: hidden;
+      cursor: crosshair;
+    }
+    .minimap-skeleton {
+      position: absolute;
+      inset: 5px;
+      display: grid;
+      grid-template-columns: 18px 1fr;
+      gap: 4px;
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    .minimap-skel-side {
+      background: var(--muted-foreground);
+      border-radius: 2px;
+    }
+    .minimap-skel-main {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .minimap-skel-bar {
+      height: 10px;
+      background: var(--muted-foreground);
+      border-radius: 2px;
+    }
+    .minimap-skel-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 3px;
+    }
+    .minimap-skel-cell {
+      background: var(--muted-foreground);
+      border-radius: 2px;
+    }
+    .minimap-lens {
+      position: absolute;
+      border: 1.5px solid var(--info);
+      background: color-mix(in oklab, var(--info) 16%, transparent);
+      border-radius: 3px;
+      cursor: move;
+    }
+
+    /* 方案 C 剧院大窗（Theater Modal，遵循 Dialog 原语） */
+    .theater-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 45;
+      background: rgb(0 0 0 / 0.42);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      animation: fadeIn var(--qf-dur-base) var(--qf-ease-out);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .theater-modal {
+      width: 100%;
+      height: 100%;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--popover);
+      box-shadow: var(--qf-shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: popIn var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .theater-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 14px;
+      border-top: 1px solid var(--divider);
+      background: var(--qf-section-bg);
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+
+    /* 状态角标（左下角极克制的渲染指标，仅用于方案演示观察） */
+    .stage-telemetry {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      z-index: 20;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: color-mix(in oklab, var(--popover) 88%, transparent);
+      border: 1px solid var(--divider);
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--muted-foreground);
+      pointer-events: none;
+    }
+    .stage-telemetry .warn { color: var(--warning); font-weight: 600; }
+    .stage-telemetry .ok { color: var(--success); font-weight: 600; }
+
+    /* ================= 模拟大页面内容（真实感桌面 Web 页面） ================= */
+    .mock-site {
+      background: #ffffff;
+      color: #111827;
+      font-family: var(--font-sans);
+      min-height: 760px;
+      user-select: text;
+    }
+    html.dark .mock-site {
+      background: #17191e;
+      color: #e5e7eb;
+    }
+
+    /* 模拟站 1: 1440px SaaS 运营后台 */
+    .saas-shell {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      min-height: 780px;
+    }
+    .saas-side {
+      background: #f8fafc;
+      border-right: 1px solid #e5e7eb;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    html.dark .saas-side {
+      background: #121418;
+      border-right-color: #272b34;
+    }
+    .saas-logo {
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .saas-menu-item {
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
+    }
+    .saas-menu-item.active {
+      background: #e2e8f0;
+      color: #0f172a;
+      font-weight: 600;
+    }
+    html.dark .saas-menu-item.active {
+      background: #232834;
+      color: #f8fafc;
+    }
+    .saas-main {
+      padding: 20px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .saas-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    html.dark .saas-topbar { border-bottom-color: #272b34; }
+    .saas-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .saas-btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid #d1d5db;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    html.dark .saas-btn { border-color: #343946; }
+    .saas-btn.primary {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+    html.dark .saas-btn.primary {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .saas-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .saas-kpi-card {
+      padding: 14px 16px;
+      border-radius: 10px;
+      border: 1px solid #e5e7eb;
+      background: #ffffff;
+    }
+    html.dark .saas-kpi-card {
+      border-color: #272b34;
+      background: #1c1f26;
+    }
+    .saas-kpi-label { font-size: 11.5px; color: #64748b; }
+    .saas-kpi-num { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .saas-kpi-delta { font-size: 11px; color: #16a34a; margin-top: 2px; }
+    .saas-table-card {
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    html.dark .saas-table-card { border-color: #272b34; }
+    .saas-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .saas-table th, .saas-table td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid #eef0f3;
+      white-space: nowrap;
+    }
+    html.dark .saas-table th, html.dark .saas-table td {
+      border-bottom-color: #252932;
+    }
+    .saas-table th {
+      background: #f8fafc;
+      color: #64748b;
+      font-weight: 500;
+    }
+    html.dark .saas-table th { background: #1c1f26; color: #94a3b8; }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .status-ok { background: #dcfce7; color: #166534; }
+    .status-warn { background: #fef3c7; color: #92400e; }
+    .status-err { background: #fee2e2; color: #991b1b; }
+    html.dark .status-ok { background: rgb(22 163 74 / 0.2); color: #86efac; }
+    html.dark .status-warn { background: rgb(217 119 6 / 0.22); color: #fcd34d; }
+    html.dark .status-err { background: rgb(220 38 38 / 0.22); color: #fca5a5; }
+
+    /* 模拟站 2: 1680px 超宽财务/ERP 表格 */
+    .erp-wrap {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* 模拟站 3: 1280px 架构拓扑画布 */
+    .arch-wrap {
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .arch-board {
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+      padding: 28px;
+      display: grid;
+      grid-template-columns: repeat(4, 240px);
+      gap: 32px;
+      align-items: center;
+    }
+    html.dark .arch-board {
+      border-color: #272b34;
+      background-image: radial-gradient(#334155 1px, transparent 1px);
+    }
+    .arch-node {
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgb(15 23 42 / 0.06);
+    }
+    html.dark .arch-node {
+      border-color: #334155;
+      background: #1e222b;
+    }
+    .arch-node-title { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+    .arch-node-meta { font-size: 11px; color: #64748b; font-family: var(--font-mono); }
+
+    /* ================= 底部方案对比与落地信息 ================= */
+    .compare-section {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 1080px) {
+      .compare-section { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .compare-section { grid-template-columns: 1fr; }
+    }
+    .option-card {
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color var(--qf-dur-fast), background-color var(--qf-dur-fast);
+    }
+    .option-card:hover {
+      border-color: var(--ring);
+    }
+    .option-card.selected {
+      border-color: var(--foreground);
+      background: color-mix(in oklab, var(--qf-main-bg) 96%, var(--foreground));
+    }
+    .option-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .option-card-title {
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .option-tag {
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--muted);
+      color: var(--muted-foreground);
+    }
+    .option-tag.rec {
+      background: color-mix(in oklab, var(--info) 14%, transparent);
+      color: var(--info);
+      font-weight: 500;
+    }
+    .option-card-desc {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      line-height: 1.5;
+    }
+    .option-pros {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .option-pros strong { color: var(--foreground); font-weight: 500; }
+
+    /* 完整对比矩阵视图 */
+    .matrix-card {
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+      overflow-x: auto;
+    }
+    .matrix-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .matrix-table th, .matrix-table td {
+      padding: 11px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--divider);
+      vertical-align: top;
+    }
+    .matrix-table th {
+      font-weight: 600;
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+    .matrix-table tr:last-child td { border-bottom: none; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-brand">
+      <span class="demo-brand-dot"></span>
+      <div>
+        <div class="demo-title">QuickForge 内置浏览器 · 大页面完整显示方案设计</div>
+        <div class="demo-subtitle">基于真实右侧 Inspector + CDP 实时视窗架构 · 可直接拖拽宽度、切换模式与测试交互</div>
+      </div>
+    </div>
+
+    <div class="demo-controls">
+      <div class="segmented" role="tablist" aria-label="方案切换" id="planTabs">
+        <button type="button" data-plan="A" class="active">方案 A · 视口适配胶囊</button>
+        <button type="button" data-plan="B">方案 B · 浮岛与小地图</button>
+        <button type="button" data-plan="C">方案 C · 宽屏与剧院窗</button>
+        <button type="button" data-plan="D">方案 D · 组合方案<span class="badge-rec">推荐</span></button>
+        <button type="button" data-plan="M">横向对比</button>
+      </div>
+
+      <button type="button" class="icon-pill-btn" id="baselineToggle" title="对比现状：不做适配，视口锁死在右侧面板窄宽度">
+        <span id="baselineDot" style="width:6px;height:6px;border-radius:999px;background:var(--muted-foreground);"></span>
+        <span>现状对比</span>
+      </button>
+
+      <button type="button" class="icon-pill-btn" id="themeToggle" aria-label="切换明暗主题">
+        <span id="themeLabel">暗色</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <!-- 方案导览与测试网页控制栏 -->
+    <section class="proposal-banner" id="proposalBanner">
+      <div class="proposal-banner-left">
+        <div class="proposal-banner-title">
+          <span id="bannerTitle">方案 A：工具栏「视口预设 + 自动适配」胶囊</span>
+          <span class="option-tag" id="bannerTag">改动小 · 边聊边看</span>
+        </div>
+        <div class="proposal-banner-desc" id="bannerDesc">
+          把「页面渲染视口宽度（如 1280/1440px）」与「右侧面板实际宽度」解耦。默认按面板宽，一旦页面超出或手动开启「桌面适配」，自动按桌面宽渲染并等比缩进面板，彻底告别裁切与侧栏塌缩。
+        </div>
+      </div>
+
+      <div class="proposal-banner-controls">
+        <div class="segmented" id="siteSwitcher" aria-label="测试网页切换">
+          <button type="button" data-site="saas" class="active">运营后台 (1440px)</button>
+          <button type="button" data-site="erp">超宽报表 (1680px)</button>
+          <button type="button" data-site="arch">架构拓扑 (1280px)</button>
+        </div>
+
+        <label class="width-slider-wrap">
+          <span>面板宽</span>
+          <input type="range" id="panelWidthSlider" min="400" max="920" value="560" />
+          <span class="mono-num" id="panelWidthValue">560px</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- 交互式 QuickForge 模拟工作台 -->
+    <section class="qf-window" id="simulatorSection">
+      <!-- 极简左侧栏 -->
+      <aside class="qf-nav-rail" aria-hidden="true">
+        <div class="qf-nav-logo">Q</div>
+        <div class="qf-nav-dot active">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div class="qf-nav-dot">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+        </div>
+      </aside>
+
+      <!-- 主双栏区域 -->
+      <div class="qf-main-shell" id="mainShell">
+        <!-- 左侧对话区 -->
+        <div class="qf-chat">
+          <div class="qf-chat-header">
+            <span>订单中心排障与大屏核对</span>
+            <span style="font-size:11.5px;color:var(--muted-foreground);">quickforge</span>
+          </div>
+          <div class="qf-chat-body">
+            <div class="chat-msg-user">帮我打开右侧控制台，核对一下华东区异常订单和右侧的操作按钮状态</div>
+            <div class="chat-msg-ai">
+              <div class="chat-tool-row">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                <span>browser.navigate → console.internal.dev/orders</span>
+              </div>
+              <div>
+                已在右侧内置浏览器打开目标页面。你可以尝试<strong>拖拽中间分割线</strong>调窄面板，或点击右上角的<strong>「现状对比」</strong>观察页面右侧「导出 / 新建 / 操作列」被截断的问题，再体验当前方案的解决方案。
+              </div>
+              <div style="font-size:11.5px;color:var(--muted-foreground);padding:8px 10px;border-radius:8px;border:1px solid var(--divider);background:var(--qf-section-bg);" id="chatHintBox">
+                提示：当前为 <strong>方案 A</strong>。点击浏览器地址栏右侧的视口胶囊，可在「跟随面板 / 桌面适配 / 原始 1:1」和 1280/1440/1920 预设间无缝切换。
+              </div>
+            </div>
+          </div>
+          <div class="qf-chat-composer">
+            <span>继续追问或让 AI 操作右侧页面...</span>
+            <div class="qf-send-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- 可拖拽分割线 -->
+        <div class="qf-resizer" id="panelResizer" title="左右拖拽调整右侧浏览器面板宽度"></div>
+
+        <!-- 右侧 WorkspaceInspector 面板 -->
+        <section class="qf-inspector" id="inspectorPanel" style="width: 560px;">
+          <!-- Inspector Header -->
+          <div class="qf-inspector-header">
+            <div class="qf-tabs">
+              <div class="qf-tab">文件</div>
+              <div class="qf-tab active">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                <span>浏览器</span>
+              </div>
+              <div class="qf-tab">终端</div>
+            </div>
+            <div class="qf-header-actions">
+              <button type="button" class="qf-icon-btn" title="新建标签">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              </button>
+              <button type="button" class="qf-icon-btn" id="headerTheaterBtn" title="宽屏 / 全屏浏览">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 浏览器 Toolbar -->
+          <div class="qf-browser-toolbar" id="browserToolbar">
+            <button type="button" class="qf-icon-btn" title="后退">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+            </button>
+            <button type="button" class="qf-icon-btn" title="刷新">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            </button>
+            <div class="qf-url-bar">
+              <span class="qf-url-text" id="urlDisplay">https://console.internal.dev/orders</span>
+            </div>
+
+            <!-- 方案 A & D 视口适配胶囊 -->
+            <button type="button" class="vp-pill" id="vpPillBtn" title="调整浏览器视口宽度与显示模式">
+              <span class="vp-pill-dot hidden" id="vpPillDot"></span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+              <span id="vpPillLabel">1440 · 适配</span>
+            </button>
+
+            <!-- 方案 C & D 空间形态快切 -->
+            <div class="space-seg hidden" id="spaceSeg">
+              <button type="button" data-space="normal" class="active" title="标准侧栏">侧栏</button>
+              <button type="button" data-space="wide" title="宽屏分屏（约 72% 宽，保留左侧对话）">宽屏</button>
+              <button type="button" data-space="theater" title="剧院大窗（92% 屏宽，Esc 返回）">大窗</button>
+            </div>
+
+            <button type="button" class="qf-icon-btn" title="在系统浏览器中打开">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+            </button>
+            <button type="button" class="qf-icon-btn" id="moreMenuBtn" title="更多">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+            </button>
+
+            <!-- 方案 A & D 视口 Popover -->
+            <div class="vp-popover hidden" id="vpPopover" role="dialog" aria-label="视口与显示模式">
+              <div class="vp-pop-section">
+                <div class="vp-pop-label">
+                  <span>显示模式</span>
+                  <span class="mono-num" id="popScaleReadout">38%</span>
+                </div>
+                <div class="vp-pop-seg" id="displayModeSeg">
+                  <button type="button" data-mode="auto">跟随面板</button>
+                  <button type="button" data-mode="fit" class="active">桌面适配</button>
+                  <button type="button" data-mode="actual">原始 1:1</button>
+                </div>
+              </div>
+
+              <div class="vp-pop-section" id="presetSection">
+                <div class="vp-pop-label">
+                  <span>页面逻辑宽度（CDP 视口）</span>
+                  <span class="mono-num" id="popViewportReadout">1440px</span>
+                </div>
+                <div class="vp-preset-grid" id="presetGrid">
+                  <button type="button" class="vp-preset-btn" data-width="1280">
+                    <span>标准</span><span class="vp-preset-sub">1280</span>
+                  </button>
+                  <button type="button" class="vp-preset-btn active" data-width="1440">
+                    <span>宽屏</span><span class="vp-preset-sub">1440</span>
+                  </button>
+                  <button type="button" class="vp-preset-btn" data-width="1920">
+                    <span>全高清</span><span class="vp-preset-sub">1920</span>
+                  </button>
+                  <button type="button" class="vp-preset-btn" data-width="390">
+                    <span>移动</span><span class="vp-preset-sub">390</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="vp-pop-section">
+                <div class="vp-pop-label">
+                  <span>缩放微调</span>
+                  <span style="font-size:10.5px;">支持 30% ~ 200%</span>
+                </div>
+                <div class="vp-zoom-row">
+                  <button type="button" class="qf-icon-btn" id="popZoomOut" aria-label="缩小">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>
+                  </button>
+                  <button type="button" class="vp-zoom-val" id="popZoomReset" title="恢复自动适配">自动 (38%)</button>
+                  <button type="button" class="qf-icon-btn" id="popZoomIn" aria-label="放大">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="vp-pop-hint" id="popModeHint">
+                按 1440px 桌面视口渲染并等比缩进当前面板，右侧操作列完整可见；需要看清小字可随时切「原始 1:1」横向滚动。
+              </div>
+            </div>
+          </div>
+
+          <!-- 浏览器主舞台 -->
+          <div class="qf-viewport-stage" id="viewportStage">
+            <div class="qf-viewport-scroll" id="viewportScroll">
+              <div class="page-canvas-wrap" id="pageCanvasWrap">
+                <div class="mock-site" id="mockSiteMount"></div>
+              </div>
+            </div>
+
+            <!-- 左下角实时指标（帮助评估显示完整性） -->
+            <div class="stage-telemetry" id="stageTelemetry"></div>
+
+            <!-- 智能溢出提醒（跟随面板态检测到横向裁切时出现） -->
+            <div class="overflow-toast hidden" id="overflowToast">
+              <span class="overflow-toast-badge"></span>
+              <span id="overflowToastText">页面宽于当前面板 (+880px 被裁切)</span>
+              <button type="button" class="overflow-toast-cta" id="overflowFixBtn">一键桌面适配</button>
+              <button type="button" class="qf-icon-btn" id="overflowDismissBtn" style="width:20px;height:20px;" title="忽略">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+
+            <!-- 方案 B：小地图（在 1:1 溢出状态下可拖框导航） -->
+            <div class="minimap-box hidden" id="minimapBox">
+              <div class="minimap-head">
+                <span>视口定位</span>
+                <span class="mono-num" id="minimapCoords">0, 0</span>
+              </div>
+              <div class="minimap-surface" id="minimapSurface" title="点击或拖拽蓝框快速定位大页面区域">
+                <div class="minimap-skeleton">
+                  <div class="minimap-skel-side"></div>
+                  <div class="minimap-skel-main">
+                    <div class="minimap-skel-bar"></div>
+                    <div class="minimap-skel-grid">
+                      <div class="minimap-skel-cell"></div>
+                      <div class="minimap-skel-cell"></div>
+                      <div class="minimap-skel-cell"></div>
+                      <div class="minimap-skel-cell"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="minimap-lens" id="minimapLens"></div>
+              </div>
+            </div>
+
+            <!-- 方案 B：底部悬停画布浮岛 -->
+            <div class="canvas-dock hidden" id="canvasDock">
+              <button type="button" class="dock-btn active" id="dockFitBtn" title="整页宽度等比适配面板">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+                <span>适配宽</span>
+              </button>
+              <button type="button" class="dock-btn" id="dockActualBtn" title="100% 原始像素清晰度">
+                <span>1:1</span>
+              </button>
+              <div class="dock-sep"></div>
+              <button type="button" class="dock-btn" id="dockPanBtn" title="开启抓手模式，直接拖拽平移大页面">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+                <span>抓手</span>
+              </button>
+              <div class="dock-sep"></div>
+              <button type="button" class="dock-btn" id="dockZoomOut" aria-label="缩小">−</button>
+              <span class="mono-num" id="dockZoomReadout" style="min-width:38px;text-align:center;">38%</span>
+              <button type="button" class="dock-btn" id="dockZoomIn" aria-label="放大">+</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 方案 C & D 剧院大窗（Theater Overlay） -->
+        <div class="theater-backdrop hidden" id="theaterBackdrop">
+          <div class="theater-modal" role="dialog" aria-modal="true" aria-label="剧院大窗浏览器">
+            <div class="qf-browser-toolbar">
+              <button type="button" class="qf-icon-btn" title="后退">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+              </button>
+              <button type="button" class="qf-icon-btn" title="刷新">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+              </button>
+              <div class="qf-url-bar">
+                <span class="qf-url-text" id="theaterUrlDisplay">https://console.internal.dev/orders</span>
+              </div>
+              <span class="option-tag" id="theaterSizeTag">1:1 原生宽屏 · 完整无裁切</span>
+              <button type="button" class="icon-pill-btn" id="closeTheaterBtn">
+                <span>退出大窗 (Esc)</span>
+              </button>
+            </div>
+            <div class="qf-viewport-scroll" style="background:var(--qf-stage-bg);padding:0;">
+              <div id="theaterSiteMount" class="mock-site"></div>
+            </div>
+            <div class="theater-footer">
+              <span>提示：剧院大窗提供 100% 原始字号与完整桌面布局，不遮断当前会话。</span>
+              <span>按 <strong>Esc</strong> 瞬间回到分屏对话</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 四方案速选卡片 -->
+    <section class="compare-section" id="cardsSection">
+      <div class="option-card selected" data-pick="A">
+        <div class="option-card-head">
+          <span class="option-card-title">方案 A · 视口适配胶囊</span>
+          <span class="option-tag">最克制</span>
+        </div>
+        <div class="option-card-desc">地址栏旁加一枚轻胶囊，解耦「页面逻辑宽度」与「面板宽度」，支持跟随 / 桌面适配 / 1:1 及溢出自动提醒。</div>
+        <ul class="option-pros">
+          <li><strong>优点</strong>：完全不占高度、CDP 原生支持、边聊边看完整页面</li>
+          <li><strong>不足</strong>：窄面板等比缩小后小字偏小，需切 1:1 看细节</li>
+        </ul>
+      </div>
+
+      <div class="option-card" data-pick="B">
+        <div class="option-card-head">
+          <span class="option-card-title">方案 B · 浮岛与小地图</span>
+          <span class="option-tag">画布优先</span>
+        </div>
+        <div class="option-card-desc">顶栏零改动；画布底部悬停胶囊支持「适配 / 1:1 / 抓手拖拽平移」，放大或溢出时弹出迷你小地图定位。</div>
+        <ul class="option-pros">
+          <li><strong>优点</strong>：看超宽表/拓扑图交互顺手，全局与局部切换极快</li>
+          <li><strong>不足</strong>：底部浮岛偶发遮挡网页底栏，工具感更偏设计软件</li>
+        </ul>
+      </div>
+
+      <div class="option-card" data-pick="C">
+        <div class="option-card-head">
+          <span class="option-card-title">方案 C · 宽屏与剧院窗</span>
+          <span class="option-tag">原字号清晰</span>
+        </div>
+        <div class="option-card-desc">不缩放页面，而是快速切换空间形态：标准侧栏 / 72% 宽屏分屏（仍可对话）/ 92% 剧院大窗（Esc 秒退）。</div>
+        <ul class="option-pros">
+          <li><strong>优点</strong>：100% 原始清晰度，按钮好点、排版绝不失真</li>
+          <li><strong>不足</strong>：13 寸小屏下宽屏仍有限，遇到 1680px 宽表还是会横溢</li>
+        </ul>
+      </div>
+
+      <div class="option-card" data-pick="D">
+        <div class="option-card-head">
+          <span class="option-card-title">方案 D · 组合方案</span>
+          <span class="option-tag rec">推荐落地</span>
+        </div>
+        <div class="option-card-desc">融合 A 的「视口适配 + 溢出轻提醒 + 1:1 滚动」与 C 的「一键宽屏/大窗」，按场景自然切换，不增冗余控件。</div>
+        <ul class="option-pros">
+          <li><strong>优点</strong>：兼顾小屏完整预览、大字细节阅读与 Agent 桌面视口一致</li>
+          <li><strong>改动面</strong>：仅涉及 Toolbar、Viewport 与 CDP 视口计算，架构干净</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 完整对比矩阵（点顶部「横向对比」切换） -->
+    <section class="matrix-card hidden" id="matrixSection">
+      <h3 style="margin:0 0 12px;font-size:15px;font-weight:600;">四套方案多维度对比与 QuickForge 落地建议</h3>
+      <table class="matrix-table">
+        <thead>
+          <tr>
+            <th style="width:16%;">维度</th>
+            <th style="width:21%;">方案 A · 视口适配胶囊</th>
+            <th style="width:21%;">方案 B · 浮岛与小地图</th>
+            <th style="width:21%;">方案 C · 宽屏与剧院窗</th>
+            <th style="width:21%;">方案 D · 组合方案（推荐）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>解决的核心痛点</strong></td>
+            <td>窄面板导致网页响应式折叠或右侧被裁切</td>
+            <td>超宽画布/报表需要反复「全局看 + 细节拖」</td>
+            <td>缩小后字太小、交互元素难点击</td>
+            <td>同时覆盖窄屏完整预览、细节清晰度与大屏展开</td>
+          </tr>
+          <tr>
+            <td><strong>边聊边看体验</strong></td>
+            <td>极佳（不挤占对话区）</td>
+            <td>极佳（不挤占对话区）</td>
+            <td>良好（宽屏态保留紧凑对话区，大窗态短暂遮盖）</td>
+            <td>极佳（默认不挤占，需要时一键扩宽）</td>
+          </tr>
+          <tr>
+            <td><strong>文字与点击清晰度</strong></td>
+            <td>适配态等比缩小；切 1:1 可恢复清晰</td>
+            <td>抓手 + 1:1 清晰度极佳</td>
+            <td>全程 100% 原生清晰度</td>
+            <td>默认适配看全局，1:1 或宽屏看细节，双保险</td>
+          </tr>
+          <tr>
+            <td><strong>发现成本 / 视觉克制</strong></td>
+            <td>低（溢出时右下角有轻提醒；顶栏仅加 1 胶囊）</td>
+            <td>中（浮岛易发现，但与部分网页底栏存在重叠可能）</td>
+            <td>低（空间切换直观，零概念门槛）</td>
+            <td>低（单胶囊 + 溢出提醒 + 顶栏宽屏切换，符合 DESIGN_LANGUAGE）</td>
+          </tr>
+          <tr>
+            <td><strong>与现有 CDP 架构契合度</strong></td>
+            <td>极高：解耦 <code>Emulation.setDeviceMetricsOverride</code> 与 canvas 容器宽，指针映射天然线性准确</td>
+            <td>高：需额外实现前端 canvas 平移偏移量 + 小地图同步</td>
+            <td>极高：纯前端布局层（<code>useInspectorLayout</code> + <code>Dialog</code>）</td>
+            <td>极高：最小改动同时解锁用户浏览器与 Agent 浏览器</td>
+          </tr>
+          <tr>
+            <td><strong>推荐优先度</strong></td>
+            <td>如果追求最轻量一版，直接选 A</td>
+            <td>适合后续作为「1:1 模式增强」按需叠加</td>
+            <td>单独用无法解决 13 寸屏看 1680px 宽表</td>
+            <td><strong>最推荐</strong>：A 为骨架 + C 的宽屏快切，一次到位</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    // ================= 模拟测试页面模板 =================
+    const SITES = {
+      saas: {
+        url: 'https://console.internal.dev/orders',
+        naturalWidth: 1440,
+        render() {
+          return `
+            <div class="saas-shell" style="width:1440px;">
+              <aside class="saas-side">
+                <div class="saas-logo">
+                  <span style="width:20px;height:20px;border-radius:6px;background:#2563eb;display:inline-block;"></span>
+                  <span>CloudOps 控制台</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:4px;">
+                  <div class="saas-menu-item"><span>总览大盘</span><span>12</span></div>
+                  <div class="saas-menu-item active"><span>订单履约中心</span><span>284</span></div>
+                  <div class="saas-menu-item"><span>风控异常审计</span><span style="color:#dc2626;">7</span></div>
+                  <div class="saas-menu-item"><span>物流调度路由</span><span></span></div>
+                  <div class="saas-menu-item"><span>结算对账单</span><span></span></div>
+                  <div class="saas-menu-item"><span>集群与告警规则</span><span></span></div>
+                </div>
+              </aside>
+              <div class="saas-main">
+                <div class="saas-topbar">
+                  <div>
+                    <div style="font-size:17px;font-weight:700;">华东大区 · 实时订单履约工作台</div>
+                    <div style="font-size:12px;color:#64748b;">最后同步 14:52:08 · 数据范围：近 24 小时（共 1,428 笔）</div>
+                  </div>
+                  <div class="saas-actions">
+                    <span class="saas-btn">筛选：华东 / 异常优先</span>
+                    <span class="saas-btn">导出 CSV</span>
+                    <span class="saas-btn">批量重试</span>
+                    <span class="saas-btn primary">+ 新建补单</span>
+                  </div>
+                </div>
+
+                <div class="saas-kpis">
+                  <div class="saas-kpi-card">
+                    <div class="saas-kpi-label">今日总履约单量</div>
+                    <div class="saas-kpi-num">48,920</div>
+                    <div class="saas-kpi-delta">↑ 12.4% 较昨日同期</div>
+                  </div>
+                  <div class="saas-kpi-card">
+                    <div class="saas-kpi-label">异常待人工介入</div>
+                    <div class="saas-kpi-num" style="color:#dc2626;">19</div>
+                    <div class="saas-kpi-delta" style="color:#d97706;">7 笔超时超过 30 分钟</div>
+                  </div>
+                  <div class="saas-kpi-card">
+                    <div class="saas-kpi-label">平均出库耗时</div>
+                    <div class="saas-kpi-num">14.2m</div>
+                    <div class="saas-kpi-delta">SLA 达标率 99.4%</div>
+                  </div>
+                  <div class="saas-kpi-card">
+                    <div class="saas-kpi-label">今日 GMV（实时）</div>
+                    <div class="saas-kpi-num">¥ 6,418,200</div>
+                    <div class="saas-kpi-delta">华东占比 41.8%</div>
+                  </div>
+                </div>
+
+                <div class="saas-table-card">
+                  <table class="saas-table">
+                    <thead>
+                      <tr>
+                        <th>订单编号</th>
+                        <th>商户 / 客户</th>
+                        <th>仓库节点</th>
+                        <th>金额 (CNY)</th>
+                        <th>支付通道</th>
+                        <th>履约状态</th>
+                        <th>延迟时长</th>
+                        <th>负责人</th>
+                        <th style="text-align:right;">快捷操作（窄屏最易被裁切）</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td style="font-family:var(--font-mono);font-weight:600;">ORD-20261230-8841</td>
+                        <td>星辰精密制造</td>
+                        <td>上海青浦 A2 仓</td>
+                        <td style="font-family:var(--font-mono);">¥ 128,400.00</td>
+                        <td>对公银联</td>
+                        <td><span class="status-chip status-err">库存锁失败</span></td>
+                        <td>46 min</td>
+                        <td>林致远</td>
+                        <td style="text-align:right;"><span class="saas-btn">诊断</span> <span class="saas-btn primary">强制重推</span></td>
+                      </tr>
+                      <tr>
+                        <td style="font-family:var(--font-mono);font-weight:600;">ORD-20261230-8839</td>
+                        <td>明曜医疗供应链</td>
+                        <td>苏州工业园 B1 仓</td>
+                        <td style="font-family:var(--font-mono);">¥ 84,920.00</td>
+                        <td>微信企业付</td>
+                        <td><span class="status-chip status-warn">等待承运商</span></td>
+                        <td>28 min</td>
+                        <td>周明轩</td>
+                        <td style="text-align:right;"><span class="saas-btn">改派</span> <span class="saas-btn primary">催单</span></td>
+                      </tr>
+                      <tr>
+                        <td style="font-family:var(--font-mono);font-weight:600;">ORD-20261230-8835</td>
+                        <td>极光智能硬件</td>
+                        <td>杭州萧山 C3 仓</td>
+                        <td style="font-family:var(--font-mono);">¥ 42,600.00</td>
+                        <td>支付宝企业</td>
+                        <td><span class="status-chip status-ok">已出库发运</span></td>
+                        <td>—</td>
+                        <td>陈思琪</td>
+                        <td style="text-align:right;"><span class="saas-btn">轨迹</span> <span class="saas-btn">详情</span></td>
+                      </tr>
+                      <tr>
+                        <td style="font-family:var(--font-mono);font-weight:600;">ORD-20261230-8828</td>
+                        <td>华新零售连锁</td>
+                        <td>南京江宁 A1 仓</td>
+                        <td style="font-family:var(--font-mono);">¥ 215,800.00</td>
+                        <td>对公银联</td>
+                        <td><span class="status-chip status-err">风控复核超时</span></td>
+                        <td>52 min</td>
+                        <td>林致远</td>
+                        <td style="text-align:right;"><span class="saas-btn">日志</span> <span class="saas-btn primary">人工放行</span></td>
+                      </tr>
+                      <tr>
+                        <td style="font-family:var(--font-mono);font-weight:600;">ORD-20261230-8821</td>
+                        <td>云帆冷链科技</td>
+                        <td>宁波北仑冷库</td>
+                        <td style="font-family:var(--font-mono);">¥ 67,350.00</td>
+                        <td>授信月结</td>
+                        <td><span class="status-chip status-ok">已签收归档</span></td>
+                        <td>—</td>
+                        <td>赵景行</td>
+                        <td style="text-align:right;"><span class="saas-btn">回单</span> <span class="saas-btn">详情</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      },
+      erp: {
+        url: 'https://erp.internal.dev/finance/q4-ledger',
+        naturalWidth: 1680,
+        render() {
+          const rows = [
+            ['LED-901', '华东研发中心', '云基础设施', '¥ 1,240,000', '¥ 1,182,400', '95.4%', '¥ 57,600', 'AWS / 阿里云', '2026-12-28', '陈会计', '已复核', '归档'],
+            ['LED-902', '华南业务交付', '第三方接口费', '¥ 480,000', '¥ 512,900', '106.9%', '-¥ 32,900', '短信与地图', '2026-12-29', '王审核', '超预算预警', '加签'],
+            ['LED-903', 'AI 平台部', '算力集群租赁', '¥ 3,200,000', '¥ 2,980,000', '93.1%', '¥ 220,000', 'GPU 专属池', '2026-12-30', '李财务', '已复核', '归档'],
+            ['LED-904', '市场增长部', '品牌投放结算', '¥ 950,000', '¥ 918,200', '96.7%', '¥ 31,800', '年度框架', '2026-12-27', '孙主管', '待发票回传', '催票'],
+            ['LED-905', '数据安全组', '合规渗透审计', '¥ 260,000', '¥ 245,000', '94.2%', '¥ 15,000', '等保三级', '2026-12-26', '陈会计', '已复核', '归档'],
+            ['LED-906', '海外运营部', '跨境支付手续费', '¥ 610,000', '¥ 649,300', '106.4%', '-¥ 39,300', 'Stripe/Adyen', '2026-12-30', '王审核', '超预算预警', '加签'],
+          ];
+          return `
+            <div class="erp-wrap" style="width:1680px;">
+              <div class="saas-topbar">
+                <div>
+                  <div style="font-size:17px;font-weight:700;">Q4 集团成本中心多维总账表（12 列超宽 ERP 视图）</div>
+                  <div style="font-size:12px;color:#64748b;">最小表格宽度 1680px · 最右侧为「审批状态」与「财务动作」，窄面板不适配时完全不可见</div>
+                </div>
+                <div class="saas-actions">
+                  <span class="saas-btn">冻结前两列</span>
+                  <span class="saas-btn">导出 Excel</span>
+                  <span class="saas-btn primary">一键结账确认</span>
+                </div>
+              </div>
+              <div class="saas-table-card">
+                <table class="saas-table">
+                  <thead>
+                    <tr>
+                      <th>凭证号</th><th>成本中心</th><th>费用科目</th><th>Q4 预算</th><th>实际支出</th>
+                      <th>执行率</th><th>预算结余</th><th>供应商/说明</th><th>入账日期</th><th>复核人</th><th>状态</th><th style="text-align:right;">财务操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${rows.map(r => `
+                      <tr>
+                        <td style="font-family:var(--font-mono);font-weight:600;">${r[0]}</td>
+                        <td>${r[1]}</td><td>${r[2]}</td>
+                        <td style="font-family:var(--font-mono);">${r[3]}</td>
+                        <td style="font-family:var(--font-mono);">${r[4]}</td>
+                        <td style="font-family:var(--font-mono);font-weight:600;">${r[5]}</td>
+                        <td style="font-family:var(--font-mono);color:${r[6].startsWith('-') ? '#dc2626' : '#16a34a'};">${r[6]}</td>
+                        <td>${r[7]}</td><td>${r[8]}</td><td>${r[9]}</td>
+                        <td><span class="status-chip ${r[10].includes('预警') ? 'status-err' : r[10].includes('待') ? 'status-warn' : 'status-ok'}">${r[10]}</span></td>
+                        <td style="text-align:right;"><span class="saas-btn primary">${r[11]}</span></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        }
+      },
+      arch: {
+        url: 'https://monitor.internal.dev/topology/prod',
+        naturalWidth: 1280,
+        render() {
+          return `
+            <div class="arch-wrap" style="width:1280px;">
+              <div class="saas-topbar">
+                <div>
+                  <div style="font-size:17px;font-weight:700;">生产环境微服务调用拓扑（1280px 固定宽画布）</div>
+                  <div style="font-size:12px;color:#64748b;">完整拓扑横跨 4 层（网关 → 业务编排 → 领域服务 → 存储集群），需要同时看清上下游链路</div>
+                </div>
+                <div class="saas-actions">
+                  <span class="saas-btn">延迟热力图：开</span>
+                  <span class="saas-btn primary">抓取链路快照</span>
+                </div>
+              </div>
+              <div class="arch-board">
+                <div class="arch-node">
+                  <div class="arch-node-title">01 · Edge API Gateway</div>
+                  <div class="arch-node-meta">QPS: 18,420/s<br/>P99: 14ms · Err: 0.01%</div>
+                </div>
+                <div class="arch-node" style="border-color:#3b82f6;">
+                  <div class="arch-node-title">02 · Order Orchestrator</div>
+                  <div class="arch-node-meta">QPS: 6,210/s<br/>P99: 42ms · Active: 18 pods</div>
+                </div>
+                <div class="arch-node" style="border-color:#f59e0b;">
+                  <div class="arch-node-title">03 · Inventory Lock Svc</div>
+                  <div class="arch-node-meta">QPS: 5,980/s<br/>P99: 186ms · ⚠ 锁竞争升高</div>
+                </div>
+                <div class="arch-node" style="border-color:#10b981;">
+                  <div class="arch-node-title">04 · Primary Ledger DB</div>
+                  <div class="arch-node-meta">IOPS: 42k · CPU: 61%<br/>Repl Lag: 3ms (Healthy)</div>
+                </div>
+                <div class="arch-node">
+                  <div class="arch-node-title">01B · Webhook Ingress</div>
+                  <div class="arch-node-meta">QPS: 2,140/s<br/>P99: 9ms · TLS 1.3</div>
+                </div>
+                <div class="arch-node">
+                  <div class="arch-node-title">02B · Risk Rule Engine</div>
+                  <div class="arch-node-meta">QPS: 3,890/s<br/>P99: 28ms · Rules v42</div>
+                </div>
+                <div class="arch-node">
+                  <div class="arch-node-title">03B · Payment Settlement</div>
+                  <div class="arch-node-meta">QPS: 2,710/s<br/>P99: 65ms · Idempotent</div>
+                </div>
+                <div class="arch-node">
+                  <div class="arch-node-title">04B · ClickHouse Analytics</div>
+                  <div class="arch-node-meta">Ingest: 92MB/s<br/>Part Merge: OK</div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+    };
+
+    // ================= 方案文案元数据 =================
+    const PLAN_META = {
+      A: {
+        title: '方案 A：工具栏「视口预设 + 自动适配」胶囊',
+        tag: '改动小 · 最克制',
+        desc: '把「页面渲染视口宽度（1280/1440/1920/390）」与「右侧面板宽」解耦。地址栏右侧加一枚轻胶囊，支持跟随面板、桌面适配（自动等比缩进不裁切）与原始 1:1，并在跟随态检测到横向裁切时给出右下角轻提醒。',
+        hint: '当前为 <strong>方案 A</strong>：点击地址栏旁的 <code>1440 · 适配</code> 胶囊试试切换模式与宽度；若切到「跟随面板」，右下角会自动检测裁切并弹出轻提醒。'
+      },
+      B: {
+        title: '方案 B：底部「画布浮岛 + 抓手平移 & 迷你小地图」',
+        tag: '画布优先 · Figma 式',
+        desc: '顶部地址栏保持零新增控件；在视口底部悬停轻量胶囊浮岛，一键在「适配全览」与「1:1 清晰局部」切换。进入 1:1 或放大状态后开启「抓手拖拽平移」，右下角自动浮现小地图可拖框定位。',
+        hint: '当前为 <strong>方案 B</strong>：点底部浮岛的 <code>1:1</code> 与 <code>抓手</code>，可以直接在页面上按住鼠标拖动平移，也可以拖拽右下角<strong>小地图蓝框</strong>瞬移定位！'
+      },
+      C: {
+        title: '方案 C：空间形态快切「侧栏 / 宽屏分屏 / 剧院大窗」',
+        tag: '100% 原生清晰度',
+        desc: '不把大页面硬缩进窄缝，而是让浏览器面板快速变形：标准侧栏、72% 宽屏分屏（左侧仍保留对话区可边聊边看）、92% 剧院大窗（模态居中，Esc 瞬时回对话），保持 100% 原字号。',
+        hint: '当前为 <strong>方案 C</strong>：点击地址栏右侧的 <code>侧栏 / 宽屏 / 大窗</code> 分段按钮体验三档空间形态（大窗模式支持按 <code>Esc</code> 关闭）。'
+      },
+      D: {
+        title: '方案 D：组合推荐方案（视口适配 + 溢出提醒 + 一键宽屏/大窗）',
+        tag: '推荐落地',
+        desc: '把 A 的「视口解耦与自动适配」作为默认兜底（小屏也能完整看到页面），再把 C 的「宽屏分屏 / 剧院大窗」作为原尺寸清晰浏览出口；单行工具栏克制排布，全面覆盖窄屏、宽表与 Agent 浏览器。',
+        hint: '当前为 <strong>方案 D（推荐）</strong>：窄面板时自动等比适配不丢任何按钮；想看原字号细节时，既可在胶囊里切 <code>1:1</code>，也可一键点 <code>宽屏</code> 或 <code>大窗</code> 展开。'
+      }
+    };
+
+    // ================= 应用状态 =================
+    const state = {
+      plan: 'A',
+      site: 'saas',
+      baseline: false,       // 现状对比开关（关闭所有优化，强行按面板宽渲染）
+      panelWidth: 560,
+      displayMode: 'fit',    // 'auto' | 'fit' | 'actual'
+      presetWidth: 1440,
+      manualZoom: null,      // null 表示自动算 fit 比例，否则为百分比 (30..200)
+      popoverOpen: false,
+      toastDismissed: false,
+      panMode: false,        // 方案 B 抓手模式
+      spaceMode: 'normal',   // 'normal' | 'wide' | 'theater'
+    };
+
+    // ================= DOM 引用 =================
+    const el = {
+      planTabs: document.getElementById('planTabs'),
+      siteSwitcher: document.getElementById('siteSwitcher'),
+      baselineToggle: document.getElementById('baselineToggle'),
+      baselineDot: document.getElementById('baselineDot'),
+      themeToggle: document.getElementById('themeToggle'),
+      themeLabel: document.getElementById('themeLabel'),
+      panelWidthSlider: document.getElementById('panelWidthSlider'),
+      panelWidthValue: document.getElementById('panelWidthValue'),
+      proposalBanner: document.getElementById('proposalBanner'),
+      simulatorSection: document.getElementById('simulatorSection'),
+      cardsSection: document.getElementById('cardsSection'),
+      matrixSection: document.getElementById('matrixSection'),
+      bannerTitle: document.getElementById('bannerTitle'),
+      bannerTag: document.getElementById('bannerTag'),
+      bannerDesc: document.getElementById('bannerDesc'),
+      chatHintBox: document.getElementById('chatHintBox'),
+      mainShell: document.getElementById('mainShell'),
+      inspectorPanel: document.getElementById('inspectorPanel'),
+      panelResizer: document.getElementById('panelResizer'),
+      urlDisplay: document.getElementById('urlDisplay'),
+      theaterUrlDisplay: document.getElementById('theaterUrlDisplay'),
+      vpPillBtn: document.getElementById('vpPillBtn'),
+      vpPillDot: document.getElementById('vpPillDot'),
+      vpPillLabel: document.getElementById('vpPillLabel'),
+      vpPopover: document.getElementById('vpPopover'),
+      displayModeSeg: document.getElementById('displayModeSeg'),
+      presetSection: document.getElementById('presetSection'),
+      presetGrid: document.getElementById('presetGrid'),
+      popScaleReadout: document.getElementById('popScaleReadout'),
+      popViewportReadout: document.getElementById('popViewportReadout'),
+      popZoomOut: document.getElementById('popZoomOut'),
+      popZoomIn: document.getElementById('popZoomIn'),
+      popZoomReset: document.getElementById('popZoomReset'),
+      popModeHint: document.getElementById('popModeHint'),
+      spaceSeg: document.getElementById('spaceSeg'),
+      headerTheaterBtn: document.getElementById('headerTheaterBtn'),
+      viewportStage: document.getElementById('viewportStage'),
+      viewportScroll: document.getElementById('viewportScroll'),
+      pageCanvasWrap: document.getElementById('pageCanvasWrap'),
+      mockSiteMount: document.getElementById('mockSiteMount'),
+      stageTelemetry: document.getElementById('stageTelemetry'),
+      overflowToast: document.getElementById('overflowToast'),
+      overflowToastText: document.getElementById('overflowToastText'),
+      overflowFixBtn: document.getElementById('overflowFixBtn'),
+      overflowDismissBtn: document.getElementById('overflowDismissBtn'),
+      canvasDock: document.getElementById('canvasDock'),
+      dockFitBtn: document.getElementById('dockFitBtn'),
+      dockActualBtn: document.getElementById('dockActualBtn'),
+      dockPanBtn: document.getElementById('dockPanBtn'),
+      dockZoomOut: document.getElementById('dockZoomOut'),
+      dockZoomIn: document.getElementById('dockZoomIn'),
+      dockZoomReadout: document.getElementById('dockZoomReadout'),
+      minimapBox: document.getElementById('minimapBox'),
+      minimapSurface: document.getElementById('minimapSurface'),
+      minimapLens: document.getElementById('minimapLens'),
+      minimapCoords: document.getElementById('minimapCoords'),
+      theaterBackdrop: document.getElementById('theaterBackdrop'),
+      theaterSiteMount: document.getElementById('theaterSiteMount'),
+      closeTheaterBtn: document.getElementById('closeTheaterBtn'),
+    };
+
+    function mountSiteContent() {
+      const site = SITES[state.site];
+      el.urlDisplay.textContent = site.url;
+      el.theaterUrlDisplay.textContent = site.url;
+      const html = site.render();
+      el.mockSiteMount.innerHTML = html;
+      el.theaterSiteMount.innerHTML = html;
+    }
+
+    function getEffectivePanelWidth() {
+      const shellW = el.mainShell.clientWidth || 1200;
+      if (!state.baseline && (state.plan === 'C' || state.plan === 'D') && state.spaceMode === 'wide') {
+        return Math.min(Math.round(shellW * 0.72), shellW - 240);
+      }
+      return Math.min(state.panelWidth, Math.max(360, shellW - 240));
+    }
+
+    function render() {
+      const isMatrix = state.plan === 'M';
+      el.proposalBanner.classList.toggle('hidden', isMatrix);
+      el.simulatorSection.classList.toggle('hidden', isMatrix);
+      el.cardsSection.classList.toggle('hidden', isMatrix);
+      el.matrixSection.classList.toggle('hidden', !isMatrix);
+
+      // 更新顶部方案 Tab 与卡片选中态
+      el.planTabs.querySelectorAll('button').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.plan === state.plan);
+      });
+      el.cardsSection.querySelectorAll('.option-card').forEach((card) => {
+        card.classList.toggle('selected', card.dataset.pick === state.plan);
+      });
+      if (isMatrix) return;
+
+      const meta = PLAN_META[state.plan];
+      el.bannerTitle.textContent = state.baseline ? '现状问题复现：右侧面板窄视口直接裁切大页面' : meta.title;
+      el.bannerTag.textContent = state.baseline ? '问题基线' : meta.tag;
+      el.bannerDesc.textContent = state.baseline
+        ? '当前内置浏览器默认将 Chromium 视口宽度锁死为右侧面板物理宽度（且缩放藏在「⋮」菜单中、最低仅 50%），浏览 1280px~1680px 桌面网页时右侧操作列直接被裁切溢出。'
+        : meta.desc;
+      el.chatHintBox.innerHTML = state.baseline
+        ? '当前正在查看 <strong>现状基线</strong>：可以看到右侧表格的操作按钮列和顶部「+ 新建补单」全部超出可见区。再次点击右上角「现状对比」即可回到方案体验。'
+        : meta.hint;
+
+      // 现状对比按钮样式
+      el.baselineToggle.classList.toggle('active', state.baseline);
+      el.baselineDot.style.background = state.baseline ? 'var(--warning)' : 'var(--muted-foreground)';
+
+      // 面板宽度应用
+      const effectivePanelW = getEffectivePanelWidth();
+      el.inspectorPanel.style.width = `${effectivePanelW}px`;
+      el.panelWidthSlider.value = String(state.panelWidth);
+      el.panelWidthValue.textContent = `${effectivePanelW}px`;
+
+      // 按方案决定展示哪些控件
+      const showVpPill = !state.baseline && (state.plan === 'A' || state.plan === 'D');
+      const showSpaceSeg = !state.baseline && (state.plan === 'C' || state.plan === 'D');
+      const showDock = !state.baseline && state.plan === 'B';
+      const showTheater = !state.baseline && (state.plan === 'C' || state.plan === 'D') && state.spaceMode === 'theater';
+
+      el.vpPillBtn.classList.toggle('hidden', !showVpPill);
+      el.spaceSeg.classList.toggle('hidden', !showSpaceSeg);
+      el.canvasDock.classList.toggle('hidden', !showDock);
+      el.theaterBackdrop.classList.toggle('hidden', !showTheater);
+      if (!showVpPill) state.popoverOpen = false;
+      el.vpPopover.classList.toggle('hidden', !state.popoverOpen);
+
+      // 空间分段高亮
+      el.spaceSeg.querySelectorAll('button').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.space === state.spaceMode);
+      });
+
+      // 计算画布逻辑宽度与缩放比例
+      const site = SITES[state.site];
+      const stageInnerW = Math.max(240, effectivePanelW - 20);
+      let effectiveMode = state.displayMode;
+      if (state.baseline || state.plan === 'C') {
+        effectiveMode = 'auto';
+      }
+
+      const logicalWidth = effectiveMode === 'auto'
+        ? effectivePanelW
+        : Math.max(state.presetWidth, site.naturalWidth > state.presetWidth && effectiveMode === 'fit' ? site.naturalWidth : state.presetWidth);
+
+      const contentWidth = Math.max(logicalWidth, site.naturalWidth);
+      let scale = 1;
+      let isFramedFit = false;
+
+      if (effectiveMode === 'fit') {
+        const autoFitScale = Math.min(1, stageInnerW / contentWidth);
+        scale = state.manualZoom !== null ? state.manualZoom / 100 : autoFitScale;
+        isFramedFit = scale < 0.995;
+      } else if (effectiveMode === 'actual') {
+        scale = state.manualZoom !== null ? state.manualZoom / 100 : 1;
+      } else {
+        scale = 1;
+      }
+
+      const scalePercent = Math.round(scale * 100);
+      const renderedWidth = Math.round(contentWidth * scale);
+      const renderedHeight = Math.round(780 * scale);
+      const overflowPx = Math.max(0, renderedWidth - effectivePanelW);
+
+      // 更新舞台 DOM 布局
+      el.viewportScroll.classList.toggle('fit-mode', isFramedFit && overflowPx <= 2);
+      const canPan = showDock && state.panMode && overflowPx > 4;
+      el.viewportScroll.classList.toggle('pan-ready', canPan);
+
+      el.pageCanvasWrap.classList.toggle('framed', isFramedFit && overflowPx <= 2);
+      el.pageCanvasWrap.style.width = `${renderedWidth}px`;
+      el.pageCanvasWrap.style.height = `${renderedHeight}px`;
+      el.mockSiteMount.style.width = `${contentWidth}px`;
+      el.mockSiteMount.style.transformOrigin = 'top left';
+      el.mockSiteMount.style.transform = `scale(${scale})`;
+
+      // 更新方案 A / D 胶囊与 Popover
+      if (showVpPill) {
+        const modeShort = effectiveMode === 'auto' ? '跟随' : effectiveMode === 'fit' ? '适配' : '1:1';
+        el.vpPillLabel.textContent = effectiveMode === 'auto'
+          ? `跟随面板`
+          : `${contentWidth} · ${modeShort} ${scalePercent}%`;
+        el.vpPillBtn.classList.toggle('is-adapted', effectiveMode !== 'auto');
+        el.vpPillDot.classList.toggle('hidden', effectiveMode === 'auto');
+
+        el.displayModeSeg.querySelectorAll('button').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mode === state.displayMode);
+        });
+        el.presetGrid.querySelectorAll('button').forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.width) === state.presetWidth);
+        });
+        el.presetSection.style.opacity = state.displayMode === 'auto' ? '0.45' : '1';
+        el.popScaleReadout.textContent = `${scalePercent}%`;
+        el.popViewportReadout.textContent = `${contentWidth}px`;
+        el.popZoomReset.textContent = state.manualZoom === null ? `自动 (${scalePercent}%)` : `${scalePercent}% · 重置`;
+
+        if (state.displayMode === 'auto') {
+          el.popModeHint.textContent = '页面直接跟随右侧面板宽度渲染；若遇固定宽页面超出面板，右下角会提示一键适配。';
+        } else if (state.displayMode === 'fit') {
+          el.popModeHint.textContent = `按 ${contentWidth}px 桌面宽渲染并等比缩至 ${scalePercent}% 填满面板，横向内容完整无裁切。`;
+        } else {
+          el.popModeHint.textContent = `按 ${contentWidth}px 原始 1:1 清晰度显示，可通过横向滚动查看局部小字细节。`;
+        }
+      }
+
+      // 更新方案 B 浮岛与小地图
+      if (showDock) {
+        el.dockFitBtn.classList.toggle('active', state.displayMode === 'fit' && state.manualZoom === null);
+        el.dockActualBtn.classList.toggle('active', state.displayMode === 'actual' && (state.manualZoom === null || state.manualZoom === 100));
+        el.dockPanBtn.classList.toggle('active', state.panMode);
+        el.dockZoomReadout.textContent = `${scalePercent}%`;
+      }
+      const showMinimap = showDock && overflowPx > 20;
+      el.minimapBox.classList.toggle('hidden', !showMinimap);
+      if (showMinimap) updateMinimap();
+
+      // 更新智能溢出提醒（方案 A & D 在跟随面板且页面明显溢出时出现）
+      const shouldShowToast = !state.baseline
+        && (state.plan === 'A' || state.plan === 'D')
+        && effectiveMode === 'auto'
+        && overflowPx > 40
+        && !state.toastDismissed;
+      el.overflowToast.classList.toggle('hidden', !shouldShowToast);
+      if (shouldShowToast) {
+        el.overflowToastText.textContent = `页面超出当前面板 +${overflowPx}px`;
+      }
+
+      // 左下角观察指标
+      const statusHtml = overflowPx > 24
+        ? `<span class="warn">横向裁切 ${overflowPx}px</span>`
+        : `<span class="ok">横向完整可见</span>`;
+      el.stageTelemetry.innerHTML = `面板 ${effectivePanelW}px · 页面 ${contentWidth}px · ${scalePercent}% · ${statusHtml}`;
+    }
+
+    // ================= 方案 B：小地图同步与拖拽 =================
+    function updateMinimap() {
+      const scroller = el.viewportScroll;
+      const totalW = Math.max(scroller.scrollWidth, scroller.clientWidth, 1);
+      const totalH = Math.max(scroller.scrollHeight, scroller.clientHeight, 1);
+      const surfW = el.minimapSurface.clientWidth || 122;
+      const surfH = el.minimapSurface.clientHeight || 76;
+
+      const lensW = Math.max(18, Math.round((scroller.clientWidth / totalW) * surfW));
+      const lensH = Math.max(14, Math.round((scroller.clientHeight / totalH) * surfH));
+      const maxLeft = Math.max(0, surfW - lensW);
+      const maxTop = Math.max(0, surfH - lensH);
+      const ratioX = totalW > scroller.clientWidth ? scroller.scrollLeft / (totalW - scroller.clientWidth) : 0;
+      const ratioY = totalH > scroller.clientHeight ? scroller.scrollTop / (totalH - scroller.clientHeight) : 0;
+
+      el.minimapLens.style.width = `${lensW}px`;
+      el.minimapLens.style.height = `${lensH}px`;
+      el.minimapLens.style.left = `${Math.round(ratioX * maxLeft)}px`;
+      el.minimapLens.style.top = `${Math.round(ratioY * maxTop)}px`;
+      el.minimapCoords.textContent = `${Math.round(scroller.scrollLeft)}, ${Math.round(scroller.scrollTop)}`;
+    }
+
+    function jumpFromMinimap(clientX, clientY) {
+      const rect = el.minimapSurface.getBoundingClientRect();
+      const scroller = el.viewportScroll;
+      const ratioX = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const ratioY = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+      scroller.scrollLeft = ratioX * (scroller.scrollWidth - scroller.clientWidth);
+      scroller.scrollTop = ratioY * (scroller.scrollHeight - scroller.clientHeight);
+      updateMinimap();
+    }
+
+    // ================= 事件绑定 =================
+    function switchPlan(nextPlan) {
+      state.plan = nextPlan;
+      state.baseline = false;
+      state.popoverOpen = false;
+      state.toastDismissed = false;
+      state.spaceMode = 'normal';
+      if (nextPlan === 'A' || nextPlan === 'D') {
+        state.displayMode = 'fit';
+        state.manualZoom = null;
+        state.panMode = false;
+      } else if (nextPlan === 'B') {
+        state.displayMode = 'fit';
+        state.manualZoom = null;
+        state.panMode = true;
+      } else if (nextPlan === 'C') {
+        state.displayMode = 'auto';
+        state.manualZoom = null;
+        state.spaceMode = 'wide';
+      }
+      render();
+    }
+
+    el.planTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-plan]');
+      if (!btn) return;
+      switchPlan(btn.dataset.plan);
+    });
+
+    el.cardsSection.addEventListener('click', (e) => {
+      const card = e.target.closest('.option-card[data-pick]');
+      if (!card) return;
+      switchPlan(card.dataset.pick);
+    });
+
+    el.siteSwitcher.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-site]');
+      if (!btn) return;
+      state.site = btn.dataset.site;
+      state.presetWidth = SITES[state.site].naturalWidth;
+      state.toastDismissed = false;
+      el.siteSwitcher.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+      mountSiteContent();
+      render();
+    });
+
+    el.baselineToggle.addEventListener('click', () => {
+      state.baseline = !state.baseline;
+      state.popoverOpen = false;
+      render();
+    });
+
+    el.themeToggle.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      el.themeLabel.textContent = isDark ? '亮色' : '暗色';
+    });
+
+    el.panelWidthSlider.addEventListener('input', (e) => {
+      state.panelWidth = Number(e.target.value);
+      if (state.spaceMode === 'wide') state.spaceMode = 'normal';
+      render();
+    });
+
+    // 拖拽中间分割线调宽
+    let resizingPanel = false;
+    el.panelResizer.addEventListener('pointerdown', (e) => {
+      resizingPanel = true;
+      el.panelResizer.classList.add('dragging');
+      el.inspectorPanel.classList.add('dragging');
+      el.panelResizer.setPointerCapture(e.pointerId);
+    });
+    el.panelResizer.addEventListener('pointermove', (e) => {
+      if (!resizingPanel) return;
+      const shellRect = el.mainShell.getBoundingClientRect();
+      const nextW = Math.max(360, Math.min(920, Math.round(shellRect.right - e.clientX)));
+      state.panelWidth = nextW;
+      if (state.spaceMode === 'wide') state.spaceMode = 'normal';
+      render();
+    });
+    el.panelResizer.addEventListener('pointerup', () => {
+      resizingPanel = false;
+      el.panelResizer.classList.remove('dragging');
+      el.inspectorPanel.classList.remove('dragging');
+    });
+
+    // 方案 A / D 视口 Popover 交互
+    el.vpPillBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      state.popoverOpen = !state.popoverOpen;
+      render();
+    });
+    document.addEventListener('click', (e) => {
+      if (!state.popoverOpen) return;
+      if (el.vpPopover.contains(e.target) || el.vpPillBtn.contains(e.target)) return;
+      state.popoverOpen = false;
+      render();
+    });
+
+    el.displayModeSeg.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-mode]');
+      if (!btn) return;
+      state.displayMode = btn.dataset.mode;
+      state.manualZoom = null;
+      state.toastDismissed = false;
+      render();
+    });
+
+    el.presetGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-width]');
+      if (!btn) return;
+      state.presetWidth = Number(btn.dataset.width);
+      if (state.displayMode === 'auto') state.displayMode = 'fit';
+      state.manualZoom = null;
+      render();
+    });
+
+    function stepZoom(delta) {
+      if (state.displayMode === 'auto') state.displayMode = 'fit';
+      const site = SITES[state.site];
+      const stageInnerW = Math.max(240, getEffectivePanelWidth() - 20);
+      const currentAuto = Math.round(Math.min(1, stageInnerW / Math.max(state.presetWidth, site.naturalWidth)) * 100);
+      const base = state.manualZoom !== null ? state.manualZoom : (state.displayMode === 'actual' ? 100 : currentAuto);
+      state.manualZoom = Math.max(30, Math.min(200, base + delta));
+      render();
+    }
+    el.popZoomOut.addEventListener('click', () => stepZoom(-10));
+    el.popZoomIn.addEventListener('click', () => stepZoom(10));
+    el.popZoomReset.addEventListener('click', () => {
+      state.manualZoom = null;
+      render();
+    });
+
+    el.overflowFixBtn.addEventListener('click', () => {
+      state.displayMode = 'fit';
+      state.manualZoom = null;
+      render();
+    });
+    el.overflowDismissBtn.addEventListener('click', () => {
+      state.toastDismissed = true;
+      render();
+    });
+
+    // 方案 B 底部浮岛交互
+    el.dockFitBtn.addEventListener('click', () => {
+      state.displayMode = 'fit';
+      state.manualZoom = null;
+      render();
+    });
+    el.dockActualBtn.addEventListener('click', () => {
+      state.displayMode = 'actual';
+      state.manualZoom = 100;
+      render();
+    });
+    el.dockPanBtn.addEventListener('click', () => {
+      state.panMode = !state.panMode;
+      render();
+    });
+    el.dockZoomOut.addEventListener('click', () => stepZoom(-15));
+    el.dockZoomIn.addEventListener('click', () => stepZoom(15));
+
+    // 方案 B 画布抓手拖拽平移
+    let panDrag = null;
+    el.viewportScroll.addEventListener('pointerdown', (e) => {
+      if (state.plan !== 'B' || !state.panMode || state.baseline) return;
+      if (el.viewportScroll.scrollWidth <= el.viewportScroll.clientWidth + 4) return;
+      panDrag = {
+        x: e.clientX,
+        y: e.clientY,
+        left: el.viewportScroll.scrollLeft,
+        top: el.viewportScroll.scrollTop,
+      };
+      el.viewportScroll.classList.add('pan-active');
+      el.viewportScroll.setPointerCapture(e.pointerId);
+    });
+    el.viewportScroll.addEventListener('pointermove', (e) => {
+      if (!panDrag) return;
+      el.viewportScroll.scrollLeft = panDrag.left - (e.clientX - panDrag.x);
+      el.viewportScroll.scrollTop = panDrag.top - (e.clientY - panDrag.y);
+      updateMinimap();
+    });
+    el.viewportScroll.addEventListener('pointerup', () => {
+      panDrag = null;
+      el.viewportScroll.classList.remove('pan-active');
+    });
+    el.viewportScroll.addEventListener('scroll', () => {
+      if (!el.minimapBox.classList.contains('hidden')) updateMinimap();
+    });
+
+    // 小地图拖拽定位
+    let minimapDrag = false;
+    el.minimapSurface.addEventListener('pointerdown', (e) => {
+      minimapDrag = true;
+      el.minimapSurface.setPointerCapture(e.pointerId);
+      jumpFromMinimap(e.clientX, e.clientY);
+    });
+    el.minimapSurface.addEventListener('pointermove', (e) => {
+      if (!minimapDrag) return;
+      jumpFromMinimap(e.clientX, e.clientY);
+    });
+    el.minimapSurface.addEventListener('pointerup', () => {
+      minimapDrag = false;
+    });
+
+    // 方案 C & D 空间形态与剧院大窗
+    el.spaceSeg.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-space]');
+      if (!btn) return;
+      state.spaceMode = btn.dataset.space;
+      render();
+    });
+    el.headerTheaterBtn.addEventListener('click', () => {
+      if (state.plan === 'C' || state.plan === 'D') {
+        state.spaceMode = state.spaceMode === 'theater' ? 'normal' : 'theater';
+        render();
+      }
+    });
+    el.closeTheaterBtn.addEventListener('click', () => {
+      state.spaceMode = 'normal';
+      render();
+    });
+    el.theaterBackdrop.addEventListener('click', (e) => {
+      if (e.target === el.theaterBackdrop) {
+        state.spaceMode = 'normal';
+        render();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (state.spaceMode === 'theater') {
+          state.spaceMode = 'normal';
+          render();
+        } else if (state.popoverOpen) {
+          state.popoverOpen = false;
+          render();
+        }
+      }
+    });
+    window.addEventListener('resize', render);
+
+    // 初始化
+    mountSiteContent();
+    render();
+  </script>
+</body>
+</html>

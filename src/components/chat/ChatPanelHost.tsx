@@ -498,7 +498,7 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
             && effectiveCapabilities.goal
             && !('shareId' in agent)
             && (agent as AgentWithGoal).sessionSource !== 'acp'}
-          sessionId={agent.sessionId}
+          sessionId={agent.sessionId || (sideChatMode ? 'side-chat' : '')}
           onGoalAction={async (action, objective) => {
             const target = agent as AgentWithGoal
             if (typeof target.updateGoal !== 'function') throw new Error(t('goalUnavailable'))

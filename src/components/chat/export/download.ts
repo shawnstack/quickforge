@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { getAppLanguage, t } from '@/lib/i18n'
+import { sessionTitle } from '@/lib/types'
+import { projectExportMessage } from '../../../../server/utils/project-export-message.mjs'
 import { redactExportText } from '../../../../server/utils/redact-sensitive-text.mjs'
 import { historyPages, type ExportRow } from './history'
 import { freezeMarkup, renderRow } from './render'
@@ -19,7 +21,7 @@ async function renderTranscript(pages: AsyncIterable<TranscriptPage> | Transcrip
   let title = ''
   const dark = document.documentElement.classList.contains('dark')
   for await (const page of pages) {
-    if (!page.from) title = page.title || 'QuickForge'
+    if (!page.from) title = sessionTitle(page.title.trim()) || 'QuickForge'
     for (let i = 0; i < page.messages.length; i += 24) {
       signal?.throwIfAborted()
       const batch = await freezeMarkup(page.messages.slice(i, i + 24).map(renderRow).join(''))
@@ -35,10 +37,9 @@ async function renderTranscript(pages: AsyncIterable<TranscriptPage> | Transcrip
   if (!visible) throw new Error('No visible messages')
   const heading = renderToStaticMarkup(createElement('h1', null, title))
   const label = renderToStaticMarkup(createElement('title', null, title))
-  const note = renderToStaticMarkup(createElement('small', null, t('exportNotice', { visible, warnings })))
   const styles = exportStyles(math, cards)
   if (/<\/style|@import\s|url\((?!["']?data:)/i.test(styles)) throw new Error('Unexpected offline resource')
-  const head = `<!doctype html><html lang="${getAppLanguage()}" class="${dark ? 'dark' : ''}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1">${label}<style>${styles}</style></head><body><main><header>${heading}${note}</header>`
+  const head = `<!doctype html><html lang="${getAppLanguage()}" class="${dark ? 'dark' : ''}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1">${label}<style>${styles}</style></head><body><main><header>${heading}</header>`
   const blob = new Blob([head, ...chunks, '</main></body></html>'], { type: 'text/html;charset=utf-8' })
   return { blob, visible, warnings }
 }
@@ -53,11 +54,35 @@ export async function downloadTranscript(sessionId: string, signal?: AbortSignal
   return download(result, 'QuickForge')
 }
 
-export async function downloadFinalAnswer(texts: string[], timestamp?: number) {
+export async function downloadFinalAnswer(texts: string[], timestamp?: number, question?: unknown, title?: string) {
+  const messages: ExportRow[] = []
+  if (question) {
+    const projected = projectExportMessage(question, 0)
+    if (projected.role === 'user' && projected.parts?.length) {
+      messages.push({ ...projected, timestamp: projected.timestamp ?? undefined })
+    }
+  }
   const parts = texts.map(text => ({ type: 'text' as const, text: redactExportText(text) }))
-  const message: ExportRow = { seq: 0, role: 'assistant', timestamp, parts }
-  const result = await renderTranscript([{ from: 0, title: t('finalAnswerTitle'), messages: [message] }])
+  messages.push({ seq: messages.length, role: 'assistant', timestamp, parts })
+  const resolvedTitle = redactExportText(title?.trim() ?? '') || t('finalAnswerTitle')
+  const result = await renderTranscript([{ from: 0, title: resolvedTitle, messages }])
   return download(result, 'QuickForge-answer')
+}
+
+export async function downloadMessages(
+  rawMessages: readonly unknown[],
+  title?: string,
+  prefix = 'QuickForge-side-chat',
+  signal?: AbortSignal,
+) {
+  const messages: ExportRow[] = rawMessages.map((message, seq) => {
+    const projected = projectExportMessage(message, seq)
+    return { ...projected, timestamp: projected.timestamp ?? undefined }
+  })
+  const resolvedTitle = redactExportText(title?.trim() ?? '') || t('sideChatTitle')
+  const result = await renderTranscript([{ from: 0, title: resolvedTitle, messages }], signal)
+  signal?.throwIfAborted()
+  return download(result, prefix)
 }
 
 function download({ blob, visible, warnings }: Awaited<ReturnType<typeof buildTranscript>>, prefix: string) {

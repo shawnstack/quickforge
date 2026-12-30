@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import type {
+  AgentMessage,
   AgentTool,
   AssistantMessage as AssistantMessageType,
   ToolResultMessage as ToolResultMessageType,
@@ -50,6 +51,7 @@ type AssistantMessageProps = {
   actionMessageIndex?: number
   showActionBar?: boolean
   exportSessionId?: string
+  exportQuestion?: AgentMessage
   actionsStreaming?: boolean
   isTerminalError?: boolean
   turnErrorRetrying?: boolean
@@ -79,6 +81,7 @@ function areAssistantMessagePropsEqual(prev: AssistantMessageProps, next: Assist
     || prev.actionMessageIndex !== next.actionMessageIndex
     || prev.showActionBar !== next.showActionBar
     || prev.exportSessionId !== next.exportSessionId
+    || prev.exportQuestion !== next.exportQuestion
     || prev.actionsStreaming !== next.actionsStreaming
     || prev.isTerminalError !== next.isTerminalError
     || prev.turnErrorRetrying !== next.turnErrorRetrying
@@ -119,6 +122,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   actionMessageIndex,
   showActionBar = false,
   exportSessionId,
+  exportQuestion,
   actionsStreaming = false,
   isTerminalError = false,
   turnErrorRetrying = false,
@@ -357,7 +361,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               isStreaming={actionsStreaming}
               config={actionsConfig}
               processToggle={actionBarProcessToggle}
-              finalAnswer={exportSessionId && finalTexts.length ? { sessionId: exportSessionId, texts: finalTexts } : undefined}
+              finalAnswer={exportSessionId && finalTexts.length ? { sessionId: exportSessionId, texts: finalTexts, question: exportQuestion } : undefined}
             />
           ) : null}
           {inlineProcessPlan ? (

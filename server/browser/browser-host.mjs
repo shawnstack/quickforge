@@ -2,26 +2,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { CdpClient, CdpTimeoutError } from './cdp-client.mjs'
 import { attachExternalCdp, detectChromiumExecutable, launchChromium } from './chromium-launcher.mjs'
-import {
-  ACTION_LABELS,
-  clampNumber,
-  computeEffectiveViewport,
-  DEFAULT_VIEWPORT,
-  forwardInsertText,
-  forwardKeyEvent,
-  forwardMouseEvent,
-  forwardWheelEvent,
-  MAX_ZOOM,
-  MIN_ZOOM,
-  normalizeViewport,
-} from './input-and-viewport.mjs'
+import { ACTION_LABELS, clampNumber, computeEffectiveViewport, DEFAULT_VIEWPORT, forwardInsertText, forwardKeyEvent, forwardMouseEvent, forwardWheelEvent, MAX_ZOOM, MIN_ZOOM, normalizeViewport } from './input-and-viewport.mjs'
 import { PageActions } from './page-actions.mjs'
-import {
-  CDP_FETCH_INTERCEPT_PATTERNS,
-  normalizeNavigableUrl,
-  resolveAndVerifyPublicHost,
-  shouldBlockSubresource,
-} from './policy.mjs'
+import { CDP_FETCH_INTERCEPT_PATTERNS, normalizeNavigableUrl, resolveAndVerifyPublicHost, shouldBlockSubresource } from './policy.mjs'
 import { buildNormalizedUserAgentConfig } from './user-agent.mjs'
 import { createHostHistoryTracker } from './host-history-helper.mjs'
 
@@ -118,6 +101,7 @@ export function createBrowserHost({
       canGoForward: false,
       generation: 0,
       hasSnapshot: false,
+      contentWidth: 0,
     }
     const effective = computeEffectiveViewport(viewport, zoom)
     return {
@@ -450,30 +434,30 @@ export function createBrowserHost({
     })
   }
 
+  async function refreshViewportAfterChange() {
+    if (cdp?.attached) {
+      await applyViewportOverride().catch(() => {})
+      await restartScreencast().catch(() => {})
+      if (actions && !actions.isLoading && actions.currentUrl) void actions.measureContentWidth().catch(() => {})
+    }
+    emitState()
+    return getState()
+  }
+
   async function setViewport(nextRect) {
     const normalized = normalizeViewport(nextRect, viewport)
     if (normalized.width === viewport.width && normalized.height === viewport.height && normalized.deviceScaleFactor === viewport.deviceScaleFactor) {
       return getState()
     }
     viewport = normalized
-    if (cdp?.attached) {
-      await applyViewportOverride().catch(() => {})
-      await restartScreencast().catch(() => {})
-    }
-    emitState()
-    return getState()
+    return refreshViewportAfterChange()
   }
 
   async function setZoom(nextZoom) {
     const clamped = Math.round(clampNumber(nextZoom, MIN_ZOOM, MAX_ZOOM, zoom))
     if (clamped === zoom) return getState()
     zoom = clamped
-    if (cdp?.attached) {
-      await applyViewportOverride().catch(() => {})
-      await restartScreencast().catch(() => {})
-    }
-    emitState()
-    return getState()
+    return refreshViewportAfterChange()
   }
 
   function subscribe(listener) {

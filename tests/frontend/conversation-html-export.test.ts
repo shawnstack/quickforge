@@ -8,7 +8,7 @@ import { MessageList } from '../../src/components/chat/surface/MessageList'
 import type { AgentMessage } from '../../src/components/chat/surface/ChatTypes'
 import { sessionExportPage } from '../../server/routes/session-export.mjs'
 import { historyPages } from '../../src/components/chat/export/history'
-import { buildTranscript, downloadTranscript } from '../../src/components/chat/export/download'
+import { buildTranscript, downloadMessages, downloadTranscript } from '../../src/components/chat/export/download'
 import { freezeMarkup } from '../../src/components/chat/export/render'
 
 vi.mock('katex/dist/katex.min.css?raw', async () => ({ default: (await import('node:fs')).readFileSync('node_modules/katex/dist/katex.min.css', 'utf8') }))
@@ -43,16 +43,16 @@ afterEach(() => {
 })
 
 describe('offline conversation HTML', () => {
-  it('downloads just the clicked historical final answer beside fork, not process text, private blocks or the latest turn', async () => {
+  it('downloads the clicked turn question and final answer beside fork, not process text, private blocks or other turns', async () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
     const save = vi.fn<(blob: Blob) => string>(() => 'blob:answer')
     vi.stubGlobal('URL', class extends URL { static createObjectURL = save })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const fork = vi.fn()
-    const config = { readOnly: false, disableFork: false, historyActionsDisabled: false, allowRollback: false, allowRetry: false, onCopyAnswer: vi.fn(), onForkFromMessage: fork, onRollbackFromMessage: vi.fn(), onRetryFromMessage: vi.fn() }
+    const config = { readOnly: false, disableFork: false, historyActionsDisabled: false, allowRollback: false, allowRetry: false, sessionTitle: 'Export Session Title', onCopyAnswer: vi.fn(), onForkFromMessage: fork, onRollbackFromMessage: vi.fn(), onRetryFromMessage: vi.fn() }
     const messages = [
-      { role: 'user', timestamp: 1, content: 'QUESTION_SENTINEL' },
+      { role: 'user', timestamp: 1, content: 'QUESTION_SENTINEL token=PRIVATE_SENTINEL' },
       { role: 'assistant', timestamp: 2, content: [{ type: 'text', text: 'PROCESS_SENTINEL' }], stopReason: 'stop' },
       { role: 'assistant', timestamp: 3, content: [{ type: 'thinking', thinking: secret }, { type: 'text', text: 'FOLDED_SENTINEL' }, { type: 'text', text: 'TARGET_ANSWER\n\ntoken=PRIVATE_SENTINEL\n\n**bold**' }], stopReason: 'stop' },
       { role: 'user', timestamp: 4, content: 'NEXT_QUESTION' },
@@ -78,18 +78,173 @@ describe('offline conversation HTML', () => {
       await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1))
       expect(click.mock.instances[0].download).toMatch(/^QuickForge-answer-\d+\.html$/)
       const html = await readHtml(save.mock.calls[0][0])
+      expect(html).toContain('QUESTION_SENTINEL')
       expect(html).toContain('TARGET_ANSWER')
       expect(html).toContain('<strong>bold</strong>')
-      expect(html).not.toMatch(/SENTINEL|NEXT_QUESTION|LAST_PART/)
-      expect(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('article')).toHaveLength(1)
+      expect(html).not.toMatch(/PROCESS_SENTINEL|FOLDED_SENTINEL|PRIVATE_SENTINEL|NEXT_QUESTION|LAST_PART/)
+      const firstDoc = new DOMParser().parseFromString(html, 'text/html')
+      expect(firstDoc.title).toBe('Export Session Title')
+      expect(firstDoc.querySelector('main > header > h1')?.textContent).toBe('Export Session Title')
+      expect(firstDoc.querySelector('main > header small')).toBeNull()
+      const firstArticles = firstDoc.querySelectorAll('article')
+      expect(firstArticles).toHaveLength(2)
+      expect(firstArticles[0].className).toContain('qf-user-message')
+      expect(firstArticles[0].textContent).toContain('QUESTION_SENTINEL')
+      expect(firstArticles[1].className).toContain('qf-assistant-message')
+      expect(firstArticles[1].textContent).toContain('TARGET_ANSWER')
       buttons()[1].click()
       await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(2))
       const second = await readHtml(save.mock.calls[1][0])
+      expect(second).toContain('NEXT_QUESTION')
       expect(second).toContain('LATEST_SENTINEL')
       expect(second).toContain('LAST_PART')
-      expect(second).not.toMatch(/PRIVATE_SENTINEL|TARGET_ANSWER/)
+      expect(second).not.toMatch(/PRIVATE_SENTINEL|QUESTION_SENTINEL|TARGET_ANSWER/)
+      expect(new DOMParser().parseFromString(second, 'text/html').querySelectorAll('article')).toHaveLength(2)
       expect(fork).not.toHaveBeenCalled()
       expect(fetcher).not.toHaveBeenCalled()
+    } finally {
+      root.unmount()
+    }
+  })
+
+  it('resolves windowed and compacted turn questions safely without leaking across system boundaries', async () => {
+    vi.stubGlobal('Image', class { decode = async () => {} })
+    const save = vi.fn<(blob: Blob) => string>(() => 'blob:turn')
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = save })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const config = { readOnly: false, disableFork: false, historyActionsDisabled: false, allowRollback: false, allowRetry: false, onCopyAnswer: vi.fn(), onForkFromMessage: vi.fn(), onRollbackFromMessage: vi.fn(), onRetryFromMessage: vi.fn() }
+    const pasted = '/private/dir/spec.md'
+    const fullMessages = [
+      {
+        role: 'user-with-attachments',
+        timestamp: 10,
+        content: `${pasted} check this`,
+        details: { pastedFilePaths: [{ start: 0, end: pasted.length }] },
+        attachments: [{ type: 'image', mimeType: 'image/png', content: pixel, path: secret, fileName: '/private/shot.png' }],
+      },
+      { role: 'user', timestamp: 11, details: { quickforgeCompaction: { kind: 'summary' } }, content: `<compact_summary>${secret}</compact_summary>` },
+      { role: 'assistant', timestamp: 12, content: [{ type: 'text', text: 'WINDOWED_ANSWER' }], stopReason: 'stop' },
+      { role: 'user', timestamp: 13, details: { quickforgeBackgroundCommand: { status: 'completed' } }, content: `<task-notification>${secret}</task-notification>` },
+      { role: 'assistant', timestamp: 14, content: [{ type: 'text', text: 'BACKGROUND_REPORT' }], stopReason: 'stop' },
+      { role: 'user', timestamp: 15, details: { quickforgeBotHeartbeat: { version: 1 } }, content: `[心跳] ${secret}` },
+      { role: 'assistant', timestamp: 16, content: [{ type: 'text', text: 'HEARTBEAT_REPORT' }], stopReason: 'stop' },
+    ] as unknown as AgentMessage[]
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    try {
+      // 模拟窗口化：可见消息从 index=2 的 assistant 开始，提问在 fullMessages 的 index=0 且中间隔着 compaction
+      flushSync(() => root.render(createElement(
+        MessageActionsContext.Provider,
+        { value: config },
+        createElement(MessageList, {
+          messages: fullMessages.slice(2),
+          fullMessages,
+          messageIndexOffset: 2,
+          processScopeKey: 'workspace',
+          enableNativeProcessFolding: true,
+        }),
+      )))
+      const buttons = host.querySelectorAll<HTMLButtonElement>('[data-quickforge-action="export-answer"]')
+      expect(buttons).toHaveLength(3)
+
+      // 1) 窗口化 + 跨 compaction：仍能找到原用户提问并脱敏路径与附件
+      buttons[0].click()
+      await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+      const html0 = await readHtml(save.mock.calls[0][0])
+      expect(html0).toContain('spec.md check this')
+      expect(html0).toContain('WINDOWED_ANSWER')
+      expect(html0).toContain(`data:image/png;base64,${pixel}`)
+      expect(html0).not.toContain('/private/dir')
+      expect(html0).not.toContain(secret)
+      expect(new DOMParser().parseFromString(html0, 'text/html').querySelectorAll('article')).toHaveLength(2)
+
+      // 2) 后台命令回调轮：不越界误带之前的用户提问，只导出本轮回答
+      buttons[1].click()
+      await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(2))
+      const html1 = await readHtml(save.mock.calls[1][0])
+      expect(html1).toContain('BACKGROUND_REPORT')
+      expect(html1).not.toContain('spec.md')
+      expect(html1).not.toContain(secret)
+      expect(new DOMParser().parseFromString(html1, 'text/html').querySelectorAll('article')).toHaveLength(1)
+
+      // 3) Bot 心跳轮：同样不越界误带用户提问，只导出本轮回答
+      buttons[2].click()
+      await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(3))
+      const html2 = await readHtml(save.mock.calls[2][0])
+      expect(html2).toContain('HEARTBEAT_REPORT')
+      expect(html2).not.toContain('spec.md')
+      expect(html2).not.toContain(secret)
+      expect(new DOMParser().parseFromString(html2, 'text/html').querySelectorAll('article')).toHaveLength(1)
+    } finally {
+      root.unmount()
+    }
+  })
+
+  it('supports side-chat per-turn export when history actions are disabled and full side-chat export via downloadMessages', async () => {
+    const save = vi.fn<(blob: Blob) => string>(() => 'blob:side-chat')
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = save })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const sideChatConfig = {
+      readOnly: false,
+      disableFork: true,
+      historyActionsDisabled: true,
+      allowRollback: false,
+      allowRetry: false,
+      sessionTitle: 'Side Chat Session token=PRIVATE_SENTINEL',
+      onCopyAnswer: vi.fn(),
+      onForkFromMessage: vi.fn(),
+      onRollbackFromMessage: vi.fn(),
+      onRetryFromMessage: vi.fn(),
+    }
+    const messages = [
+      { role: 'user', timestamp: 101, content: 'SIDE_Q1' },
+      { role: 'assistant', timestamp: 102, content: [{ type: 'text', text: 'SIDE_A1' }], stopReason: 'stop' },
+      { role: 'user', timestamp: 103, content: 'SIDE_Q2' },
+      { role: 'assistant', timestamp: 104, content: [{ type: 'text', text: 'SIDE_A2' }], stopReason: 'stop' },
+    ] as unknown as AgentMessage[]
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    try {
+      flushSync(() => root.render(createElement(
+        MessageActionsContext.Provider,
+        { value: sideChatConfig },
+        createElement(MessageList, { messages, fullMessages: messages, processScopeKey: 'side-chat', enableNativeProcessFolding: true }),
+      )))
+      const forkButtons = host.querySelectorAll<HTMLButtonElement>('[data-quickforge-action="fork"]')
+      const exportButtons = host.querySelectorAll<HTMLButtonElement>('[data-quickforge-action="export-answer"]')
+      expect(forkButtons).toHaveLength(2)
+      expect(forkButtons[0].disabled).toBe(true)
+      expect(exportButtons).toHaveLength(2)
+      expect(exportButtons[0].disabled).toBe(false)
+
+      exportButtons[1].click()
+      await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+      const turnHtml = await readHtml(save.mock.calls[0][0])
+      const turnDoc = new DOMParser().parseFromString(turnHtml, 'text/html')
+      expect(turnDoc.title).toBe('Side Chat Session token=[REDACTED]')
+      expect(turnDoc.querySelector('main > header > h1')?.textContent).toBe('Side Chat Session token=[REDACTED]')
+      expect(turnDoc.querySelector('main > header small')).toBeNull()
+      expect(turnHtml).toContain('SIDE_Q2')
+      expect(turnHtml).toContain('SIDE_A2')
+      expect(turnHtml).not.toMatch(/PRIVATE_SENTINEL|SIDE_Q1|SIDE_A1/)
+
+      const result = await downloadMessages(messages, sideChatConfig.sessionTitle)
+      expect(result.visible).toBe(4)
+      expect(click).toHaveBeenCalledTimes(2)
+      expect(click.mock.instances[1].download).toMatch(/^QuickForge-side-chat-\d+\.html$/)
+      const fullHtml = await readHtml(save.mock.calls[1][0])
+      const fullDoc = new DOMParser().parseFromString(fullHtml, 'text/html')
+      expect(fullDoc.title).toBe('Side Chat Session token=[REDACTED]')
+      expect(fullDoc.querySelector('main > header small')).toBeNull()
+      expect(fullDoc.querySelectorAll('article')).toHaveLength(4)
+      expect(fullHtml).toContain('SIDE_Q1')
+      expect(fullHtml).toContain('SIDE_A2')
+      expect(fullHtml).not.toContain('PRIVATE_SENTINEL')
+
+      const aborted = new AbortController()
+      aborted.abort()
+      await expect(downloadMessages(messages, 'Aborted', 'QuickForge-side-chat', aborted.signal)).rejects.toThrow()
+      expect(click).toHaveBeenCalledTimes(2)
     } finally {
       root.unmount()
     }
@@ -126,6 +281,8 @@ describe('offline conversation HTML', () => {
     expect(doc.querySelector('img')?.src).toBe(`data:image/png;base64,${pixel}`)
     for (const selector of ['.katex', 'table', '.qf-hl-keyword', '.hc-stat', '.hc-trend svg', '.hc-bars', '.tool', '.hc details summary', 'button:disabled']) expect(doc.querySelector(selector), selector).not.toBeNull()
     expect(doc.querySelector('.hc details')?.textContent).toContain('展开内容')
+    expect(doc.querySelector('main > header small')).toBeNull()
+    expect(doc.querySelector('.tool')?.textContent).not.toMatch(/privacy|隐私/i)
     expect(doc.querySelector('a[href],button:enabled,script,iframe,object')).toBeNull()
     expect(doc.querySelector('meta[http-equiv]')?.getAttribute('content')).toContain("default-src 'none'")
   })

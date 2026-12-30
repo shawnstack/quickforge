@@ -46,13 +46,24 @@ describe('agent tool registration and the working-memory switch', () => {
     for (const toolName of NOTE_TOOL_NAMES) expect(names).not.toContain(toolName)
   })
 
-  it('hands the main agent all note tools once working memory is enabled', async () => {
+  it('hands the main agent all note tools once working memory is enabled and passes custom note style to write_memory_note', async () => {
     const { saveWorkingMemorySettings } = await import('../../server/working-memory.mjs')
-    await saveWorkingMemorySettings({ enabled: true })
+    await saveWorkingMemorySettings({ enabled: true, prompt: 'Keep each note under 5 lines.' })
 
-    const names = await buildToolNames()
+    const { createServerTools } = await import('../../server/agent-manager.mjs')
+    const tools = await createServerTools(
+      null,
+      null,
+      { globalSkillNames: [], projectSkillNames: [] },
+      false,
+      {},
+      { includeMcpTools: false, includePluginTools: false, includeSkillTools: false },
+    )
+    const names = tools.map((tool) => tool.name)
 
     for (const toolName of NOTE_TOOL_NAMES) expect(names).toContain(toolName)
+    const writeTool = tools.find((tool) => tool.name === 'write_memory_note')
+    expect(writeTool.description).toContain('Keep each note under 5 lines.')
   })
 
   it('still mounts read-only note tools when working memory is disabled but experiences exist', async () => {

@@ -74,6 +74,7 @@ export {
   listMemoryNotesTool,
   readMemoryNoteTool,
   writeMemoryNoteTool,
+  createWriteMemoryNoteTool,
   moveMemoryNoteTool,
   MEMORY_NOTE_TOOL_NAMES,
 } from './memory-notes.mjs'
@@ -98,7 +99,7 @@ export const askUserTool = {
 export const todoWriteTool = {
   name: 'todo_write',
   label: 'Update todos',
-  description: 'Keep a short current plan for non-trivial multi-step tasks. Send the complete latest todo snapshot on every call, including completed items; use an empty array to clear it. Skip this tool for simple tasks. This records task state only and must not be used to hide reasoning.',
+  description: 'Keep a short current plan for non-trivial multi-step tasks. Send the complete latest todo snapshot on every call, including completed items; use an empty array to clear it. Skip this tool for simple tasks. Before finishing, re-check todos against what was actually done and send a final updated snapshot so no stale pending or in_progress items remain and dropped work is reflected. This records task state only and must not be used to hide reasoning.',
   parameters: Type.Object({
     todos: Type.Array(Type.Object({
       content: Type.String({ minLength: 1, maxLength: 200, description: 'Concise todo item text.' }),
@@ -169,7 +170,7 @@ export const workspaceTools = [
   {
     name: 'run_command',
     label: 'Run command',
-    description: 'Run a shell command in the project workspace for lint, build, tests, git, or diagnostics. Set run_in_background: true for long-running or blocking commands (never use shell backgrounding).',
+    description: 'Run a shell command in the project workspace for lint, build, tests, git, or diagnostics. Run quick read-only or diagnostic commands synchronously; set run_in_background: true for long-running, blocking, or daemon commands (builds, full test suites, dev servers) and never use shell backgrounding (&, nohup, Start-Process).',
     parameters: Type.Object({
       command: Type.String({ description: 'Command to execute in the workspace.' }),
       timeoutMs: Type.Optional(Type.Number({ description: 'Total timeout in ms (1000-3600000, default 600000). Ignored when run_in_background is true.', default: 600000 })),

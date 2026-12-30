@@ -6,12 +6,12 @@ import { runSubagent } from './agent-subagent-runner.mjs'
 import { runWorkflow } from './agent-workflow-runner.mjs'
 import { createAskUserPromise } from './agent-approval-orchestrator.mjs'
 import { loadSkillToolContext } from './tools/index.mjs'
-import { askUserTool, createSkillTools, globalMemoryTool, memoryNoteTools, workspaceTools } from './tools/definitions.mjs'
+import { askUserTool, createSkillTools, createWriteMemoryNoteTool, globalMemoryTool, memoryNoteTools, workspaceTools } from './tools/definitions.mjs'
 import { createMcpToolDefinitions } from './mcp/registry.mjs'
 import { createPluginToolDefinitions } from './plugins/registry.mjs'
 import { mergeSkills } from './skills.mjs'
 import { isGlobalMemoryEnabled } from './global-memory.mjs'
-import { isWorkingMemoryEnabled } from './working-memory.mjs'
+import { readWorkingMemorySettings } from './working-memory.mjs'
 import { hasExperiences } from './experiences.mjs'
 import { MEMORY_READ_TOOL_NAMES } from './agent-profile-schema.mjs'
 import { wrapToolDefinition, wrapMcpToolDefinition, wrapPluginToolDefinition, sessionSkillsContext } from './tool-wiring.mjs'
@@ -185,7 +185,8 @@ export async function createServerTools(projectId, projectContext, skillsContext
         resolvedSkills: mergeSkills(skillToolContext.globalSkills, skillToolContext.projectSkills),
       })
     : []
-  const workingMemoryEnabled = await isWorkingMemoryEnabled()
+  const workingMemorySettings = await readWorkingMemorySettings()
+  const workingMemoryEnabled = workingMemorySettings.enabled
   const experiencesAvailable = workingMemoryEnabled ? true : await hasExperiences().catch(() => false)
   const toolContext = {
     ...projectContext,
@@ -218,7 +219,11 @@ export async function createServerTools(projectId, projectContext, skillsContext
 
   if (workingMemoryEnabled) {
     for (const definition of memoryNoteTools) {
-      if (isAllowed(definition)) tools.push(wrapToolDefinition(definition, toolContext, toolPermissions))
+      if (!isAllowed(definition)) continue
+      const resolvedDefinition = definition.name === 'write_memory_note'
+        ? createWriteMemoryNoteTool(workingMemorySettings.prompt)
+        : definition
+      tools.push(wrapToolDefinition(resolvedDefinition, toolContext, toolPermissions))
     }
   } else if (experiencesAvailable) {
     for (const definition of memoryNoteTools) {

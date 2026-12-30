@@ -106,6 +106,7 @@ describe('subagent definitions', () => {
       '<continuity>shift-block</continuity>',
       '<bot_identity>bot-block</bot_identity>',
       '<inline_cards>cards-block</inline_cards>',
+      '<next_intents>next-intents-block</next_intents>',
       '<available_skills>skills-block</available_skills>',
       '<available_subagents>subagents-block</available_subagents>',
     ].join('\n\n')
@@ -122,6 +123,7 @@ describe('subagent definitions', () => {
     expect(explorePrompt).not.toContain('shift-block')
     expect(explorePrompt).not.toContain('bot-block')
     expect(explorePrompt).not.toContain('cards-block')
+    expect(explorePrompt).not.toContain('next-intents-block')
     expect(explorePrompt).not.toContain('skills-block')
     expect(explorePrompt).not.toContain('subagents-block')
     expect(explorePrompt).not.toContain('write-policy')
@@ -162,6 +164,7 @@ describe('subagent definitions', () => {
         highlights: ['SURVIVING_WORKING_HIGHLIGHT'],
       },
       enabledPluginFeatures: ['inline-cards'],
+      nextIntentsPromptEnabled: true,
       skills: [{ name: 'quickforge-api', description: 'Local API' }],
       subagents: [{ name: 'explore', description: 'Explore', allowedTools: ['read_file'] }],
     })
@@ -177,13 +180,16 @@ describe('subagent definitions', () => {
     expect(explorePrompt).toContain('SURVIVING_USER_MEMORY_MARKER')
     expect(explorePrompt).toContain('SURVIVING_WORKING_HIGHLIGHT')
     expect(explorePrompt).not.toContain('</continuity>')
-    expect(explorePrompt).not.toContain('schedule a future shift')
+    expect(explorePrompt).not.toContain('schedule a `[自约]` shift')
     expect(explorePrompt).not.toContain('<inline_cards>')
+    expect(explorePrompt).not.toContain('<next_intents>')
     expect(explorePrompt).not.toContain('<available_subagents>')
     expect(explorePrompt).not.toContain('<available_skills>')
     expect(explorePrompt).not.toContain('How to write a note:')
     expect(explorePrompt).not.toContain('write_memory_note')
-    expect(explorePrompt).not.toContain('Finish: if a decision')
+    expect(explorePrompt).not.toContain('One note per file;')
+    expect(explorePrompt).not.toContain('when finishing, write or update a note')
+    expect(explorePrompt).toContain('Before starting: when prior context may help')
     expect(explorePrompt).not.toContain('run_in_background: true')
     expect(explorePrompt).not.toContain('Confirm with the user before high-impact')
     expect(explorePrompt).toContain('never use run_command with run_in_background')

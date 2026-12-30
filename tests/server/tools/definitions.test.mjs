@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { subagentTool, workflowTool, globalMemoryTool, todoWriteTool, workspaceTools, createSkillTools, writeMemoryNoteTool } from '../../../server/tools/definitions.mjs'
+import { subagentTool, workflowTool, globalMemoryTool, todoWriteTool, workspaceTools, createSkillTools, writeMemoryNoteTool, createWriteMemoryNoteTool } from '../../../server/tools/definitions.mjs'
 import { MAX_NOTE_NAME_CHARS } from '../../../server/note-store.mjs'
 import { moveMemoryNoteTool } from '../../../server/tools/memory-notes.mjs'
 import { updateGoalTool } from '../../../server/goal/tools.mjs'
@@ -103,6 +103,8 @@ describe('definitions', () => {
       expect(todoWriteTool.description).toContain('non-trivial multi-step tasks')
       expect(todoWriteTool.description).toContain('complete latest todo snapshot')
       expect(todoWriteTool.description).toContain('Skip this tool for simple tasks')
+      expect(todoWriteTool.description).toContain('re-check todos against what was actually done')
+      expect(todoWriteTool.description).toContain('no stale pending or in_progress items remain')
       expect(todoWriteTool.description).toContain('must not be used to hide reasoning')
       expect(todoWriteTool.parameters.additionalProperties).toBe(false)
       expect(Object.keys(todoWriteTool.parameters.properties)).toEqual(['todos'])
@@ -158,12 +160,14 @@ describe('definitions', () => {
       expect(ef.executionMode).toBe('sequential')
     })
 
-    it('run_command has executionMode sequential and documents background notification on the parameter', () => {
+    it('run_command has executionMode sequential and documents sync/background split and notification', () => {
       const rc = workspaceTools.find((t) => t.name === 'run_command')
       expect(rc.executionMode).toBe('sequential')
       expect(rc.parameters.properties).toHaveProperty('run_in_background')
       expect(rc.parameters.properties.timeoutMs.default).toBe(600000)
       expect(rc.parameters.properties.idleTimeoutMs.default).toBe(300000)
+      expect(rc.description).toContain('Run quick read-only or diagnostic commands synchronously')
+      expect(rc.description).toContain('run_in_background: true for long-running, blocking, or daemon commands')
       expect(rc.description).toContain('never use shell backgrounding')
       expect(rc.parameters.properties.run_in_background.description).toContain('task-notification')
     })
@@ -173,13 +177,20 @@ describe('definitions', () => {
       expect(gf.parameters.properties.respectGitIgnore.description).not.toContain('legacy search behavior')
     })
 
-    it('write_memory_note preserves recall footer protection and documents both title forms and max name length', () => {
+    it('write_memory_note carries note-writing style, recall footer protection, title forms, and max name length', () => {
       expect(writeMemoryNoteTool.description).toContain('recall footer')
       expect(writeMemoryNoteTool.description).toContain('front matter title')
       expect(writeMemoryNoteTool.description).toContain(`${MAX_NOTE_NAME_CHARS} characters`)
+      expect(writeMemoryNoteTool.description).toContain('plain words, short lines')
+      expect(writeMemoryNoteTool.description).toContain('One note per topic')
+      expect(writeMemoryNoteTool.description).toContain('Never store secrets')
       expect(writeMemoryNoteTool.parameters.properties.name.description).toContain(`max ${MAX_NOTE_NAME_CHARS} chars`)
       expect(moveMemoryNoteTool.description).toContain(`${MAX_NOTE_NAME_CHARS} characters`)
       expect(moveMemoryNoteTool.parameters.properties.to.description).toContain(`max ${MAX_NOTE_NAME_CHARS} chars`)
+
+      const customTool = createWriteMemoryNoteTool('Custom style note')
+      expect(customTool.description).toContain('Style: Custom style note')
+      expect(customTool.description).toContain('recall footer')
     })
 
     it('update_goal clarifies that resume cannot unpause a paused goal', () => {

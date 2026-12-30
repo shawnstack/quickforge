@@ -16,6 +16,7 @@ vi.mock('../../server/tools/index.mjs', () => ({ loadSkillToolContext: vi.fn(asy
 vi.mock('../../server/tools/definitions.mjs', () => ({
   askUserTool: { name: 'ask_user' },
   createSkillTools: vi.fn(async () => []),
+  createWriteMemoryNoteTool: vi.fn((prompt) => ({ name: 'write_memory_note', description: String(prompt || '') })),
   globalMemoryTool: { name: 'global_memory' },
   memoryNoteTools: [],
   workspaceTools: [{ name: 'ask_user' }, { name: 'todo_write' }, { name: 'read_file' }],
@@ -24,7 +25,10 @@ vi.mock('../../server/mcp/registry.mjs', () => ({ createMcpToolDefinitions: vi.f
 vi.mock('../../server/plugins/registry.mjs', () => ({ createPluginToolDefinitions: vi.fn(async () => []) }))
 vi.mock('../../server/skills.mjs', () => ({ mergeSkills: vi.fn(() => []) }))
 vi.mock('../../server/global-memory.mjs', () => ({ isGlobalMemoryEnabled: vi.fn(async () => false) }))
-vi.mock('../../server/working-memory.mjs', () => ({ isWorkingMemoryEnabled: vi.fn(async () => false) }))
+vi.mock('../../server/working-memory.mjs', () => ({
+  isWorkingMemoryEnabled: vi.fn(async () => false),
+  readWorkingMemorySettings: vi.fn(async () => ({ enabled: false, prompt: '' })),
+}))
 vi.mock('../../server/tool-wiring.mjs', () => ({
   wrapToolDefinition: vi.fn((definition) => definition),
   wrapMcpToolDefinition: vi.fn((definition) => definition),

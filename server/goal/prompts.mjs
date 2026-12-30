@@ -7,6 +7,7 @@ export function goalRoundPromptV2(goal, round) {
 Objective: ${JSON.stringify(goal.objective)}
 Round: ${round}/${maxRounds}
 
+The active goal authorizes automatic execution within this objective's scope — do not ask for plan confirmation again, while still asking necessary questions for ambiguous requirements and never bypassing tool approvals or safety boundaries.
 Continue working toward the objective in this same session. Treat the current workspace, tool results, and durable session state as authoritative; inspect them instead of assuming earlier narration is still current. Make concrete progress and verify the result. Before claiming completion, gather evidence that the whole objective is achieved, read the current goal, and mark it complete. If work remains, leave the goal active for the next round. Mark blocked only after the same blocking condition persists for at least 3 consecutive goal rounds, and report that concrete condition in the blocked reason; difficulty, uncertainty, or useful remaining work is not blocked.
 ${CHAT_OUTPUT_RULES}
 </goal_round>`

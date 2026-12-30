@@ -10,6 +10,7 @@ import {
   writeExperience,
 } from '../experiences.mjs'
 import {
+  DEFAULT_WORKING_MEMORY_PROMPT,
   listArchivedWorkingMemoryNotes,
   moveWorkingMemoryNote,
   queryWorkingMemoryNotes,
@@ -83,16 +84,31 @@ export const readMemoryNoteTool = {
   executionMode: 'sequential',
 }
 
+const BASE_WRITE_MEMORY_NOTE_DESCRIPTION = `Create or replace one memory note. File name is a concise one-sentence summary/conclusion (at most ${MAX_NOTE_NAME_CHARS} characters, without .md, avoid / \\ : * ? " < > |); content must include a "# title" heading or front matter title. Tag project-specific notes with the project name or \`project:\` front matter. Empty bodies are refused (use move_memory_note to retire). Never store secrets or fabricate, edit, or delete the system-maintained recall footer (calls/last_recalled/recent_recalls).`
+
+function buildWriteMemoryNoteDescription(noteStylePrompt = DEFAULT_WORKING_MEMORY_PROMPT) {
+  const style = String(noteStylePrompt ?? '').replace(/\s+/g, ' ').trim()
+  return style ? `${BASE_WRITE_MEMORY_NOTE_DESCRIPTION} Style: ${style}` : BASE_WRITE_MEMORY_NOTE_DESCRIPTION
+}
+
 export const writeMemoryNoteTool = {
   name: 'write_memory_note',
   label: 'Write memory note',
-  description: `Create or replace one memory note. File name is a concise one-sentence summary/conclusion (at most ${MAX_NOTE_NAME_CHARS} characters, without .md); content must include a "# title" heading or front matter title. Empty bodies are refused (use move_memory_note to retire). Never fabricate, edit, or delete the system-maintained recall footer (calls/last_recalled/recent_recalls).`,
+  description: buildWriteMemoryNoteDescription(DEFAULT_WORKING_MEMORY_PROMPT),
   parameters: Type.Object({
     scope: Type.Union([Type.Literal('working'), Type.Literal('experience')], { description: SCOPE_DESCRIPTION }),
     name: Type.String({ description: `Note name without .md (one-sentence summary, max ${MAX_NOTE_NAME_CHARS} chars).` }),
     content: Type.String({ description: 'Full Markdown body with "# <title>" heading or front matter title.' }),
   }, { additionalProperties: false }),
   executionMode: 'sequential',
+}
+
+/** Build a write_memory_note definition carrying the configured note-writing style prompt. */
+export function createWriteMemoryNoteTool(noteStylePrompt = DEFAULT_WORKING_MEMORY_PROMPT) {
+  return {
+    ...writeMemoryNoteTool,
+    description: buildWriteMemoryNoteDescription(noteStylePrompt),
+  }
 }
 
 export const moveMemoryNoteTool = {

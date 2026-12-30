@@ -1,6 +1,6 @@
 export const MAX_RECENT_RECALLS = 5
-export const MAX_PROMPT_HIGHLIGHTS = 15
-export const MAX_PROMPT_HIGHLIGHTS_CHARS = 900
+export const MAX_PROMPT_HIGHLIGHTS = 8
+export const MAX_PROMPT_HIGHLIGHTS_CHARS = 500
 
 export const NOTE_SORT_MODES = Object.freeze([
   'activity',

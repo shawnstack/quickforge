@@ -3,7 +3,7 @@ import { existsSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 import { builtinAgentsDir, ensureStorage } from './storage.mjs'
 import { MEMORY_READ_TOOL_NAMES } from './agent-profile-schema.mjs'
-import { BASE_SYSTEM_PROMPT } from './system-prompt.mjs'
+import { BASE_SYSTEM_PROMPT, CONFIRMATION_PROMPT } from './system-prompt.mjs'
 
 const SUBAGENT_BASE_PROMPT = `You are a practical subagent.
 
@@ -133,9 +133,12 @@ function trimReadOnlyWorkingMemory(prompt) {
     /^<working_memory>\n[\s\S]*?\n<\/working_memory>(?=\n|$)/gm,
     (block) => block
       .replace(' / `write_memory_note` / `move_memory_note`', '')
-      .replace('\n- Two moments — look before you start, write when you stop:\n  - Start:', '\n- Before starting:')
+      .replace(/\n- One note per file;[^\n]*/g, '')
+      .replace(
+        /\n- Look before starting[^\n]*/g,
+        '\n- Before starting: when prior context may help, check `list_memory_notes` (scope "working") and open only matching notes; otherwise skip.',
+      )
       .replace(/\n\nHow to write a note:\n[\s\S]*?(?=\n\nActive working-memory highlights|\n<\/working_memory>)/, '')
-      .replace(/\n {2}- Finish:[^\n]*/g, '')
       .replace(/\n- Never delete notes[^\n]*/g, ''),
   )
 }
@@ -155,7 +158,12 @@ function filterParentSystemPrompt(parentSystemPrompt, {
   let prompt = String(parentSystemPrompt || '')
   const basePromptIndex = prompt.indexOf(BASE_SYSTEM_PROMPT)
   if (basePromptIndex >= 0) {
-    const rest = prompt.slice(basePromptIndex + BASE_SYSTEM_PROMPT.length)
+    let rest = prompt.slice(basePromptIndex + BASE_SYSTEM_PROMPT.length)
+    if (rest.startsWith(`\n\n${CONFIRMATION_PROMPT}`)) {
+      rest = rest.slice(`\n\n${CONFIRMATION_PROMPT}`.length)
+    } else if (rest.startsWith(`\n${CONFIRMATION_PROMPT}`)) {
+      rest = rest.slice(`\n${CONFIRMATION_PROMPT}`.length)
+    }
     prompt = `${SUBAGENT_BASE_PROMPT}${rest}`
   }
 
@@ -168,7 +176,7 @@ function filterParentSystemPrompt(parentSystemPrompt, {
     return token
   })
 
-  for (const tagName of ['available_subagents', 'continuity', 'bot_identity', 'inline_cards']) {
+  for (const tagName of ['available_subagents', 'continuity', 'bot_identity', 'inline_cards', 'next_intents']) {
     prompt = stripTopLevelSection(prompt, tagName)
   }
   if (!hasAgentSkills) prompt = stripTopLevelSection(prompt, 'available_skills')

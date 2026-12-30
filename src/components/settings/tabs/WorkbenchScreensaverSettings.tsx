@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Dices, Maximize2, RotateCcw } from 'lucide-react'
+import { ChevronDown, Dices, Maximize2, RotateCcw } from 'lucide-react'
+import { InfoTip } from '@/components/ui/info-tip'
 import { t, type AppTextKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/stores/ui-store'
@@ -101,6 +102,7 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
   const settings = useUIStore((s) => s.workbenchScreensaver)
   const setSettings = useUIStore((s) => s.setWorkbenchScreensaver)
   const enterScreensaver = useUIStore((s) => s.enterWorkbenchScreensaver)
+  const [expanded, setExpanded] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [saved, setSaved] = useState(false)
   const [idleDraft, setIdleDraft] = useState<string | null>(null)
@@ -113,10 +115,10 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
   }, [settings])
 
   useEffect(() => {
-    if (settings.style !== 'screensaver') return undefined
+    if (!settings.enabled || !expanded || settings.style !== 'screensaver') return undefined
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [settings.style])
+  }, [settings.enabled, expanded, settings.style])
 
   const flush = useCallback(async () => {
     if (!dirtyRef.current) return
@@ -167,7 +169,7 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
   const fullPreviewButton = (
     <button
       type="button"
-      className="quickforge-settings-button quickforge-settings-button-secondary quickforge-screensaver-fullpreview"
+      className="quickforge-settings-button quickforge-settings-button-secondary quickforge-settings-button-compact quickforge-screensaver-fullpreview"
       onClick={() => enterScreensaver('preview')}
     >
       <Maximize2 className="size-3.5" aria-hidden="true" />
@@ -177,15 +179,6 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
 
   const controls = (
     <div className="quickforge-screensaver-controls">
-      <div className="quickforge-screensaver-control quickforge-screensaver-control--switch">
-        <span className="quickforge-screensaver-control-label">{t('workbenchScreensaverEnable')}</span>
-        <SettingsSwitch
-          checked={settings.enabled}
-          label={t('workbenchScreensaverEnable')}
-          onChange={(next) => update({ enabled: next })}
-        />
-      </div>
-
       <div className="quickforge-screensaver-control">
         <span className="quickforge-screensaver-control-label">{t('workbenchScreensaverStyle')}</span>
         <div className="quickforge-settings-segmented" role="group" aria-label={t('workbenchScreensaverStyle')}>
@@ -351,34 +344,73 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
 
   return (
     <div className="quickforge-settings-group">
-      <div className="quickforge-appearance-group-head">
+      <div className="flex items-center gap-2">
         <h3 className="quickforge-settings-group-title">{t('workbenchScreensaverTitle')}</h3>
-        <span className="quickforge-appearance-group-description">
-          {t('workbenchScreensaverHint', { minutes: settings.idleMinutes })}
-        </span>
         {saved ? <span className="quickforge-screensaver-saved" role="status">{t('defaultOptionsSaved')}</span> : null}
       </div>
 
-      <section className="quickforge-settings-section quickforge-screensaver" aria-label={t('workbenchScreensaverTitle')}>
-        {screensaverStyle ? (
-          <div className="quickforge-screensaver-layout">
-            <div className="quickforge-screensaver-preview">
-              <div className="quickforge-screensaver-stage">
-                <WorkbenchScreensaver settings={settings} data={sampleData(now)} mode="preview" embedded />
-              </div>
-              <div className="quickforge-screensaver-preview-foot">
-                <span>{t('workbenchScreensaverSample')}</span>
-                {fullPreviewButton}
-              </div>
+      <section className="quickforge-settings-section" aria-label={t('workbenchScreensaverTitle')}>
+        <div className="quickforge-settings-row">
+          <div className="quickforge-settings-row-main">
+            <div className="quickforge-settings-row-title">
+              {t('workbenchScreensaverEnable')}
+              <InfoTip label={t('workbenchScreensaverHint', { minutes: settings.idleMinutes })} />
             </div>
-            {controls}
+            {settings.enabled ? (
+              <div className="quickforge-settings-row-description">
+                {settings.idleMinutes} {t('ssMinutes')} · {t(STYLE_LABEL_KEYS[settings.style])}
+              </div>
+            ) : null}
           </div>
-        ) : (
-          <>
-            {controls}
-            <div className="quickforge-screensaver-actions quickforge-screensaver-actions--full">{fullPreviewButton}</div>
-          </>
-        )}
+          <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
+            {settings.enabled ? (
+              <>
+                {!expanded ? fullPreviewButton : null}
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  className="quickforge-settings-button quickforge-settings-button-secondary quickforge-settings-button-compact inline-flex items-center gap-1"
+                  onClick={() => setExpanded((prev) => !prev)}
+                >
+                  <span>{expanded ? t('workbenchScreensaverCollapse') : t('workbenchScreensaverCustomize')}</span>
+                  <ChevronDown className={cn('size-3.5 transition-transform duration-(--quickforge-dur-fast)', expanded && 'rotate-180')} aria-hidden="true" />
+                </button>
+              </>
+            ) : null}
+            <SettingsSwitch
+              checked={settings.enabled}
+              label={t('workbenchScreensaverEnable')}
+              onChange={(next) => {
+                if (!next) setExpanded(false)
+                update({ enabled: next })
+              }}
+            />
+          </div>
+        </div>
+
+        {settings.enabled && expanded ? (
+          <div className="quickforge-screensaver border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)]">
+            {screensaverStyle ? (
+              <div className="quickforge-screensaver-layout">
+                <div className="quickforge-screensaver-preview">
+                  <div className="quickforge-screensaver-stage">
+                    <WorkbenchScreensaver settings={settings} data={sampleData(now)} mode="preview" embedded />
+                  </div>
+                  <div className="quickforge-screensaver-preview-foot">
+                    <span>{t('workbenchScreensaverSample')}</span>
+                    {fullPreviewButton}
+                  </div>
+                </div>
+                {controls}
+              </div>
+            ) : (
+              <>
+                {controls}
+                <div className="quickforge-screensaver-actions quickforge-screensaver-actions--full">{fullPreviewButton}</div>
+              </>
+            )}
+          </div>
+        ) : null}
       </section>
     </div>
   )

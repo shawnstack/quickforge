@@ -84,6 +84,10 @@ function buttonContaining(label: string) {
   )
 }
 
+function expandCustomize() {
+  buttonContaining('workbenchScreensaverCustomize').props.onClick()
+}
+
 describe('工作台待机设置：写入时机', () => {
   beforeEach(() => {
     harness.reset()
@@ -98,9 +102,22 @@ describe('工作台待机设置：写入时机', () => {
     vi.unstubAllGlobals()
   })
 
+  it('默认折叠为单行摘要，点「自定义」后展开详细配置，关闭开关自动收起', () => {
+    vi.useFakeTimers()
+    mountWithCleanups()
+
+    expect(render().some((node) => node.type === SettingsNumberInput)).toBe(false)
+    expandCustomize()
+    expect(render().some((node) => node.type === SettingsNumberInput)).toBe(true)
+
+    toggleSwitch('workbenchScreensaverEnable', false)
+    expect(render().some((node) => node.type === SettingsNumberInput)).toBe(false)
+  })
+
   it('防抖窗口内卸载（切 tab / 关设置页）：待写值必须落库，而不是随定时器一起消失', () => {
     vi.useFakeTimers()
     const unmount = mountWithCleanups()
+    expandCustomize()
 
     numberInput().props.onCommit('25')
     expect(storage.set).not.toHaveBeenCalled()
@@ -112,9 +129,10 @@ describe('工作台待机设置：写入时机', () => {
   it('同一个防抖窗口里连改两项再卸载：两项都要写出去', () => {
     vi.useFakeTimers()
     const unmount = mountWithCleanups()
+    expandCustomize()
 
-    toggleSwitch('workbenchScreensaverEnable', false)
     toggleSwitch('workbenchScreensaverDrift', false)
+    toggleSwitch('workbenchScreensaverEnable', false)
     unmount.forEach((cleanup) => cleanup())
 
     expect(storage.saved).toEqual([{ ...store.defaults, enabled: false, drift: false }])
@@ -123,6 +141,7 @@ describe('工作台待机设置：写入时机', () => {
   it('窗口内改了两次再卸载：落库的是最后一次', () => {
     vi.useFakeTimers()
     const unmount = mountWithCleanups()
+    expandCustomize()
 
     numberInput().props.onCommit('25')
     numberInput().props.onCommit('45')
@@ -134,6 +153,7 @@ describe('工作台待机设置：写入时机', () => {
   it('防抖已到期落库的值，卸载时不重复写', async () => {
     vi.useFakeTimers()
     const unmount = mountWithCleanups()
+    expandCustomize()
 
     numberInput().props.onCommit('25')
     await vi.advanceTimersByTimeAsync(300)
@@ -154,6 +174,7 @@ describe('工作台待机设置：写入时机', () => {
   it('改动立刻反映到界面上：数字框读新时长，命中的预设高亮', () => {
     vi.useFakeTimers()
     mountWithCleanups()
+    expandCustomize()
 
     buttonContaining('30').props.onClick()
     expect(numberInput().props.value).toBe('30')
@@ -175,6 +196,7 @@ describe('工作台待机设置：写入时机', () => {
   it('落库失败时把错误交给设置页提示，不吞掉', async () => {
     vi.useFakeTimers()
     mountWithCleanups()
+    expandCustomize()
     storage.set.mockRejectedValueOnce(new Error('disk full'))
 
     numberInput().props.onCommit('25')
@@ -236,6 +258,7 @@ describe('待机画面设置：工作台与屏保二选一', () => {
 
   it('默认选的是工作台：两个选项都在，屏保的外观参数与缩略预览不显示', () => {
     mountWithCleanups()
+    expandCustomize()
 
     expect(styleOptions()).toEqual({ workbenchScreensaverStyleWorkbench: true, workbenchScreensaverStyleScreensaver: false })
     expect(hasThumb()).toBe(false)
@@ -245,6 +268,7 @@ describe('待机画面设置：工作台与屏保二选一', () => {
 
   it('切到屏保：外观参数与缩略预览展开，时长预设仍在；落库的是 style: screensaver', async () => {
     mountWithCleanups()
+    expandCustomize()
 
     clickStyle('workbenchScreensaverStyleScreensaver')
     expect(store.workbenchScreensaver.style).toBe('screensaver')
@@ -260,6 +284,7 @@ describe('待机画面设置：工作台与屏保二选一', () => {
   it('改了主色再切回工作台：外观参数收起但原样保留；再切回屏保，主色还是改过的那个', () => {
     store.workbenchScreensaver = { ...store.defaults, style: 'screensaver', accent: '#e8a020', showToday: false }
     mountWithCleanups()
+    expandCustomize()
     expect(hasThumb()).toBe(true)
 
     clickStyle('workbenchScreensaverStyleWorkbench')
@@ -279,6 +304,7 @@ describe('待机画面设置：工作台与屏保二选一', () => {
   it('缩略预览用示例数据，不发请求；全屏预览按钮在屏保模式下也在', () => {
     store.workbenchScreensaver = { ...store.defaults, style: 'screensaver' }
     mountWithCleanups()
+    expandCustomize()
 
     const thumb = must(render().find((node) => node.type === WorkbenchScreensaver), 'thumbnail')
     expect(thumb.props.data.schedule).toHaveLength(3)
@@ -289,6 +315,7 @@ describe('待机画面设置：工作台与屏保二选一', () => {
   it('屏保模式下点「信息卡」开关：只翻那一张卡的显示，并落库', async () => {
     store.workbenchScreensaver = { ...store.defaults, style: 'screensaver' }
     mountWithCleanups()
+    expandCustomize()
 
     const card = must(render().find((node) => node.type === 'button' && text(node) === 'wbToday'), 'today card chip')
     ;(card.props.onClick as () => void)()
@@ -299,20 +326,22 @@ describe('待机画面设置：工作台与屏保二选一', () => {
   })
 
   it('屏保模式下的「恢复默认」：只重置外观与时长，画面选择和开关保持不变', async () => {
-    store.workbenchScreensaver = { ...store.defaults, enabled: false, style: 'screensaver', idleMinutes: 33, accent: '#e8a020', clockScale: 140 }
+    store.workbenchScreensaver = { ...store.defaults, enabled: true, style: 'screensaver', idleMinutes: 33, accent: '#e8a020', clockScale: 140 }
     mountWithCleanups()
+    expandCustomize()
 
     const reset = must(render().find((node) => node.type === 'button' && text(node) === 'workbenchScreensaverReset'), 'reset button')
     ;(reset.props.onClick as () => void)()
 
-    expect(store.workbenchScreensaver).toEqual({ ...store.defaults, enabled: false, style: 'screensaver' })
+    expect(store.workbenchScreensaver).toEqual({ ...store.defaults, enabled: true, style: 'screensaver' })
     await vi.advanceTimersByTimeAsync(300)
-    expect(storage.saved).toEqual([{ ...store.defaults, enabled: false, style: 'screensaver' }])
+    expect(storage.saved).toEqual([{ ...store.defaults, enabled: true, style: 'screensaver' }])
   })
 
   it('「随机外观」不动画面选择：选着屏保时点随机，仍是屏保', () => {
     store.workbenchScreensaver = { ...store.defaults, style: 'screensaver' }
     mountWithCleanups()
+    expandCustomize()
 
     const random = must(render().find((node) => node.type === 'button' && text(node) === 'workbenchScreensaverRandom'), 'randomize button')
     ;(random.props.onClick as () => void)()
@@ -322,8 +351,11 @@ describe('待机画面设置：工作台与屏保二选一', () => {
     expect(store.workbenchScreensaver.idleMinutes).toBe(10)
   })
 
-  it('缩略预览的秒针只在选了屏保时走：卸载时清掉，不留空转的定时器', () => {
+  it('缩略预览的秒针只在选了屏保且展开时走：卸载时清掉，不留空转的定时器', () => {
     mountWithCleanups()
+    expect(vi.getTimerCount(), '默认折叠时不起秒针').toBe(0)
+
+    expandCustomize()
     expect(vi.getTimerCount(), '选工作台时不起秒针').toBe(0)
 
     clickStyle('workbenchScreensaverStyleScreensaver')
@@ -332,7 +364,7 @@ describe('待机画面设置：工作台与屏保二选一', () => {
       render()
       return harness.effects.map((effect) => effect()).filter((cleanup): cleanup is () => void => typeof cleanup === 'function')
     })()
-    expect(vi.getTimerCount(), '选屏保后：防抖 + 秒针').toBe(2)
+    expect(vi.getTimerCount(), '选屏保且展开后：防抖 + 秒针').toBe(2)
 
     for (const cleanup of effects) cleanup()
     expect(vi.getTimerCount(), '卸载后防抖被清、秒针被清；补写是同步落库，不再起定时器').toBe(0)

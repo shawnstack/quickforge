@@ -289,7 +289,7 @@ export function AboutSettingsTab({ active }: { active?: boolean } = {}) {
           </div>
           <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
             <button
-              className="quickforge-settings-button quickforge-settings-button-danger"
+              className="quickforge-settings-button quickforge-settings-button-secondary quickforge-settings-button-danger-subtle"
               type="button"
               disabled={restartDisabled}
               onClick={() => void restartService()}

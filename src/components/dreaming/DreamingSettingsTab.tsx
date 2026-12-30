@@ -43,7 +43,6 @@ export function DreamingSettingsTab() {
               <span className="quickforge-dreaming-status-text" data-state={dotState}>{t(STATE_TEXT_KEY[dotState])}</span>
               <InfoTip label={t('dreamingEnabledInfo')} />
             </div>
-            <p className="mt-1 max-w-prose text-xs leading-relaxed text-muted-foreground">{t('dreamingDescription')}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Button

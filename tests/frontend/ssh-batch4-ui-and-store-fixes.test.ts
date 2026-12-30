@@ -116,14 +116,19 @@ describe('SSH batch 4 UI, store, and SSE sync fixes', () => {
     })
 
     act(() => { root.render(createElement(SshHostsSettingsTab)) })
-    const buttons = Array.from(container.querySelectorAll('button'))
-    expect(buttons.filter((b) => b.textContent?.includes('sshAddRemoteProject'))).toHaveLength(2)
+    const buttons = () => Array.from(container.querySelectorAll('button'))
+    expect(buttons().filter((b) => b.textContent?.includes('sshAddRemoteProject'))).toHaveLength(2)
 
-    await act(async () => { buttons.find((b) => b.getAttribute('aria-label') === 'sshReconnect')!.click() })
+    const moreButtons = () => buttons().filter((b) => b.getAttribute('aria-label') === 'sshMoreActions')
+    expect(moreButtons()).toHaveLength(2)
+
+    act(() => { moreButtons()[0]!.click() })
+    await act(async () => { buttons().find((b) => b.getAttribute('aria-label') === 'sshReconnect')!.click() })
     expect(connectHost).toHaveBeenCalledWith('h-ready', { forceReconnect: true })
 
     connectHost.mockClear()
-    await act(async () => { buttons.find((b) => b.getAttribute('aria-label') === 'sshConnect')!.click() })
+    act(() => { moreButtons()[1]!.click() })
+    await act(async () => { buttons().find((b) => b.getAttribute('aria-label') === 'sshConnect')!.click() })
     expect(connectHost).toHaveBeenCalledWith('h-idle', { forceReconnect: false })
 
     globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {

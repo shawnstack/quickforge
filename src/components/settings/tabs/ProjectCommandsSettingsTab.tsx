@@ -329,7 +329,9 @@ export function ProjectCommandsSettingsTab() {
           <div className="quickforge-settings-row-main">
             <div className="quickforge-settings-row-title">
               {t('commandDirectories')}
-              <InfoTip label={`${t('commandDirectoryHelp')} ${t('commandDirectoriesDescription')}`} />
+              <InfoTip
+                label={`${t('commandDirectoryHelp')} ${t('commandDirectoriesDescription')} (${t('commandDirectoryExamples')}: .ai/commands, .claude/commands, .opencode/commands)`}
+              />
             </div>
           </div>
           <div className="quickforge-settings-row-control quickforge-settings-row-control-wide">
@@ -340,21 +342,6 @@ export function ProjectCommandsSettingsTab() {
               aria-label={t('commandDirectories')}
               onChange={(event) => updateCommandDir(event.currentTarget.value)}
             ></textarea>
-          </div>
-        </div>
-
-        <div className="quickforge-settings-row quickforge-settings-row-align-start">
-          <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">
-              {t('commandDirectoryExamples')}
-              <InfoTip label={t('commandDirectoryExamplesDescription')} />
-            </div>
-          </div>
-          <div className="quickforge-settings-row-control quickforge-settings-row-control-wide quickforge-settings-code-list">
-            <code>.ai/commands</code>
-            <code>.claude/commands</code>
-            <code>.opencode/commands</code>
-            <code>D:\shared\ai-commands</code>
           </div>
         </div>
       </section>

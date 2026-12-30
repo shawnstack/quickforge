@@ -5,8 +5,7 @@ import { useUIStore } from '@/stores/ui-store'
 
 const AppearanceSettingsTab = lazy(() => import('@/components/settings/tabs/AppearanceSettingsTab').then((m) => ({ default: m.AppearanceSettingsTab })))
 const DefaultOptionsSettingsTab = lazy(() => import('@/components/settings/tabs/DefaultOptionsSettingsTab').then((m) => ({ default: m.DefaultOptionsSettingsTab })))
-const MemorySettingsTab = lazy(() => import('@/components/settings/tabs/MemorySettingsTab').then((m) => ({ default: m.MemorySettingsTab })))
-const WorkingMemorySettingsTab = lazy(() => import('@/components/settings/tabs/WorkingMemorySettingsTab').then((m) => ({ default: m.WorkingMemorySettingsTab })))
+const MemoryHubSettingsTab = lazy(() => import('@/components/settings/tabs/MemoryHubSettingsTab').then((m) => ({ default: m.MemoryHubSettingsTab })))
 const CustomProvidersSettingsTab = lazy(() => import('@/components/settings/tabs/CustomProvidersSettingsTab').then((m) => ({ default: m.CustomProvidersSettingsTab })))
 const NetworkSettingsTab = lazy(() => import('@/components/settings/tabs/NetworkSettingsTab').then((m) => ({ default: m.NetworkSettingsTab })))
 const SshHostsSettingsTab = lazy(() => import('@/components/settings/tabs/SshHostsSettingsTab').then((m) => ({ default: m.SshHostsSettingsTab })))
@@ -20,7 +19,6 @@ const McpServersPanel = lazy(() => import('@/components/mcp-servers-dialog').the
 const SkillsManagerPanel = lazy(() => import('@/components/skills').then((m) => ({ default: m.SkillsManagerPanel })))
 const PluginsPage = lazy(() => import('@/components/plugins/PluginsPage').then((m) => ({ default: m.PluginsPage })))
 const ScheduledTasksPage = lazy(() => import('@/components/scheduled-tasks/ScheduledTasksPage').then((m) => ({ default: m.ScheduledTasksPage })))
-const DreamingSettingsTab = lazy(() => import('@/components/dreaming/DreamingSettingsTab').then((m) => ({ default: m.DreamingSettingsTab })))
 
 function SettingsPanel({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return <div className={cn('quickforge-settings-stack h-full min-h-[30rem]', wide && 'quickforge-settings-stack-wide')}>{children}</div>
@@ -33,10 +31,9 @@ function openScheduledTaskSession(sessionId: string) {
 const tabContent = {
   appearance: () => <AppearanceSettingsTab />,
   defaults: (_customProvider?: string, active?: boolean) => <DefaultOptionsSettingsTab active={active} />,
-  memory: () => <MemorySettingsTab />,
+  memory: () => <MemoryHubSettingsTab />,
   network: (_customProvider?: string, active?: boolean) => <NetworkSettingsTab active={active} />,
   sshHosts: () => <SshHostsSettingsTab />,
-  workingMemory: () => <WorkingMemorySettingsTab />,
   customModels: (
     customProvider?: string,
     active?: boolean,
@@ -55,7 +52,6 @@ const tabContent = {
   mcp: () => <SettingsPanel><McpServersPanel active /></SettingsPanel>,
   plugins: () => <SettingsPanel><PluginsPage /></SettingsPanel>,
   scheduledTasks: () => <SettingsPanel><ScheduledTasksPage onOpenSession={openScheduledTaskSession} /></SettingsPanel>,
-  dreaming: () => <DreamingSettingsTab />,
   projectCommands: () => <ProjectCommandsSettingsTab />,
   worktree: () => <WorktreeSettingsTab />,
   hooks: () => <HooksSettingsTab />,

@@ -28,6 +28,7 @@ import {
 import { WorktreeSettingsTab } from '../../src/components/settings/tabs/WorktreeSettingsTab'
 import { WorktreeGlobalSections } from '../../src/components/settings/tabs/worktree/WorktreeGlobalSections'
 import { WorktreeProjectSection } from '../../src/components/settings/tabs/worktree/WorktreeProjectSection'
+import { WorktreeTabHeader } from '../../src/components/settings/tabs/worktree/WorktreeTabHeader'
 import { useProjectStore } from '../../src/stores/project-store'
 
 const fetchMock = vi.fn()
@@ -37,6 +38,9 @@ function expandPresentational(tree: unknown): unknown {
   if (Array.isArray(tree)) return tree.map(expandPresentational)
   if (!tree || typeof tree !== 'object' || !('type' in tree) || !('props' in tree)) return tree
   const el = tree as { type: unknown; props: Record<string, unknown> }
+  if (el.type === WorktreeTabHeader) {
+    return expandPresentational(WorktreeTabHeader(el.props as Parameters<typeof WorktreeTabHeader>[0]))
+  }
   if (el.type === WorktreeGlobalSections) {
     return expandPresentational(WorktreeGlobalSections(el.props as Parameters<typeof WorktreeGlobalSections>[0]))
   }
@@ -117,10 +121,15 @@ async function mountWithCleanups(options: {
     .map((effect) => effect())
     .filter((cleanup): cleanup is () => void => typeof cleanup === 'function')
   await vi.waitFor(() => expect(switchByLabel('worktreeSettingsEnabledTitle')).toBeTruthy())
-  await vi.waitFor(() => expect(hasText('worktreeSettingsMaintenanceSummary')).toBe(true))
+  await vi.waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/git/worktrees?'))).toBe(true))
+  await Promise.resolve()
   storageMock.settings.set.mockClear()
   fetchMock.mockClear()
   return cleanups
+}
+
+function switchSubTab(label: 'worktreeSettingsTabGlobal' | 'worktreeSettingsTabProject') {
+  buttonByText(label).props.onClick()
 }
 
 beforeEach(() => {
@@ -185,6 +194,7 @@ describe('WorktreeSettingsTab', () => {
 
   it('flushes pending project draft on unmount and on project switch before debounce fires', async () => {
     const cleanups = await mountWithCleanups()
+    switchSubTab('worktreeSettingsTabProject')
     vi.useFakeTimers()
 
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -219,6 +229,7 @@ describe('WorktreeSettingsTab', () => {
 
   it('ignores stale project worktree stats response when switching projects rapidly', async () => {
     await mountWithCleanups()
+    switchSubTab('worktreeSettingsTabProject')
 
     let resolveAlpha!: (res: Response) => void
     let resolveBeta!: (res: Response) => void
@@ -286,6 +297,7 @@ describe('WorktreeSettingsTab', () => {
 
   it('preserves trailing newline in copyIgnoredFiles textarea and queues newer draft during in-flight save', async () => {
     await mountWithCleanups()
+    switchSubTab('worktreeSettingsTabProject')
     vi.useFakeTimers()
 
     let resolveFirstSave!: (res: Response) => void
@@ -332,6 +344,7 @@ describe('WorktreeSettingsTab', () => {
     })
     expect(buttonByText('worktreeSettingsOpenRoot').props.disabled).toBe(true)
 
+    switchSubTab('worktreeSettingsTabProject')
     fetchMock.mockResolvedValueOnce(json({
       isGitRepository: true,
       worktrees: [{ path: '/repo/alpha', isMain: true, exists: true, prunable: false }],
@@ -342,5 +355,22 @@ describe('WorktreeSettingsTab', () => {
       '/api/git/worktrees/prune',
       expect.objectContaining({ method: 'POST' }),
     )
+  })
+
+  it('hides global/project tabs when disabled and flushes pending global draft when switching sub-tabs', async () => {
+    await mountWithCleanups()
+    vi.useFakeTimers()
+
+    inputByLabel('worktreeSettingsBranchPrefixTitle').props.onChange({ currentTarget: { value: 'custom-wt' } })
+    switchSubTab('worktreeSettingsTabProject')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(storageMock.settings.set).toHaveBeenCalledWith(
+      'worktree-settings',
+      expect.objectContaining({ branchPrefix: 'custom-wt' }),
+    )
+
+    switchByLabel('worktreeSettingsEnabledTitle').props.onChange(false)
+    expect(render().some((node) => node.type === 'button' && text(node) === 'worktreeSettingsTabGlobal')).toBe(false)
+    expect(render().some((node) => node.type === 'button' && text(node) === 'worktreeSettingsTabProject')).toBe(false)
   })
 })

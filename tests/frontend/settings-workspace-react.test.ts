@@ -31,7 +31,7 @@ import { SettingsWorkspacePage } from '../../src/components/settings/SettingsWor
 import { CustomProvidersSettingsTab } from '../../src/components/settings/tabs/CustomProvidersSettingsTab'
 import { useUIStore } from '../../src/stores/ui-store'
 
-const keys: SettingsInitialTab[] = ['defaults', 'appearance', 'memory', 'workingMemory', 'network', 'sshHosts', 'customModels', 'agents', 'skills', 'mcp', 'plugins', 'hooks', 'scheduledTasks', 'dreaming', 'projectCommands', 'worktree', 'data', 'about']
+const keys: SettingsInitialTab[] = ['defaults', 'appearance', 'network', 'sshHosts', 'memory', 'customModels', 'agents', 'skills', 'mcp', 'plugins', 'hooks', 'scheduledTasks', 'projectCommands', 'worktree', 'data', 'about']
 type TestNode = ReactElement<Record<string, unknown> & { children?: unknown }>
 function nodes(tree: unknown): TestNode[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
@@ -54,23 +54,20 @@ function render(initialTab: SettingsInitialTab = 'appearance', customProvider?: 
 function content(tree: TestNode[]) { return tree.find((node) => node.type === ReactSettingsTabContent)! }
 
 describe('pure React settings registry', () => {
-  it('preserves all eighteen ordered keys, names, descriptions and initial provider', () => {
+  it('preserves all sixteen ordered keys, names, descriptions and initial provider', () => {
     const registry = createSettingsTabs('provider-id')
     expect(registry.items.map((item) => item.key)).toEqual(keys)
     expect(registry.items.map((item) => item.getTabName())).toEqual([
-      'en:defaultOptions', 'en:appearance', 'en:memory', 'en:workingMemory', 'en:networkAndDevices', 'en:sshHosts', 'en:customModels', 'en:agentsTab', 'en:skills',
-      'en:mcpServers', 'en:plugins', 'en:hooksTab', 'en:scheduledTasks', 'en:dreamingTab', 'en:projectCommands', 'en:worktreeSettingsTab', 'en:dataManagement', 'en:about',
+      'en:defaultOptions', 'en:appearance', 'en:networkAndDevices', 'en:sshHosts', 'en:memory', 'en:customModels', 'en:agentsTab', 'en:skills',
+      'en:mcpServers', 'en:plugins', 'en:hooksTab', 'en:scheduledTasks', 'en:projectCommands', 'en:worktreeSettingsTab', 'en:dataManagement', 'en:about',
     ])
-    for (const key of ['workingMemory', 'dreaming'] as const) {
-      const item = registry.items[registry.indexOf(key)]
-      expect(item).not.toHaveProperty('beta', true)
-      expect(item.keywords).not.toMatch(/beta/i)
-    }
-    expect(registry.items[registry.indexOf('dreaming')].keywords).toContain('经验记忆')
-    expect(registry.groups.map((group) => group.key)).toEqual(['basic', 'memory', 'ai', 'automation'])
-    expect(registry.groups.find((group) => group.key === 'memory')?.items.map((item) => item.key)).toEqual([
-      'memory', 'workingMemory', 'dreaming',
-    ])
+    const memoryItem = registry.items[registry.indexOf('memory')]
+    expect(memoryItem).not.toHaveProperty('beta', true)
+    expect(memoryItem.keywords).not.toMatch(/beta/i)
+    expect(memoryItem.keywords).toContain('工作记忆')
+    expect(memoryItem.keywords).toContain('经验记忆')
+    expect(registry.groups.map((group) => group.key)).toEqual(['basic', 'ai', 'automation'])
+    expect(registry.groups.find((group) => group.key === 'ai')?.items[0]?.key).toBe('memory')
     for (const key of keys) {
       const item = registry.items[registry.indexOf(key)]
       expect(item.content.type).toBe(ReactSettingsTabContent)

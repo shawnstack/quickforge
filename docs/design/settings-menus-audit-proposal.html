@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge · 菜单与设置界面精简评审方案</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.145 0 0);
+      --popover: oklch(1 0 0);
+      --primary: oklch(0.205 0 0);
+      --primary-hover: oklch(0.28 0 0);
+      --primary-foreground: oklch(0.985 0 0);
+      --muted: oklch(0.968 0 0);
+      --muted-foreground: oklch(0.54 0 0);
+      --destructive: oklch(0.577 0.245 27.325);
+      --success: oklch(0.55 0.13 158);
+      --warning: oklch(0.68 0.15 70);
+      --info: oklch(0.52 0.15 244);
+      --border: oklch(0.922 0 0);
+      --ring: oklch(0.708 0 0);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-sidebar-bg: #f5f5f6;
+      --qf-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 5.5%, transparent);
+      --qf-sidebar-active-bg: #ffffff;
+      --qf-main-bg: #ffffff;
+      --qf-canvas-bg: #eceef1;
+      --qf-section-bg: color-mix(in oklab, var(--background) 96%, var(--muted));
+      --qf-shadow: 0 10px 28px -10px rgb(15 23 42 / 0.18), 0 1px 3px rgb(15 23 42 / 0.06);
+      --qf-shadow-window: 0 24px 60px -22px rgb(15 23 42 / 0.18), 0 2px 8px rgb(15 23 42 / 0.05);
+
+      --qf-dur-fast: 120ms;
+      --qf-dur-base: 180ms;
+      --qf-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --background: oklch(0.195 0.006 260);
+      --foreground: oklch(0.945 0.004 260);
+      --popover: oklch(0.248 0.008 260);
+      --primary: oklch(0.935 0.004 260);
+      --primary-hover: oklch(0.98 0.002 260);
+      --primary-foreground: oklch(0.175 0.006 260);
+      --muted: oklch(0.255 0.007 260);
+      --muted-foreground: oklch(0.68 0.008 260);
+      --destructive: oklch(0.704 0.191 22.216);
+      --success: oklch(0.74 0.14 158);
+      --warning: oklch(0.78 0.14 75);
+      --info: oklch(0.74 0.13 242);
+      --border: oklch(0.305 0.008 260);
+      --ring: oklch(0.56 0.01 260);
+
+      --qf-sidebar-bg: oklch(0.168 0.006 260);
+      --qf-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+      --qf-sidebar-active-bg: oklch(0.242 0.008 260);
+      --qf-main-bg: var(--background);
+      --qf-canvas-bg: oklch(0.135 0.006 260);
+      --qf-section-bg: color-mix(in oklab, var(--background) 92%, var(--muted));
+      --qf-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.56), 0 2px 6px rgb(0 0 0 / 0.34);
+      --qf-shadow-window: 0 28px 64px -18px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.38);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 13px; font-family: var(--font-sans); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--qf-canvas-bg);
+      color: var(--foreground);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out),
+        color var(--qf-dur-fast) var(--qf-ease-out),
+        border-color var(--qf-dur-fast) var(--qf-ease-out),
+        opacity var(--qf-dur-fast) var(--qf-ease-out),
+        transform var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.42; cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 1px;
+    }
+    svg { display: block; flex-shrink: 0; }
+
+    /* ================= 顶栏控制台 ================= */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      padding: 10px 20px;
+      background: color-mix(in oklab, var(--qf-main-bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--divider);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; }
+    .topbar-title { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; }
+    .topbar-sub { font-size: 11.5px; color: var(--muted-foreground); }
+    .topbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 65%, transparent);
+    }
+    .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--foreground); }
+    .seg-btn.active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+      border-color: color-mix(in oklab, var(--border) 75%, transparent);
+    }
+    .seg-count { font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+    .pill-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .pill-p0 { background: color-mix(in oklab, var(--destructive) 12%, transparent); color: var(--destructive); }
+    .pill-p1 { background: color-mix(in oklab, var(--warning) 16%, transparent); color: color-mix(in oklab, var(--warning) 85%, var(--foreground)); }
+    .pill-p2 { background: color-mix(in oklab, var(--info) 12%, transparent); color: var(--info); }
+    .pill-ok { background: color-mix(in oklab, var(--success) 12%, transparent); color: var(--success); }
+
+    .action-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--background);
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 85%, transparent);
+    }
+    .action-btn:hover { background: var(--muted); color: var(--foreground); }
+
+    .stage { max-width: 1240px; margin: 20px auto 44px; padding: 0 20px; }
+
+    /* ================= 评审总览页 ================= */
+    .summary-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 820px) { .summary-bar { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+      background: var(--qf-main-bg);
+    }
+    .kpi-label { font-size: 11.5px; color: var(--muted-foreground); }
+    .kpi-val { margin-top: 4px; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .kpi-note { margin-top: 2px; font-size: 11.5px; color: var(--muted-foreground); }
+
+    .audit-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 900px) { .audit-grid { grid-template-columns: 1fr; } }
+    .audit-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px 18px;
+      border-radius: 14px;
+      border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+      background: var(--qf-main-bg);
+      text-align: left;
+    }
+    .audit-card.clickable { cursor: pointer; }
+    .audit-card.clickable:hover {
+      border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
+      background: color-mix(in oklab, var(--qf-main-bg) 94%, var(--muted));
+    }
+    .audit-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .audit-card-title { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+    .audit-card-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .metric-chip {
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: color-mix(in oklab, var(--muted) 75%, transparent);
+    }
+    .metric-chip strong { color: var(--foreground); font-weight: 500; }
+    .audit-list {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 12.5px;
+      color: color-mix(in oklab, var(--foreground) 78%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .audit-list strong { color: var(--foreground); font-weight: 520; }
+    .audit-foot {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .audit-foot-link { color: var(--foreground); font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
+
+    .keep-box {
+      padding: 14px 18px;
+      border-radius: 14px;
+      border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+      background: var(--qf-main-bg);
+    }
+    .keep-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .keep-title { font-size: 13px; font-weight: 600; }
+    .keep-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .keep-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--qf-section-bg);
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 80%, transparent);
+    }
+
+    /* ================= 通用设置卡片原语（忠实还原 QuickForge） ================= */
+    .split-wrap {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 980px) { .split-wrap { grid-template-columns: 1fr; } }
+
+    .pane {
+      border-radius: 16px;
+      border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+      background: var(--qf-main-bg);
+      box-shadow: var(--qf-shadow-window);
+      overflow: hidden;
+    }
+    .pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 34%, transparent);
+    }
+    .pane-head-title { font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+    .pane-head-meta { font-size: 11.5px; color: var(--muted-foreground); }
+    .pane-body { padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+
+    .s-group { display: flex; flex-direction: column; gap: 6px; }
+    .s-group-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-left: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+    .s-card {
+      border-radius: 14px;
+      border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+      background: var(--qf-section-bg);
+      overflow: hidden;
+    }
+    .s-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 11px 15px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .s-row:last-child { border-bottom: 0; }
+    .s-row:hover { background: color-mix(in oklab, var(--muted) 26%, transparent); }
+    .s-row-main { min-width: 0; flex: 1; }
+    .s-row-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--foreground);
+    }
+    .s-row-desc {
+      margin-top: 2px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--muted-foreground);
+    }
+    .s-row-desc.mono { font-family: var(--font-mono); }
+
+    .qf-switch {
+      position: relative;
+      width: 34px;
+      height: 19px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--foreground) 16%, transparent);
+      flex-shrink: 0;
+    }
+    .qf-switch[aria-checked="true"] { background: var(--primary); }
+    .qf-switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 999px;
+      background: var(--primary-foreground);
+      transition: transform var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .qf-switch[aria-checked="true"] .qf-switch-thumb { transform: translateX(15px); }
+
+    .s-input, .s-select {
+      height: 29px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+      font-size: 12px;
+    }
+    .s-input.mono { font-family: var(--font-mono); }
+    .s-textarea {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      resize: none;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 480;
+      white-space: nowrap;
+    }
+    .btn-primary { background: var(--primary); color: var(--primary-foreground); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-secondary {
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: color-mix(in oklab, var(--foreground) 88%, transparent);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
+    .btn-ghost { color: var(--muted-foreground); }
+    .btn-ghost:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
+    .btn-danger-old {
+      border: 1px solid color-mix(in oklab, var(--destructive) 35%, transparent);
+      background: color-mix(in oklab, var(--destructive) 10%, transparent);
+      color: var(--destructive);
+    }
+    .btn-danger-subtle { color: var(--muted-foreground); }
+    .btn-danger-subtle:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--destructive) 10%, transparent);
+      color: var(--destructive);
+    }
+    .btn-icon { width: 27px; height: 27px; padding: 0; border-radius: 7px; color: var(--muted-foreground); }
+    .btn-icon:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
+
+    /* InfoTip ? 浮层 */
+    .tip { position: relative; display: inline-flex; align-items: center; }
+    .tip-btn {
+      width: 15px;
+      height: 15px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+    }
+    .tip-btn:hover { color: var(--foreground); }
+    .tip-pop {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 6px);
+      transform: translateX(-50%);
+      width: 220px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--popover);
+      color: color-mix(in oklab, var(--foreground) 86%, transparent);
+      font-size: 11.5px;
+      font-weight: 400;
+      line-height: 1.48;
+      box-shadow: var(--qf-shadow);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity var(--qf-dur-fast) var(--qf-ease-out);
+      z-index: 60;
+    }
+    .tip:hover .tip-pop, .tip:focus-within .tip-pop { opacity: 1; }
+
+    /* ================= 特殊组件：SSH 卡片 & 顶栏胶囊 ================= */
+    .dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; display: inline-block; }
+    .dot-ok { background: var(--success); }
+    .dot-idle { background: color-mix(in oklab, var(--muted-foreground) 40%, transparent); }
+    .dot-warn { background: var(--warning); }
+
+    .old-ssh-card {
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      padding: 12px 14px;
+    }
+    .old-chip {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--muted);
+      font-size: 10px;
+      color: var(--muted-foreground);
+    }
+    .old-chip-warn {
+      background: color-mix(in oklab, var(--warning) 16%, transparent);
+      color: color-mix(in oklab, var(--warning) 85%, var(--foreground));
+    }
+    .new-sec-badge {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      background: color-mix(in oklab, var(--warning) 14%, transparent);
+      color: color-mix(in oklab, var(--warning) 82%, var(--foreground));
+    }
+
+    .header-demo-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--divider);
+      background: var(--qf-main-bg);
+    }
+    .ssh-pill-old {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: color-mix(in oklab, var(--muted) 40%, transparent);
+      font-size: 12px;
+    }
+    .ssh-pill-new {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+      background: color-mix(in oklab, var(--muted) 55%, transparent);
+      font-size: 12px;
+    }
+    .ssh-pill-new:hover { background: var(--muted); }
+
+    /* ================= 特殊组件：设置导航对比 ================= */
+    .nav-shell {
+      display: flex;
+      height: 520px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--qf-sidebar-bg);
+      overflow: hidden;
+    }
+    .nav-col {
+      display: flex;
+      flex-direction: column;
+      padding: 10px;
+      background: var(--qf-sidebar-bg);
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .nav-group {
+      padding: 8px 8px 3px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 27px;
+      padding: 0 8px;
+      border-radius: 7px;
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 78%, transparent);
+      text-align: left;
+    }
+    .nav-item.active {
+      background: var(--qf-sidebar-active-bg);
+      color: var(--foreground);
+      font-weight: 520;
+      border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+    }
+    .nav-item.hl {
+      background: color-mix(in oklab, var(--warning) 14%, transparent);
+      color: var(--foreground);
+    }
+    .nav-item.hl-new {
+      background: color-mix(in oklab, var(--success) 14%, transparent);
+      color: var(--foreground);
+      font-weight: 520;
+    }
+    .nav-main {
+      flex: 1;
+      min-width: 0;
+      background: var(--qf-main-bg);
+      margin-top: 6px;
+      border-top-left-radius: 14px;
+      border-top: 1px solid var(--divider);
+      border-left: 1px solid var(--divider);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ================= 特殊组件：屏保预览微缩 ================= */
+    .ss-old-box {
+      border-radius: 12px;
+      background: #14161a;
+      color: #e5e7eb;
+      padding: 14px;
+      font-family: var(--font-mono);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ss-clock { font-size: 26px; font-weight: 600; letter-spacing: 0.08em; color: #34d399; text-align: center; }
+    .ss-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .ss-slider-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted-foreground);
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: color-mix(in oklab, var(--muted) 60%, transparent);
+    }
+
+    .callout-note {
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 42%, transparent);
+      font-size: 12px;
+      color: var(--muted-foreground);
+      line-height: 1.55;
+    }
+    .callout-note strong { color: var(--foreground); font-weight: 540; }
+
+    .toast {
+      position: fixed;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 90;
+      padding: 7px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--popover);
+      color: var(--foreground);
+      font-size: 12px;
+      box-shadow: var(--qf-shadow);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="topbar-title">QuickForge · 菜单与设置界面精简评审</span>
+      <span class="topbar-sub">全量排查 18 个设置页与顶栏/侧栏菜单 · 聚焦 5 处高收益降噪</span>
+    </div>
+    <div class="topbar-right">
+      <div class="seg" role="tablist" aria-label="评审视图">
+        <button class="seg-btn active" data-tab="overview" type="button">评审总览</button>
+        <button class="seg-btn" data-tab="worktree" type="button">P0 · Worktree</button>
+        <button class="seg-btn" data-tab="ssh" type="button">P0 · SSH 主机</button>
+        <button class="seg-btn" data-tab="memory" type="button">P1 · 导航与记忆</button>
+        <button class="seg-btn" data-tab="general" type="button">P1 · 常规与细节</button>
+      </div>
+      <button class="action-btn" id="btn-theme" type="button">暗色</button>
+    </div>
+  </header>
+
+  <main class="stage" id="app"></main>
+  <div id="toast-root"></div>
+
+  <script>
+    const ICON = {
+      help: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" stroke-linecap="round"/></svg>`,
+      arrowRight: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      server: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/></svg>`,
+      folderPlus: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 10v6m-3-3h6M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      more: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>`,
+      trash: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2m-7 4v7m6-7v7M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      chevDown: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      check: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      plus: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>`,
+      plug: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22v-5M9 8V2m6 6V2M6 8h12v4a6 6 0 0 1-12 0V8Z" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      pencil: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      sparkle: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z" stroke-linejoin="round"/></svg>`,
+    };
+
+    const state = {
+      tab: 'overview',
+      // Worktree 新版交互状态
+      wtEnabled: true,
+      wtSubTab: 'global', // global | project
+      // SSH 新版交互状态
+      sshEnabled: true,
+      // 记忆三合一交互状态
+      memSubTab: 'profile', // profile | notes | curate
+      // 常规页屏保折叠状态
+      ssEnabled: false,
+      ssExpanded: false,
+    };
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function tip(text) {
+      return `<span class="tip"><button type="button" class="tip-btn" aria-label="说明">${ICON.help}</button><span class="tip-pop" role="tooltip">${esc(text)}</span></span>`;
+    }
+
+    let toastTimer = null;
+    function showToast(text) {
+      const root = document.getElementById('toast-root');
+      root.innerHTML = `<div class="toast" role="status">${esc(text)}</div>`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { root.innerHTML = ''; }, 2000);
+    }
+
+    // ================= 1. 评审总览 =================
+    function renderOverview() {
+      return `
+        <section class="summary-bar">
+          <div class="kpi-card">
+            <div class="kpi-label">已全量评审范围</div>
+            <div class="kpi-val">18 页 + 6 菜单</div>
+            <div class="kpi-note">设置全部分组 + 侧栏 / 顶栏浮层</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">高优先级（P0）</div>
+            <div class="kpi-val" style="color:var(--destructive)">2 处</div>
+            <div class="kpi-note">Git Worktree · SSH 远程主机</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">中优先级（P1）</div>
+            <div class="kpi-val" style="color:color-mix(in oklab,var(--warning) 85%,var(--foreground))">2 处</div>
+            <div class="kpi-note">设置导航与记忆三合一 · 常规页屏保</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">整体减负预期</div>
+            <div class="kpi-val" style="color:var(--success)">-65% 文本噪音</div>
+            <div class="kpi-note">导航 18→16 项 · 一屏无需滚动</div>
+          </div>
+        </section>
+
+        <section class="audit-grid">
+          <article class="audit-card clickable" data-jump="worktree">
+            <div class="audit-card-head">
+              <div class="audit-card-title">1. Git Worktree 设置页</div>
+              <span class="pill-tag pill-p0">P0 · 文案最重</span>
+            </div>
+            <div class="audit-card-metrics">
+              <span class="metric-chip">4 张大卡 → <strong>分段 2 视图</strong></span>
+              <span class="metric-chip">11 段平铺说明 → <strong>收进 ? 浮层</strong></span>
+              <span class="metric-chip">关闭态 → <strong>自动收起</strong></span>
+            </div>
+            <ul class="audit-list">
+              <li><strong>现状问题</strong>：全页 15 个配置项里 11 行铺着整段解释；关闭总开关后下方 3 张卡片依然整屏展开占位。</li>
+              <li><strong>精简策略</strong>：顶部用 Segmented 切「全局 / 项目覆盖」；纯解释文案全进 <code>?</code>，仅留实时路径与分支预览。</li>
+            </ul>
+            <div class="audit-foot">
+              <span>影响文件：WorktreeGlobalSections / WorktreeProjectSection</span>
+              <span class="audit-foot-link">看新旧对比 ${ICON.arrowRight}</span>
+            </div>
+          </article>
+
+          <article class="audit-card clickable" data-jump="ssh">
+            <div class="audit-card-head">
+              <div class="audit-card-title">2. SSH 远程主机 & 顶栏胶囊</div>
+              <span class="pill-tag pill-p0">P0 · 风格割裂</span>
+            </div>
+            <div class="audit-card-metrics">
+              <span class="metric-chip">分散白卡 → <strong>统一列表卡</strong></span>
+              <span class="metric-chip">每行 5 按钮 → <strong>主操作 + 更多</strong></span>
+              <span class="metric-chip">顶栏胶囊 → <strong>对齐局域网风格</strong></span>
+            </div>
+            <ul class="audit-list">
+              <li><strong>现状问题</strong>：独立白卡与同组「网络与设备」割裂；顶部铺凭据加密说明；每行堆 <code>key</code>/<code>RO</code> 徽标与 5 个操作按钮。</li>
+              <li><strong>精简策略</strong>：复用新版局域网列表卡规范；凭据模式收进卡头 <code>?</code>；顶栏胶囊统一圆润轻质感。</li>
+            </ul>
+            <div class="audit-foot">
+              <span>影响文件：SshHostsSettingsTab / SessionSshTargetBadge</span>
+              <span class="audit-foot-link">看新旧对比 ${ICON.arrowRight}</span>
+            </div>
+          </article>
+
+          <article class="audit-card clickable" data-jump="memory">
+            <div class="audit-card-head">
+              <div class="audit-card-title">3. 设置左侧导航 & 记忆三合一</div>
+              <span class="pill-tag pill-p1">P1 · 导航偏宽/偏散</span>
+            </div>
+            <div class="audit-card-metrics">
+              <span class="metric-chip">导航宽 320px → <strong>236px</strong></span>
+              <span class="metric-chip">18 项 → <strong>16 项（免滚动）</strong></span>
+              <span class="metric-chip">记忆 3 页 → <strong>1 页分段</strong></span>
+            </div>
+            <ul class="audit-list">
+              <li><strong>现状问题</strong>：设置侧栏 <code>w-80</code> 比聊天侧栏还宽 72px，空留白多；「全局记忆 / 工作记忆 / 记忆整理」三页内容单薄且各有重复说明。</li>
+              <li><strong>精简策略</strong>：收窄导航宽度；合并为单一「记忆」入口 + 页内 Segmented（<code>偏好 / 工作笔记 / 自动整理</code>）。</li>
+            </ul>
+            <div class="audit-foot">
+              <span>影响文件：SettingsWorkspacePage / settings-tab-definitions / Memory*</span>
+              <span class="audit-foot-link">看新旧对比 ${ICON.arrowRight}</span>
+            </div>
+          </article>
+
+          <article class="audit-card clickable" data-jump="general">
+            <div class="audit-card-head">
+              <div class="audit-card-title">4. 常规页屏保占位 & P2 细节清理</div>
+              <span class="pill-tag pill-p1">P1 + P2 · 首屏减重</span>
+            </div>
+            <div class="audit-card-metrics">
+              <span class="metric-chip">屏保大面板 → <strong>默认折叠单行</strong></span>
+              <span class="metric-chip">项目命令示例行 → <strong>收进 ?</strong></span>
+              <span class="metric-chip">备份项/重启按钮 → <strong>克制降噪</strong></span>
+            </div>
+            <ul class="audit-list">
+              <li><strong>现状问题</strong>：打开设置第一眼（常规页），巨型屏保配置器把高频的「交互 / 上下文管理」全挤到首屏之外。</li>
+              <li><strong>精简策略</strong>：空闲屏保默认折叠为单行（开关 + 预览 + 展开自定义）；顺手清理项目命令静态示例行、备份说明、关于重启红按钮。</li>
+            </ul>
+            <div class="audit-foot">
+              <span>影响文件：WorkbenchScreensaverSettings / ProjectCommands / Backup / About</span>
+              <span class="audit-foot-link">看新旧对比 ${ICON.arrowRight}</span>
+            </div>
+          </article>
+        </section>
+
+        <section class="keep-box">
+          <div class="keep-head">
+            <span class="keep-title">以下菜单与页面已足够克制，建议保持不变（避免过度改动）</span>
+            <span class="pill-tag pill-ok">评审通过 · 无需动</span>
+          </div>
+          <div class="keep-chips">
+            <span class="keep-chip">${ICON.check} 侧栏视图/排序菜单</span>
+            <span class="keep-chip">${ICON.check} 项目「⋯」菜单</span>
+            <span class="keep-chip">${ICON.check} 对话顶栏「⋯」菜单</span>
+            <span class="keep-chip">${ICON.check} 桌面标题栏菜单</span>
+            <span class="keep-chip">${ICON.check} 常规页交互/上下文行（已用 ?）</span>
+            <span class="keep-chip">${ICON.check} 外观设置</span>
+            <span class="keep-chip">${ICON.check} 自定义模型（左右双栏）</span>
+            <span class="keep-chip">${ICON.check} Hooks（列表+记录）</span>
+            <span class="keep-chip">${ICON.check} 数据管理（已分段）</span>
+            <span class="keep-chip">${ICON.check} 局域网电脑（本轮刚重构）</span>
+          </div>
+        </section>
+      `;
+    }
+
+    // ================= 2. P0 · Git Worktree =================
+    function renderWorktree() {
+      return `
+        <div class="split-wrap">
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-head-title"><span class="pill-tag pill-p0">旧版</span> Git Worktree（4 张长卡 + 11 段说明）</span>
+              <span class="pane-head-meta">总开关关闭时仍全量占位</span>
+            </div>
+            <div class="pane-body">
+              <div class="s-group">
+                <div class="s-group-title">开关与默认模式</div>
+                <div class="s-card">
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title">启用 Git Worktree 隔离</div>
+                      <div class="s-row-desc">在新建会话和分支菜单中展示 Worktree 隔离入口；关闭后已有 Worktree 会话仍可继续查看与合并。</div>
+                    </div>
+                    <button type="button" class="qf-switch" aria-checked="true" disabled><span class="qf-switch-thumb"></span></button>
+                  </div>
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title">新建会话默认模式</div>
+                      <div class="s-row-desc">决定新建项目对话时默认工作在主仓库还是自动创建独立的 Git Worktree 工作区。</div>
+                    </div>
+                    <select class="s-select" disabled><option>主仓库</option></select>
+                  </div>
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title">允许 Subagent 使用 Worktree 隔离</div>
+                      <div class="s-row-desc">启用后子智能体和工作流可通过 isolation: "worktree" 在临时分支执行互不干扰的改动。</div>
+                    </div>
+                    <button type="button" class="qf-switch" aria-checked="true" disabled><span class="qf-switch-thumb"></span></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="s-group">
+                <div class="s-group-title">路径与分支</div>
+                <div class="s-card">
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title">Worktree 根目录</div>
+                      <div class="s-row-desc mono">当前生效：C:\\Users\\...\\.quickforge\\worktrees</div>
+                    </div>
+                    <div style="display:flex;gap:5px"><input class="s-input mono" style="width:120px" value="" placeholder="默认目录" disabled /><button class="btn btn-secondary" disabled>打开</button></div>
+                  </div>
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title">默认分支前缀</div>
+                      <div class="s-row-desc mono">自动创建的分支将命名为 qf/wt-xxxxx</div>
+                    </div>
+                    <input class="s-input mono" style="width:90px" value="qf" disabled />
+                  </div>
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title">子智能体分支前缀</div>
+                      <div class="s-row-desc mono">自动创建的子智能体分支将命名为 qf-sub/wt-xxxxx</div>
+                    </div>
+                    <input class="s-input mono" style="width:90px" value="qf-sub" disabled />
+                  </div>
+                </div>
+              </div>
+
+              <div class="s-group">
+                <div class="s-group-title">合流与清理（下方还有 4 行 + 项目覆盖 6 行…）</div>
+                <div class="s-card">
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title">默认合并策略</div>
+                      <div class="s-row-desc">在 Worktree 合并弹窗中默认选中的合流方式，可按需在合并时临时切换。</div>
+                    </div>
+                    <select class="s-select" disabled><option>合并提交</option></select>
+                  </div>
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title">合并后自动移除 Worktree</div>
+                      <div class="s-row-desc">合并成功后自动清理对应隔离目录，避免磁盘残留过多临时工作区。</div>
+                    </div>
+                    <button type="button" class="qf-switch" aria-checked="true" disabled><span class="qf-switch-thumb"></span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-head-title"><span class="pill-tag pill-ok">新版方案</span> 总开关联动 + 分段 2 视图（可点试）</span>
+              <span class="pane-head-meta">9 条纯说明收进 ? · 首屏全览</span>
+            </div>
+            <div class="pane-body">
+              <div class="s-card">
+                <div class="s-row">
+                  <div class="s-row-main">
+                    <div class="s-row-title">
+                      <span>启用 Git Worktree</span>
+                      ${tip('在新建对话和分支菜单中展示 Worktree 隔离入口。关闭后不影响已有 Worktree 会话。')}
+                    </div>
+                  </div>
+                  <button type="button" class="qf-switch" id="wt-toggle" role="switch" aria-checked="${state.wtEnabled}"><span class="qf-switch-thumb"></span></button>
+                </div>
+              </div>
+
+              ${state.wtEnabled ? `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                  <div class="seg" role="tablist">
+                    <button type="button" class="seg-btn ${state.wtSubTab === 'global' ? 'active' : ''}" data-wt-tab="global">全局配置</button>
+                    <button type="button" class="seg-btn ${state.wtSubTab === 'project' ? 'active' : ''}" data-wt-tab="project">项目覆盖</button>
+                  </div>
+                  <span style="font-size:11.5px;color:var(--muted-foreground)">${state.wtSubTab === 'global' ? '悬停 ? 查看细节' : '按仓库覆盖默认行为'}</span>
+                </div>
+
+                ${state.wtSubTab === 'global' ? `
+                  <div class="s-card">
+                    <div class="s-row">
+                      <div class="s-row-main"><div class="s-row-title"><span>新建会话默认模式</span>${tip('新建项目对话时默认在主仓库工作，还是自动新建隔离 Worktree。')}</div></div>
+                      <div class="seg">
+                        <button type="button" class="seg-btn active">主仓库</button>
+                        <button type="button" class="seg-btn">新建 Worktree</button>
+                      </div>
+                    </div>
+                    <div class="s-row">
+                      <div class="s-row-main"><div class="s-row-title"><span>Subagent 隔离</span>${tip('允许子智能体与工作流在临时独立 Worktree 中并行改动。')}</div></div>
+                      <button type="button" class="qf-switch" aria-checked="true"><span class="qf-switch-thumb"></span></button>
+                    </div>
+                    <div class="s-row">
+                      <div class="s-row-main">
+                        <div class="s-row-title"><span>根目录</span>${tip('所有自动管理的 Worktree 存放位置，留空使用默认目录。')}</div>
+                        <div class="s-row-desc mono">~/.quickforge/worktrees</div>
+                      </div>
+                      <div style="display:flex;gap:6px">
+                        <input class="s-input mono" style="width:140px" placeholder="默认目录" />
+                        <button type="button" class="btn btn-secondary">打开</button>
+                      </div>
+                    </div>
+                    <div class="s-row">
+                      <div class="s-row-main">
+                        <div class="s-row-title"><span>分支前缀</span>${tip('会话与子智能体自动创建分支的前缀。')}</div>
+                        <div class="s-row-desc mono">qf/wt-xxxxx · qf-sub/wt-xxxxx</div>
+                      </div>
+                      <div style="display:flex;gap:6px">
+                        <input class="s-input mono" style="width:74px" value="qf" title="会话前缀" />
+                        <input class="s-input mono" style="width:86px" value="qf-sub" title="子智能体前缀" />
+                      </div>
+                    </div>
+                    <div class="s-row">
+                      <div class="s-row-main"><div class="s-row-title"><span>默认合并策略</span>${tip('合并弹窗默认选中的合流方式。')}</div></div>
+                      <div class="seg">
+                        <button type="button" class="seg-btn active">Merge</button>
+                        <button type="button" class="seg-btn">Squash</button>
+                      </div>
+                    </div>
+                    <div class="s-row">
+                      <div class="s-row-main"><div class="s-row-title"><span>合并后自动清理</span>${tip('合并成功后自动删除 Worktree 目录与对应临时分支。')}</div></div>
+                      <div style="display:flex;align-items:center;gap:12px">
+                        <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted-foreground)"><input type="checkbox" checked /> 删分支</label>
+                        <button type="button" class="qf-switch" aria-checked="true"><span class="qf-switch-thumb"></span></button>
+                      </div>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="s-card">
+                    <div class="s-row">
+                      <div class="s-row-main">
+                        <div class="s-row-title">项目</div>
+                        <div class="s-row-desc mono">D:\\quickforge</div>
+                      </div>
+                      <select class="s-select"><option>quickforge</option><option>docs-site</option></select>
+                    </div>
+                    <div class="s-row">
+                      <div class="s-row-main"><div class="s-row-title"><span>默认模式</span>${tip('覆盖全局默认的新建会话模式。')}</div></div>
+                      <select class="s-select"><option>跟随全局</option><option>主仓库</option><option>新建 Worktree</option></select>
+                    </div>
+                    <div class="s-row">
+                      <div class="s-row-main"><div class="s-row-title"><span>默认基线分支</span>${tip('留空则以当前检出分支为基线。')}</div></div>
+                      <input class="s-input mono" style="width:140px" placeholder="跟随当前分支" />
+                    </div>
+                    <div class="s-row" style="align-items:flex-start">
+                      <div class="s-row-main"><div class="s-row-title"><span>复制忽略文件</span>${tip('创建 Worktree 后自动从主仓库复制的文件（如 .env），每行一条。')}</div></div>
+                      <textarea class="s-textarea" style="width:200px" rows="2" placeholder=".env.local&#10;.npmrc"></textarea>
+                    </div>
+                    <div class="s-row">
+                      <div class="s-row-main"><div class="s-row-title"><span>初始化命令</span>${tip('Worktree 创建完成后自动执行的准备命令（如 npm ci）。')}</div></div>
+                      <input class="s-input mono" style="width:200px" placeholder="npm ci" />
+                    </div>
+                    <div class="s-row">
+                      <div class="s-row-main">
+                        <div class="s-row-title">工作区维护</div>
+                        <div class="s-row-desc">2 个额外 Worktree · 0 个可清理</div>
+                      </div>
+                      <button type="button" class="btn btn-secondary">清理无效引用</button>
+                    </div>
+                  </div>
+                `}
+              ` : `
+                <div class="callout-note">
+                  <strong>总开关已关闭</strong>：下方详细表单自动收起，页面干净零干扰（保留已有配置与存量 Worktree 会话）。再次点上方开关即可展开。
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ================= 3. P0 · SSH 远程主机 =================
+    function renderSsh() {
+      return `
+        <div class="split-wrap">
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-head-title"><span class="pill-tag pill-p0">旧版</span> SSH 远程主机（分散白卡 + 5 按钮 + 徽标堆叠）</span>
+            </div>
+            <div class="pane-body">
+              <div class="s-card">
+                <div class="s-row">
+                  <div class="s-row-main">
+                    <div class="s-row-title">启用 SSH 远程执行</div>
+                    <div class="s-row-desc">在添加项目弹窗中展示 SSH 远程项目入口并在此管理远端主机。关闭后不影响已有的 SSH 远程项目和存量会话。</div>
+                  </div>
+                  <button type="button" class="qf-switch" aria-checked="true" disabled><span class="qf-switch-thumb"></span></button>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <span style="font-size:11.5px;color:var(--muted-foreground)">已保存的密码/口令通过系统钥匙串（safeStorage）加密保存。</span>
+                <div style="display:flex;gap:6px">
+                  <button class="btn btn-secondary" disabled>导入 ~/.ssh/config</button>
+                  <button class="btn btn-primary" disabled>+ 新增 SSH 主机</button>
+                </div>
+              </div>
+
+              <div class="old-ssh-card">
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+                  <div style="min-width:0;flex:1">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                      <span class="dot dot-ok"></span>
+                      <span style="font-weight:520">prod-centos7</span>
+                      <span class="old-chip">key</span>
+                      <span class="old-chip old-chip-warn">RO</span>
+                      <span class="old-chip old-chip-warn">始终审批</span>
+                    </div>
+                    <div class="s-row-desc mono">root@10.0.4.18:22 · /srv/app</div>
+                    <div class="s-row-desc" style="font-size:11px">linux/x64 · Node v20.11.1 · qf-remote #a83f19c2 (stdio)</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:4px">
+                    <button class="btn btn-secondary" disabled>添加远程项目</button>
+                    <button class="btn btn-icon" disabled>${ICON.plug}</button>
+                    <button class="btn btn-icon" disabled>${ICON.pencil}</button>
+                    <button class="btn btn-icon" disabled>${ICON.trash}</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="s-group">
+                <div class="s-group-title">对话顶栏旧版 SSH 胶囊（方角灰底，与局域网胶囊不统一）</div>
+                <div class="header-demo-bar">
+                  <span style="font-weight:560">排查 CentOS 日志</span>
+                  <span class="ssh-pill-old">
+                    <span class="dot dot-ok"></span>
+                    ${ICON.server}
+                    <strong>prod-centos7</strong>
+                    <span style="font-family:var(--font-mono);color:var(--muted-foreground)">:/srv/app</span>
+                    <span class="old-chip old-chip-warn">RO</span>
+                    ${ICON.chevDown}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-head-title"><span class="pill-tag pill-ok">新版方案</span> 对齐「局域网电脑」统一列表卡与胶囊</span>
+            </div>
+            <div class="pane-body">
+              <div class="s-card">
+                <div class="s-row">
+                  <div class="s-row-main">
+                    <div class="s-row-title">
+                      <span>SSH 远程执行</span>
+                      ${tip('开启后可在项目选择器中添加 SSH 远程项目；关闭不影响存量远程会话。')}
+                    </div>
+                  </div>
+                  <button type="button" class="qf-switch" id="ssh-toggle" role="switch" aria-checked="${state.sshEnabled}"><span class="qf-switch-thumb"></span></button>
+                </div>
+              </div>
+
+              ${state.sshEnabled ? `
+                <div class="s-card">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 15px;border-bottom:1px solid var(--divider)">
+                    <div class="s-row-title" style="font-size:12.5px">
+                      <span>远程主机</span>
+                      <span class="seg-count">2</span>
+                      ${tip('密码与私钥口令已由系统钥匙串（safeStorage）加密保存。')}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <button type="button" class="btn btn-ghost" onclick="showToast('预览 ~/.ssh/config 导入')">导入 config</button>
+                      <button type="button" class="btn btn-primary" onclick="showToast('打开新增主机弹窗')">${ICON.plus}<span>添加主机</span></button>
+                    </div>
+                  </div>
+
+                  <div class="s-row">
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
+                      <div style="width:32px;height:32px;border-radius:9px;background:color-mix(in oklab,var(--muted) 75%,transparent);display:inline-flex;align-items:center;justify-content:center;color:var(--muted-foreground)">${ICON.server}</div>
+                      <div class="s-row-main">
+                        <div style="display:flex;align-items:center;gap:6px">
+                          <span style="font-size:13px;font-weight:520">prod-centos7</span>
+                          <span class="dot dot-ok" title="已连接 · Node v20.11.1 · qf-remote #a83f19c2"></span>
+                          <span class="new-sec-badge">只读</span>
+                        </div>
+                        <div class="s-row-desc mono">root@10.0.4.18:22 · /srv/app</div>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:4px">
+                      <button type="button" class="btn btn-secondary" onclick="showToast('打开远端目录选择器')">${ICON.folderPlus}<span>添加项目</span></button>
+                      <button type="button" class="btn btn-icon" title="重连 / 编辑 / 日志" onclick="showToast('更多：重连 · 断开 · 编辑 · 查看日志')">${ICON.more}</button>
+                      <button type="button" class="btn btn-icon btn-danger-subtle" title="删除主机">${ICON.trash}</button>
+                    </div>
+                  </div>
+
+                  <div class="s-row">
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
+                      <div style="width:32px;height:32px;border-radius:9px;background:color-mix(in oklab,var(--muted) 75%,transparent);display:inline-flex;align-items:center;justify-content:center;color:var(--muted-foreground)">${ICON.server}</div>
+                      <div class="s-row-main">
+                        <div style="display:flex;align-items:center;gap:6px">
+                          <span style="font-size:13px;font-weight:520">dev-ubuntu</span>
+                          <span class="dot dot-idle" title="未连接"></span>
+                        </div>
+                        <div class="s-row-desc mono">dev@192.168.1.90:22</div>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:4px">
+                      <button type="button" class="btn btn-secondary" onclick="showToast('按需连接并选目录')">${ICON.folderPlus}<span>添加项目</span></button>
+                      <button type="button" class="btn btn-icon" title="连接 / 编辑">${ICON.more}</button>
+                      <button type="button" class="btn btn-icon btn-danger-subtle" title="删除主机">${ICON.trash}</button>
+                    </div>
+                  </div>
+                </div>
+              ` : `
+                <div class="callout-note">已关闭 SSH 远程执行，主机配置与存量远程会话已保留。</div>
+              `}
+
+              <div class="s-group">
+                <div class="s-group-title">对话顶栏新版 SSH 胶囊（与局域网远程胶囊一致的圆润轻胶囊）</div>
+                <div class="header-demo-bar">
+                  <span style="font-weight:560">排查 CentOS 日志</span>
+                  <button type="button" class="ssh-pill-new" onclick="showToast('展开 SSH 状态与重连菜单')">
+                    <span class="dot dot-ok"></span>
+                    <span style="font-weight:500">prod-centos7</span>
+                    <span class="new-sec-badge">RO</span>
+                    ${ICON.chevDown}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ================= 4. P1 · 设置导航 & 记忆三合一 =================
+    function renderMemory() {
+      const memBody = state.memSubTab === 'profile' ? `
+        <div class="s-card">
+          <div class="s-row">
+            <div class="s-row-main">
+              <div class="s-row-title"><span>全局偏好记忆</span>${tip('跨对话与项目记住长期偏好与习惯，保存在本机 MEMORY.md。')}</div>
+              <div class="s-row-desc mono">~/.quickforge/memory/MEMORY.md</div>
+            </div>
+            <button type="button" class="qf-switch" aria-checked="true"><span class="qf-switch-thumb"></span></button>
+          </div>
+          <div style="padding:12px 15px">
+            <textarea class="s-textarea" rows="5"># 通用偏好&#10;- 保持中文交互&#10;- Python 项目默认使用虚拟环境</textarea>
+            <div style="margin-top:8px;display:flex;justify-content:flex-end;gap:6px">
+              <button type="button" class="btn btn-secondary">重新加载</button>
+              <button type="button" class="btn btn-primary">保存</button>
+            </div>
+          </div>
+        </div>
+      ` : state.memSubTab === 'notes' ? `
+        <div class="s-card">
+          <div class="s-row">
+            <div class="s-row-main">
+              <div class="s-row-title"><span>工作记忆笔记</span>${tip('AI 自动记录与检索可复用的结论笔记，文件名即一句话摘要。')}</div>
+              <div class="s-row-desc mono">~/.quickforge/memory/notes · 398 条</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <button type="button" class="btn btn-secondary">打开目录</button>
+              <button type="button" class="qf-switch" aria-checked="true"><span class="qf-switch-thumb"></span></button>
+            </div>
+          </div>
+          <div class="s-row">
+            <div class="s-row-main">
+              <div class="s-row-title" style="font-size:12.5px;font-weight:460">局域网主机切换采用应用内热切换，按主机隔离缓存</div>
+              <div class="s-row-desc">今天 10:42</div>
+            </div>
+            <button type="button" class="btn btn-ghost">打开</button>
+          </div>
+          <div class="s-row">
+            <div class="s-row-main">
+              <div class="s-row-title" style="font-size:12.5px;font-weight:460">QuickForge 更新入口采用设置同行轻胶囊</div>
+              <div class="s-row-desc">昨天 21:15</div>
+            </div>
+            <button type="button" class="btn btn-ghost">打开</button>
+          </div>
+        </div>
+      ` : `
+        <div class="s-card">
+          <div class="s-row">
+            <div class="s-row-main">
+              <div class="s-row-title"><span>每日后台整理</span><span class="dot dot-ok"></span>${tip('每日定时复盘近期会话，去重工作笔记并提炼长期经验。')}</div>
+              <div class="s-row-desc">下次 03:00 · 经验库 342 条 · 历史 19 次</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <button type="button" class="btn btn-secondary">立即整理</button>
+              <button type="button" class="qf-switch" aria-checked="true"><span class="qf-switch-thumb"></span></button>
+            </div>
+          </div>
+          <div class="s-row">
+            <div class="s-row-main"><div class="s-row-title">模型与时间</div></div>
+            <div style="display:flex;gap:6px">
+              <select class="s-select"><option>跟随当前对话</option></select>
+              <input class="s-input mono" style="width:82px" value="03:00" />
+            </div>
+          </div>
+        </div>
+      `;
+
+      return `
+        <div class="split-wrap">
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-head-title"><span class="pill-tag pill-p1">旧版</span> 导航 320px · 18 项（记忆拆成 3 个独立页）</span>
+            </div>
+            <div class="pane-body">
+              <div class="nav-shell">
+                <div class="nav-col" style="width:210px">
+                  <div class="nav-group">基础</div>
+                  <div class="nav-item">常规</div>
+                  <div class="nav-item">外观</div>
+                  <div class="nav-item">网络与设备</div>
+                  <div class="nav-item">SSH 远程主机</div>
+                  <div class="nav-group">记忆（拆散 3 页）</div>
+                  <div class="nav-item hl">用户记忆</div>
+                  <div class="nav-item hl">工作记忆</div>
+                  <div class="nav-item hl">记忆整理</div>
+                  <div class="nav-group">AI 与扩展</div>
+                  <div class="nav-item">自定义模型</div>
+                  <div class="nav-item">智能体</div>
+                  <div class="nav-item">技能</div>
+                  <div class="nav-item">MCP</div>
+                  <div class="nav-item">插件</div>
+                  <div class="nav-group">自动化与数据</div>
+                  <div class="nav-item">Hooks</div>
+                  <div class="nav-item">定时任务</div>
+                  <div class="nav-item">项目命令</div>
+                  <div class="nav-item">Git Worktree</div>
+                  <div class="nav-item">数据管理</div>
+                </div>
+                <div class="nav-main">
+                  <div class="callout-note">
+                    <strong>旧版痛点</strong>：<br/>
+                    1. 实际代码里左侧导航是 <code>w-80</code>（320px），右侧大量空白浪费。<br/>
+                    2. 18 个菜单项导致小屏笔记本（768–900px 高）必须滚动才能点到「数据管理」。<br/>
+                    3. 「用户记忆」「工作记忆」「记忆整理」各自独立成页，上下文割裂，且「用户记忆 / 工作记忆」仍各铺 2 段说明文案。
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-head-title"><span class="pill-tag pill-ok">新版方案</span> 导航收紧至 236px · 记忆三合一（可切换体验）</span>
+            </div>
+            <div class="pane-body">
+              <div class="nav-shell">
+                <div class="nav-col" style="width:166px">
+                  <div class="nav-group">基础</div>
+                  <div class="nav-item">常规</div>
+                  <div class="nav-item">外观</div>
+                  <div class="nav-item">网络与设备</div>
+                  <div class="nav-item">SSH 远程主机</div>
+                  <div class="nav-group">AI 与能力</div>
+                  <div class="nav-item hl-new">记忆</div>
+                  <div class="nav-item">自定义模型</div>
+                  <div class="nav-item">智能体</div>
+                  <div class="nav-item">技能</div>
+                  <div class="nav-item">MCP</div>
+                  <div class="nav-item">插件</div>
+                  <div class="nav-group">自动化与数据</div>
+                  <div class="nav-item">Hooks</div>
+                  <div class="nav-item">定时任务</div>
+                  <div class="nav-item">项目命令</div>
+                  <div class="nav-item">Git Worktree</div>
+                  <div class="nav-item">数据管理</div>
+                </div>
+                <div class="nav-main">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                    <div class="seg" role="tablist">
+                      <button type="button" class="seg-btn ${state.memSubTab === 'profile' ? 'active' : ''}" data-mem-tab="profile">偏好记忆</button>
+                      <button type="button" class="seg-btn ${state.memSubTab === 'notes' ? 'active' : ''}" data-mem-tab="notes">工作笔记 <span class="seg-count">398</span></button>
+                      <button type="button" class="seg-btn ${state.memSubTab === 'curate' ? 'active' : ''}" data-mem-tab="curate">自动整理</button>
+                    </div>
+                  </div>
+                  ${memBody}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ================= 5. P1 常规页屏保 + P2 细节 =================
+    function renderGeneral() {
+      return `
+        <div class="split-wrap">
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-head-title"><span class="pill-tag pill-p1">旧版</span> 常规页首屏被巨型屏保占满</span>
+            </div>
+            <div class="pane-body">
+              <div class="s-group">
+                <div class="s-group-title">基础</div>
+                <div class="s-card">
+                  <div class="s-row">
+                    <div class="s-row-main"><div class="s-row-title">界面语言</div></div>
+                    <select class="s-select" disabled><option>简体中文</option></select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="s-group">
+                <div class="s-group-title">工作台屏保 · 空闲 5 分钟后进入待机；直接使用工作台，或点击/按任意键退出经典屏保</div>
+                <div class="s-card" style="padding:12px">
+                  <div class="ss-old-box">
+                    <div class="ss-clock">11:36</div>
+                    <div style="text-align:center;font-size:11px;color:#9ca3af">示例数据 · 全屏预览使用实时数据 [ 全屏预览 ]</div>
+                  </div>
+                  <div class="ss-sliders">
+                    <div class="ss-slider-line"><span>空闲屏保</span><span>开 / 关</span></div>
+                    <div class="ss-slider-line"><span>待机画面</span><span>工作台 / 屏保</span></div>
+                    <div class="ss-slider-line"><span>空闲时长</span><span>5 分钟 · 6 预设</span></div>
+                    <div class="ss-slider-line"><span>防烧屏漂移</span><span>开</span></div>
+                    <div class="ss-slider-line"><span>主题色 / 动效 / 光晕</span><span>6 色 + 4 滑杆</span></div>
+                    <div class="ss-slider-line"><span>展示卡片 + 随机/重置</span><span>5 按钮</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="callout-note">↑ 仅这一块就吃掉 <strong>520px+</strong> 高度，真正高频的「交互」「上下文管理」「终端」全部被挤到滚动条下方。</div>
+            </div>
+          </div>
+
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-head-title"><span class="pill-tag pill-ok">新版方案</span> 屏保默认收起单行 + P2 三处细节快修</span>
+            </div>
+            <div class="pane-body">
+              <div class="s-group">
+                <div class="s-group-title">基础</div>
+                <div class="s-card">
+                  <div class="s-row">
+                    <div class="s-row-main"><div class="s-row-title">界面语言</div></div>
+                    <select class="s-select"><option>简体中文</option><option>English</option></select>
+                  </div>
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title"><span>空闲屏保</span>${tip('空闲达到设定时间后进入工作台待机或翻页钟屏保。')}</div>
+                      ${state.ssEnabled ? `<div class="s-row-desc">5 分钟 · 经典屏保</div>` : ''}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px">
+                      ${state.ssEnabled ? `<button type="button" class="btn btn-ghost" id="ss-expand">${state.ssExpanded ? '收起外观' : '自定义'}</button>` : ''}
+                      <button type="button" class="qf-switch" id="ss-toggle" role="switch" aria-checked="${state.ssEnabled}"><span class="qf-switch-thumb"></span></button>
+                    </div>
+                  </div>
+                  ${state.ssEnabled && state.ssExpanded ? `
+                    <div class="s-row" style="background:color-mix(in oklab,var(--muted) 22%,transparent)">
+                      <div class="s-row-main"><div class="s-row-title" style="font-size:12px">此处才展开：待机样式 / 空闲时长 / 颜色与全屏预览</div></div>
+                      <button type="button" class="btn btn-secondary" onclick="showToast('打开全屏预览')">全屏预览</button>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+
+              <div class="s-group">
+                <div class="s-group-title">交互（首屏立即可见）</div>
+                <div class="s-card">
+                  <div class="s-row">
+                    <div class="s-row-main"><div class="s-row-title"><span>Tool 显示模式</span>${tip('简洁模式显示摘要；详细模式展示完整参数。')}</div></div>
+                    <div class="seg"><button type="button" class="seg-btn active">简洁</button><button type="button" class="seg-btn">详细</button></div>
+                  </div>
+                  <div class="s-row">
+                    <div class="s-row-main"><div class="s-row-title">系统通知</div></div>
+                    <button type="button" class="qf-switch" aria-checked="true"><span class="qf-switch-thumb"></span></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="s-group">
+                <div class="s-group-title">P2 · 三处顺手精简细节</div>
+                <div class="s-card">
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title"><span>项目命令</span> · 去掉静态示例行</div>
+                      <div class="s-row-desc">原单独占一行的 4 个路径示例，直接收进「命令目录 ?」与 placeholder。</div>
+                    </div>
+                    <span class="pill-tag pill-p2">-1 行</span>
+                  </div>
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title"><span>备份与恢复</span> · 精简 5 项导出副文案</div>
+                      <div class="s-row-desc">开关行不再每项铺整句说明，改为简短标签或 <code>?</code>，表单高度减半。</div>
+                    </div>
+                    <span class="pill-tag pill-p2">-5 段字</span>
+                  </div>
+                  <div class="s-row">
+                    <div class="s-row-main">
+                      <div class="s-row-title"><span>关于</span> · 重启服务按钮克制化</div>
+                      <div class="s-row-desc">遵循危险色克制原则：默认中性按钮，hover 才泛红，不再常亮红框。</div>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center">
+                      <button type="button" class="btn btn-danger-old" style="font-size:11px;height:24px" disabled>旧</button>
+                      <button type="button" class="btn btn-secondary btn-danger-subtle" style="font-size:11px;height:24px">新</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      document.querySelectorAll('[data-tab]').forEach((el) => {
+        el.classList.toggle('active', el.dataset.tab === state.tab);
+      });
+      if (state.tab === 'overview') app.innerHTML = renderOverview();
+      else if (state.tab === 'worktree') app.innerHTML = renderWorktree();
+      else if (state.tab === 'ssh') app.innerHTML = renderSsh();
+      else if (state.tab === 'memory') app.innerHTML = renderMemory();
+      else app.innerHTML = renderGeneral();
+
+      bind();
+    }
+
+    function bind() {
+      document.querySelectorAll('[data-jump]').forEach((el) => {
+        el.onclick = () => { state.tab = el.dataset.jump; render(); };
+      });
+      const wtToggle = document.getElementById('wt-toggle');
+      if (wtToggle) wtToggle.onclick = () => { state.wtEnabled = !state.wtEnabled; render(); };
+      document.querySelectorAll('[data-wt-tab]').forEach((el) => {
+        el.onclick = () => { state.wtSubTab = el.dataset.wtTab; render(); };
+      });
+      const sshToggle = document.getElementById('ssh-toggle');
+      if (sshToggle) sshToggle.onclick = () => { state.sshEnabled = !state.sshEnabled; render(); };
+      document.querySelectorAll('[data-mem-tab]').forEach((el) => {
+        el.onclick = () => { state.memSubTab = el.dataset.memTab; render(); };
+      });
+      const ssToggle = document.getElementById('ss-toggle');
+      if (ssToggle) ssToggle.onclick = () => {
+        state.ssEnabled = !state.ssEnabled;
+        if (!state.ssEnabled) state.ssExpanded = false;
+        render();
+      };
+      const ssExpand = document.getElementById('ss-expand');
+      if (ssExpand) ssExpand.onclick = () => { state.ssExpanded = !state.ssExpanded; render(); };
+    }
+
+    document.querySelectorAll('[data-tab]').forEach((btn) => {
+      btn.onclick = () => { state.tab = btn.dataset.tab; render(); };
+    });
+    document.getElementById('btn-theme').onclick = (e) => {
+      const dark = document.documentElement.classList.toggle('dark');
+      e.target.textContent = dark ? '浅色' : '暗色';
+    };
+
+    render();
+  </script>
+</body>
+</html>

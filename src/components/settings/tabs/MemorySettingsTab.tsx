@@ -152,13 +152,15 @@ export function MemorySettingsTab() {
 
         <div className="quickforge-settings-row quickforge-settings-row-align-start quickforge-memory-content-row">
           <div className="quickforge-settings-row-main">
-            <div className="quickforge-settings-row-title">{t('memoryContent')}</div>
-            <div className="quickforge-settings-row-description">
-              {enabled ? t('memoryContentDescription') : t('memoryContentDisabledDescription')}
+            <div className="quickforge-settings-row-title">
+              {t('memoryContent')}
+              <InfoTip
+                label={[
+                  enabled ? t('memoryContentDescription') : t('memoryContentDisabledDescription'),
+                  hasExperiences ? t('memoryExperiencesNote') : '',
+                ].filter(Boolean).join(' ')}
+              />
             </div>
-            {hasExperiences ? (
-              <div className="quickforge-settings-row-description">{t('memoryExperiencesNote')}</div>
-            ) : null}
           </div>
           <div className="quickforge-memory-editor-control">
             <textarea

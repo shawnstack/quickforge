@@ -58,11 +58,11 @@ describe('uiStore', () => {
   })
 
   it('请求信号：request 写入带递增 nonce 的信号，clear 清除', () => {
-    useUIStore.getState().requestSettingsTab('dreaming')
+    useUIStore.getState().requestSettingsTab('memory')
     const first = useUIStore.getState().settingsTabRequest
-    expect(first).toMatchObject({ tab: 'dreaming' })
+    expect(first).toMatchObject({ tab: 'memory' })
 
-    useUIStore.getState().requestSettingsTab('dreaming')
+    useUIStore.getState().requestSettingsTab('memory')
     const second = useUIStore.getState().settingsTabRequest
     expect(second).not.toBe(first)
     expect(second!.nonce).toBeGreaterThan(first!.nonce)

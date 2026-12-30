@@ -23,6 +23,7 @@ import {
 import { useProjectStore } from '@/stores/project-store'
 import { WorktreeGlobalSections } from './worktree/WorktreeGlobalSections'
 import { WorktreeProjectSection, type ProjectWorktreeStats } from './worktree/WorktreeProjectSection'
+import { WorktreeTabHeader, type WorktreeSubTab } from './worktree/WorktreeTabHeader'
 import {
   globalSettingsEqual,
   projectConfigFromDraft,
@@ -62,6 +63,7 @@ export function WorktreeSettingsTab() {
   const [pruning, setPruning] = useState(false)
 
   const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState<WorktreeSubTab>('global')
   const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState('')
 
@@ -436,52 +438,75 @@ export function WorktreeSettingsTab() {
     )
   }
 
+  const handleSwitchSubTab = (next: WorktreeSubTab) => {
+    if (next === activeTab) return
+    flushGlobalDraft()
+    flushProjectDraft()
+    setActiveTab(next)
+  }
+
   return (
     <div className="quickforge-settings-stack">
-      <WorktreeGlobalSections
-        settings={settings}
-        rootDirDraft={globalDraft.rootDir}
-        branchPrefixDraft={globalDraft.branchPrefix}
-        subagentBranchPrefixDraft={globalDraft.subagentBranchPrefix}
-        defaultRoot={defaultRoot}
-        effectiveRoot={effectiveRoot}
-        isLocalRequest={isLocalRequest}
-        openingRoot={openingRoot}
-        onToggleEnabled={(next) => updateGlobalImmediate({ enabled: next })}
-        onChangeDefaultMode={(next: WorktreeNewSessionMode) => updateGlobalImmediate({ defaultModeForNewSession: next })}
-        onToggleSubagentIsolation={(next) => updateGlobalImmediate({ allowSubagentIsolation: next })}
-        onChangeRootDirDraft={(next) => updateGlobalDraftField('rootDir', next)}
-        onCommitGlobalDraft={flushGlobalDraft}
-        onResetRootDir={handleResetRootDir}
-        onOpenRootFolder={() => { void handleOpenRootFolder() }}
-        onChangeBranchPrefixDraft={(next) => updateGlobalDraftField('branchPrefix', next)}
-        onChangeSubagentBranchPrefixDraft={(next) => updateGlobalDraftField('subagentBranchPrefix', next)}
-        onChangeDefaultMergeStrategy={(next: WorktreeMergeStrategy) => updateGlobalImmediate({ defaultMergeStrategy: next })}
-        onToggleRemoveAfterMerge={(next) => updateGlobalImmediate({
-          removeAfterMerge: next,
-          deleteBranchAfterMerge: next ? settingsRef.current.deleteBranchAfterMerge : false,
-        })}
-        onToggleDeleteBranchAfterMerge={(next) => updateGlobalImmediate({ deleteBranchAfterMerge: next })}
-        onChangeSubagentCleanup={(next: WorktreeSubagentCleanup) => updateGlobalImmediate({ subagentCleanup: next })}
+      <WorktreeTabHeader
+        enabled={settings.enabled}
+        activeTab={activeTab}
+        onToggleEnabled={(next) => {
+          if (!next) {
+            flushGlobalDraft()
+            flushProjectDraft()
+          }
+          updateGlobalImmediate({ enabled: next })
+        }}
+        onSelectTab={handleSwitchSubTab}
       />
 
-      <WorktreeProjectSection
-        projects={projects}
-        selectedProject={selectedProject}
-        defaultMode={projectDraft.defaultMode}
-        defaultBaseBranchDraft={projectDraft.defaultBaseBranch}
-        copyIgnoredFilesDraft={projectDraft.copyIgnoredFilesText}
-        setupCommandDraft={projectDraft.setupCommand}
-        stats={stats}
-        pruning={pruning}
-        onSelectProject={handleSelectProject}
-        onChangeDefaultMode={(next) => updateProjectDraftField('defaultMode', next, true)}
-        onChangeBaseBranchDraft={(next) => updateProjectDraftField('defaultBaseBranch', next)}
-        onChangeCopyIgnoredDraft={(next) => updateProjectDraftField('copyIgnoredFilesText', next)}
-        onChangeSetupCommandDraft={(next) => updateProjectDraftField('setupCommand', next)}
-        onCommitProjectDraft={flushProjectDraft}
-        onPruneWorktrees={() => { void handlePruneWorktrees() }}
-      />
+      {settings.enabled ? (
+        activeTab === 'global' ? (
+          <WorktreeGlobalSections
+            settings={settings}
+            rootDirDraft={globalDraft.rootDir}
+            branchPrefixDraft={globalDraft.branchPrefix}
+            subagentBranchPrefixDraft={globalDraft.subagentBranchPrefix}
+            defaultRoot={defaultRoot}
+            effectiveRoot={effectiveRoot}
+            isLocalRequest={isLocalRequest}
+            openingRoot={openingRoot}
+            onChangeDefaultMode={(next: WorktreeNewSessionMode) => updateGlobalImmediate({ defaultModeForNewSession: next })}
+            onToggleSubagentIsolation={(next) => updateGlobalImmediate({ allowSubagentIsolation: next })}
+            onChangeRootDirDraft={(next) => updateGlobalDraftField('rootDir', next)}
+            onCommitGlobalDraft={flushGlobalDraft}
+            onResetRootDir={handleResetRootDir}
+            onOpenRootFolder={() => { void handleOpenRootFolder() }}
+            onChangeBranchPrefixDraft={(next) => updateGlobalDraftField('branchPrefix', next)}
+            onChangeSubagentBranchPrefixDraft={(next) => updateGlobalDraftField('subagentBranchPrefix', next)}
+            onChangeDefaultMergeStrategy={(next: WorktreeMergeStrategy) => updateGlobalImmediate({ defaultMergeStrategy: next })}
+            onToggleRemoveAfterMerge={(next) => updateGlobalImmediate({
+              removeAfterMerge: next,
+              deleteBranchAfterMerge: next ? settingsRef.current.deleteBranchAfterMerge : false,
+            })}
+            onToggleDeleteBranchAfterMerge={(next) => updateGlobalImmediate({ deleteBranchAfterMerge: next })}
+            onChangeSubagentCleanup={(next: WorktreeSubagentCleanup) => updateGlobalImmediate({ subagentCleanup: next })}
+          />
+        ) : (
+          <WorktreeProjectSection
+            projects={projects}
+            selectedProject={selectedProject}
+            defaultMode={projectDraft.defaultMode}
+            defaultBaseBranchDraft={projectDraft.defaultBaseBranch}
+            copyIgnoredFilesDraft={projectDraft.copyIgnoredFilesText}
+            setupCommandDraft={projectDraft.setupCommand}
+            stats={stats}
+            pruning={pruning}
+            onSelectProject={handleSelectProject}
+            onChangeDefaultMode={(next) => updateProjectDraftField('defaultMode', next, true)}
+            onChangeBaseBranchDraft={(next) => updateProjectDraftField('defaultBaseBranch', next)}
+            onChangeCopyIgnoredDraft={(next) => updateProjectDraftField('copyIgnoredFilesText', next)}
+            onChangeSetupCommandDraft={(next) => updateProjectDraftField('setupCommand', next)}
+            onCommitProjectDraft={flushProjectDraft}
+            onPruneWorktrees={() => { void handlePruneWorktrees() }}
+          />
+        )
+      ) : null}
 
       {error ? <div className="quickforge-settings-status-error">{error}</div> : null}
       {!error && statusMessage ? <div className="quickforge-settings-status-saved">{statusMessage}</div> : null}

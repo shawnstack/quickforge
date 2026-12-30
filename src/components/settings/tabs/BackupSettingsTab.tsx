@@ -357,8 +357,10 @@ export function BackupSettingsTab() {
           {sections.map((section) => (
             <div className="quickforge-settings-subrow" key={section.id}>
               <div className="quickforge-settings-row-main">
-                <div className="quickforge-settings-row-title">{section.label()} ({inspect.sections?.[section.countKey] ?? 0})</div>
-                <div className="quickforge-settings-row-description">{section.description()}</div>
+                <div className="quickforge-settings-row-title">
+                  {section.label()} ({inspect.sections?.[section.countKey] ?? 0})
+                  <InfoTip label={section.description()} />
+                </div>
               </div>
               <div className="quickforge-settings-row-control">
                 <SettingsSwitch
@@ -417,8 +419,10 @@ export function BackupSettingsTab() {
           {dataSections.map((section) => (
             <div className="quickforge-settings-subrow" key={section.id}>
               <div className="quickforge-settings-row-main">
-                <div className="quickforge-settings-row-title">{section.label()}</div>
-                <div className="quickforge-settings-row-description">{section.description()}</div>
+                <div className="quickforge-settings-row-title">
+                  {section.label()}
+                  <InfoTip label={section.description()} />
+                </div>
               </div>
               <div className="quickforge-settings-row-control">
                 <SettingsSwitch

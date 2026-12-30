@@ -11,13 +11,11 @@ import {
   GitFork,
   Globe2,
   Info,
-  NotebookPen,
   Palette,
   Puzzle,
   Search,
   Server,
   SlidersHorizontal,
-  Sparkles,
   SquareTerminal,
   Webhook,
   X,
@@ -45,7 +43,6 @@ const SETTINGS_TAB_ICONS = {
   defaults: SlidersHorizontal,
   appearance: Palette,
   memory: Brain,
-  workingMemory: NotebookPen,
   network: Globe2,
   sshHosts: Server,
   customModels: Database,
@@ -55,7 +52,6 @@ const SETTINGS_TAB_ICONS = {
   plugins: Puzzle,
   hooks: Webhook,
   scheduledTasks: CalendarClock,
-  dreaming: Sparkles,
   projectCommands: SquareTerminal,
   worktree: GitFork,
   data: Archive,
@@ -67,7 +63,6 @@ const STATE_PRESERVING_TAB_KEYS = new Set<SettingsInitialTab>([
   'defaults',
   'data',
   'network',
-  'workingMemory',
   'about',
 ])
 
@@ -201,7 +196,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
 
   return (
     <div className="flex h-screen min-h-0 supports-[height:100dvh]:h-dvh bg-[var(--quickforge-sidebar-bg)] text-foreground">
-      <aside className="relative z-10 hidden w-80 shrink-0 overflow-hidden bg-[var(--quickforge-sidebar-bg)] md:flex md:min-h-0 md:flex-col">
+      <aside className="relative z-10 hidden w-60 shrink-0 overflow-hidden bg-[var(--quickforge-sidebar-bg)] md:flex md:min-h-0 md:flex-col">
         <div className="shrink-0 px-3 pb-2 pt-3">
           <button
             type="button"

@@ -202,9 +202,8 @@ export function WorkingMemorySettingsTab() {
           <div className="quickforge-settings-row-main">
             <div className="quickforge-settings-row-title">
               {t('workingMemoryEnabled')}
-              <InfoTip label={t('workingMemoryEnabledInfo')} />
+              <InfoTip label={`${t('workingMemoryEnabledDescription')} ${t('workingMemoryEnabledInfo')}`} />
             </div>
-            <div className="quickforge-settings-row-description">{t('workingMemoryEnabledDescription')}</div>
           </div>
           <div className="quickforge-settings-row-control">
             <SettingsSwitch checked={enabled} onChange={(checked) => void updateEnabled(checked)} disabled={busy} />
@@ -236,8 +235,10 @@ export function WorkingMemorySettingsTab() {
       <section className="quickforge-settings-section" aria-label={t('workingMemoryNotes')}>
         <div className="quickforge-settings-list-header">
           <div>
-            <div className="quickforge-settings-row-title">{t('workingMemoryNotes')}</div>
-            <div className="quickforge-settings-row-description">{t('workingMemoryNotesDescription')}</div>
+            <div className="quickforge-settings-row-title">
+              {t('workingMemoryNotes')}
+              <InfoTip label={t('workingMemoryNotesDescription')} />
+            </div>
           </div>
           <span className="text-xs text-muted-foreground">{t('workingMemoryNotesCount', { total: noteTotal })}</span>
         </div>

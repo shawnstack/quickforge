@@ -379,6 +379,20 @@ details:focus-within > .quickforge-tool-summary .quickforge-tool-meta-hover {
   opacity: 1;
 }
 
+.quickforge-tool-title > .quickforge-tool-meta-hover,
+.quickforge-tool-title > .quickforge-tool-meta-important {
+  margin-left: 0.375rem;
+}
+
+.quickforge-tool-summary quickforge-elapsed-time {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+}
+
 .quickforge-tool-status-error {
   display: inline-flex;
   width: 0.875rem;

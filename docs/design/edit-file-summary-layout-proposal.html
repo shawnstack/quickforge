@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>编辑文件工具行 · +/− 与耗时排列样式方案对比</title>
+<style>
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --border: oklch(0.922 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --primary: oklch(0.205 0 0);
+  --diff-add: rgb(21 128 61);
+  --diff-del: rgb(185 28 28);
+  --diff-add-bg: color-mix(in oklab, rgb(34 197 94) 16%, transparent);
+  --diff-del-bg: color-mix(in oklab, rgb(239 68 68) 14%, transparent);
+  --quickforge-message-font-size: 14px;
+  --quickforge-dur-fast: 120ms;
+  --quickforge-dur-base: 180ms;
+  --quickforge-dur-exit: 140ms;
+  --quickforge-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+html.dark {
+  --background: oklch(0.195 0.006 260);
+  --foreground: oklch(0.945 0.004 260);
+  --popover: oklch(0.252 0.008 260);
+  --popover-foreground: oklch(0.945 0.004 260);
+  --muted: oklch(0.255 0.007 260);
+  --muted-foreground: oklch(0.695 0.008 260);
+  --border: oklch(0.305 0.008 260);
+  --destructive: oklch(0.704 0.191 22.216);
+  --primary: oklch(0.935 0.004 260);
+  --diff-add: rgb(134 239 172);
+  --diff-del: rgb(252 165 165);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: color-mix(in oklab, var(--muted) 45%, var(--background));
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 24px 80px;
+}
+
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 6px;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 34px 0 10px;
+}
+
+.lead {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  margin: 0 0 16px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--popover);
+  border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+}
+
+.toolbar button {
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  cursor: pointer;
+  transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+              color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.toolbar button[aria-pressed="true"] {
+  background: var(--foreground);
+  color: var(--background);
+  border-color: var(--foreground);
+}
+
+.toolbar .sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 2px;
+}
+
+.toolbar .tip {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin-left: auto;
+}
+
+/* 2x2 方案对比网格 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .grid { grid-template-columns: 1fr; }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.badge {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+  background: var(--popover);
+  white-space: nowrap;
+}
+
+.badge.current {
+  border-color: color-mix(in oklab, var(--destructive) 40%, transparent);
+  color: var(--destructive);
+}
+
+.badge.rec {
+  border-color: color-mix(in oklab, var(--foreground) 35%, transparent);
+  color: var(--foreground);
+}
+
+.card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.card-desc {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin: -4px 0 2px;
+}
+
+/* 模拟对话主画布 */
+.surface {
+  background: var(--background);
+  border: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+  border-radius: 12px;
+  padding: 16px 18px;
+  transition: max-width var(--quickforge-dur-base) var(--quickforge-ease-out);
+  overflow: hidden;
+}
+
+body.narrow-preview .surface {
+  max-width: 420px;
+}
+
+/* 模拟阶段时间线缩进 + 左侧细连接线 */
+.stage-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(var(--quickforge-message-font-size) * 0.875);
+  color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+  margin-bottom: 6px;
+}
+
+.stage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 14px;
+  margin-left: 6px;
+  border-left: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+/* ==================== 公共工具行基础样式（还原 QuickForge 源码） ==================== */
+details.qf-tool {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+summary.qf-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem; /* Tailwind gap-2 */
+  min-height: 1.625rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  font-family: var(--font-sans);
+  font-size: calc(var(--quickforge-message-font-size) * 0.875); /* 12.25px */
+  font-weight: 400;
+  line-height: 1.5;
+  color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  transition: color 160ms ease;
+}
+
+summary.qf-summary::-webkit-details-marker { display: none; }
+summary.qf-summary::-webkit-scrollbar { display: none; }
+
+summary.qf-summary:hover {
+  color: color-mix(in oklab, var(--foreground) 86%, transparent);
+}
+
+.qf-type-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: 0 0 auto;
+  color: color-mix(in oklab, var(--muted-foreground) 58%, transparent);
+  transition: color 160ms ease;
+}
+
+summary.qf-summary:hover .qf-type-icon {
+  color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
+}
+
+.qf-title {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  gap: 0.25rem; /* 源码当前值：4px */
+}
+
+.qf-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.qf-detail {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.qf-file-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  vertical-align: top;
+}
+
+.qf-file-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: 0 0 auto;
+}
+
+.qf-filename {
+  white-space: pre;
+}
+
+.qf-filename:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.qf-chevron {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: 0 0 auto;
+  opacity: 0.62;
+  transition: opacity 140ms ease, transform 160ms ease;
+}
+
+details.qf-tool[open] > summary.qf-summary .qf-chevron {
+  transform: rotate(90deg);
+  opacity: 1;
+}
+
+summary.qf-summary:hover .qf-chevron {
+  opacity: 1;
+}
+
+/* 现状 diff stats：还原 src/styles/chat/tool-output.css:26 */
+.qf-diff-stats {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 0.35rem; /* 5.6px —— 比外层 gap: 4px 还大！ */
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.qf-diff-add { color: var(--diff-add); }
+.qf-diff-del { color: var(--diff-del); }
+
+/* 现状 meta / elapsed：还原 src/styles/chat/process-timeline.css:359 */
+.qf-meta {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.qf-meta-hover {
+  visibility: hidden;
+  opacity: 0;
+  transition: visibility 0s linear 140ms, opacity 140ms ease;
+}
+
+summary.qf-summary:hover .qf-meta-hover,
+body.pin-hover .qf-meta-hover {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+
+.qf-elapsed {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.qf-status-error {
+  display: inline-flex;
+  width: 0.875rem;
+  height: 0.875rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.qf-status-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, var(--destructive) 78%, var(--muted-foreground));
+  box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--destructive) 14%, transparent);
+}
+
+/* 展开的小 diff 面板 */
+.qf-panel {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 54%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.qf-diff-line {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr;
+  padding: 0 4px;
+}
+
+.qf-diff-ln {
+  text-align: right;
+  padding-right: 8px;
+  color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  user-select: none;
+}
+
+.qf-diff-line.del .qf-diff-code {
+  background: var(--diff-del-bg);
+  color: var(--diff-del);
+}
+
+.qf-diff-line.add .qf-diff-code {
+  background: var(--diff-add-bg);
+  color: var(--diff-add);
+}
+
+/* ==================== 放大解剖条（现状问题标尺） ==================== */
+.ruler-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.ruler-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.chip {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+
+.gap-pill {
+  padding: 1px 4px;
+  font-size: 10px;
+  border-radius: 3px;
+  margin: 0 2px;
+}
+
+.gap-pill.bad {
+  background: color-mix(in oklab, var(--destructive) 16%, transparent);
+  color: var(--destructive);
+}
+
+.gap-pill.ok {
+  background: color-mix(in oklab, var(--diff-add) 16%, transparent);
+  color: var(--diff-add);
+}
+
+/* ==================== 方案 A（推荐）：语义顺排 + 组内紧/组间松 ==================== */
+.plan-a .qf-diff-stats {
+  align-items: center;
+  gap: 0.25rem;          /* 组内 4px：+12 与 −3 紧凑成对 */
+  margin-left: 0.25rem;  /* 叠加父 gap 4px = 8px：与文件名清晰留白 */
+  line-height: 1;
+}
+
+.plan-a .qf-chevron {
+  margin-left: 0.125rem; /* 叠加父 gap 4px = 6px：统计与箭头轻隔 */
+}
+
+.plan-a .qf-meta {
+  margin-left: 0.375rem; /* 叠加父 gap 4px = 10px：箭头与耗时拉开明显呼吸位 */
+}
+
+.plan-a .qf-elapsed {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+}
+
+/* ==================== 方案 B：保留箭头在标题后 + 右侧元数据中点分隔 ==================== */
+.plan-b .qf-diff-stats {
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.25rem;  /* 叠加父 gap 4px = 8px：与箭头分开 */
+  line-height: 1;
+}
+
+.plan-b .qf-meta {
+  margin-left: 0.375rem; /* 叠加父 gap 4px = 10px */
+}
+
+.plan-b .qf-diff-stats + .qf-meta::before {
+  content: "·";
+  margin-right: 0.125rem;
+  color: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+}
+
+.plan-b .qf-elapsed {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+}
+
+/* ==================== 方案 C：两端对齐（统计与耗时贴右） ==================== */
+.plan-c .qf-title {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.plan-c .qf-right-group {
+  margin-left: auto;
+  padding-left: 1rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;         /* 10px：+N −M 与 耗时 明确间隔 */
+  flex: 0 0 auto;
+}
+
+.plan-c .qf-diff-stats {
+  align-items: center;
+  gap: 0.25rem;
+  line-height: 1;
+}
+
+.plan-c .qf-elapsed {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  min-width: 2.8rem;
+  text-align: right;
+  color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+}
+
+/* 表格与计划块 */
+.panel-box {
+  background: var(--popover);
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12.5px;
+}
+
+th, td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  vertical-align: top;
+}
+
+tr:last-child td { border-bottom: 0; }
+
+th {
+  color: var(--muted-foreground);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--muted) 80%, transparent);
+}
+
+pre.code-block {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+ul.plan-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+ul.plan-list li {
+  margin: 4px 0;
+}
+</style>
+</head>
+<body class="pin-hover">
+<div class="wrap">
+  <h1>编辑文件工具行：<code>+ / −</code> 与耗时排列样式诊断与方案对比</h1>
+  <p class="lead">
+    对应源码：<code>src/lib/tool-renderers/local-workspace-tool-renderer.tsx</code>、
+    <code>src/lib/tool-renderers/shared.tsx</code>、
+    <code>src/styles/chat/tool-summary.css</code>、
+    <code>src/styles/chat/tool-output.css</code>。默认开启「常显耗时（模拟 Hover）」便于直接对比间距。
+  </p>
+
+  <div class="toolbar">
+    <button type="button" id="btn-hover" aria-pressed="true">常显耗时（模拟 Hover）</button>
+    <button type="button" id="btn-dark" aria-pressed="false">暗色主题</button>
+    <button type="button" id="btn-narrow" aria-pressed="false">窄列宽（420px）</button>
+    <span class="sep"></span>
+    <span class="tip">提示：可点击任意「编辑文件」行展开 diff，或取消「常显耗时」并把鼠标移上去观察常态与 Hover 态切换</span>
+  </div>
+
+  <div class="grid">
+    <!-- ==================== 现状 ==================== -->
+    <section class="card">
+      <div class="card-head">
+        <span class="badge current">现状 · 问题复现</span>
+        <span class="card-title">箭头夹在中间，且组内间距（5.6px）&gt; 组间间距（4px）</span>
+      </div>
+      <p class="card-desc">
+        <code>.quickforge-tool-title</code> 的 <code>gap: 0.25rem</code>（4px），而 <code>.quickforge-diff-stats</code> 内部 <code>gap: 0.35rem</code>（5.6px），导致 <code>−3</code> 和 <code>18ms</code> 黏在一起。
+      </p>
+      <div class="surface">
+        <div class="stage-head">
+          <span>已执行 4 个工具调用</span>
+        </div>
+        <div class="stage-body">
+          <!-- 读取文件 -->
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">读取文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">tool-summary.css</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">6ms</span></span>
+              </span>
+            </summary>
+          </details>
+
+          <!-- 编辑文件 1 -->
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">编辑文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">local-workspace-tool-renderer.tsx</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-diff-stats"><span class="qf-diff-add">+12</span><span class="qf-diff-del">−3</span></span>
+                <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">18ms</span></span>
+              </span>
+            </summary>
+            <div class="qf-panel">
+              <div class="qf-diff-line del"><span class="qf-diff-ln">117</span><span class="qf-diff-code">{renderToolChevron()}</span></div>
+              <div class="qf-diff-line add"><span class="qf-diff-ln">117</span><span class="qf-diff-code">{renderInlineDiffStats(diff)}</span></div>
+            </div>
+          </details>
+
+          <!-- 写入文件 -->
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15h6"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">写入文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">tool-output.css</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-diff-stats"><span class="qf-diff-add">+148</span><span class="qf-diff-del">−0</span></span>
+                <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">1.2s</span></span>
+              </span>
+            </summary>
+          </details>
+
+          <!-- 编辑文件 报错态 -->
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">编辑文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">shared.tsx</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-meta"><span class="qf-status-error"><span class="qf-status-dot"></span></span><span class="qf-elapsed qf-meta-hover">9ms</span></span>
+              </span>
+            </summary>
+          </details>
+        </div>
+
+        <div class="ruler-box">
+          <div>当前间距剖析（单位 px）：</div>
+          <div class="ruler-row">
+            <span class="chip">文件名</span>
+            <span class="gap-pill bad">4px</span>
+            <span class="chip">&gt;</span>
+            <span class="gap-pill bad">4px</span>
+            <span class="chip" style="color:var(--diff-add)">+12</span>
+            <span class="gap-pill bad">5.6px(偏大)</span>
+            <span class="chip" style="color:var(--diff-del)">−3</span>
+            <span class="gap-pill bad">4px(黏连!)</span>
+            <span class="chip">18ms</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 方案 A（推荐） ==================== -->
+    <section class="card plan-a">
+      <div class="card-head">
+        <span class="badge rec">方案 A · 推荐</span>
+        <span class="card-title">语义顺排：文件名 → +N −M → &gt; → 耗时</span>
+      </div>
+      <p class="card-desc">
+        <code>+N −M</code> 归属文件名后成主语，<code>&gt;</code> 退至统计之后，耗时留在最右且与箭头留出 10px 呼吸感；组内 4px &lt; 组间 8–10px，字号与等宽数字统一。
+      </p>
+      <div class="surface">
+        <div class="stage-head">
+          <span>已执行 4 个工具调用</span>
+        </div>
+        <div class="stage-body">
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">读取文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">tool-summary.css</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">6ms</span></span>
+              </span>
+            </summary>
+          </details>
+
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">编辑文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">local-workspace-tool-renderer.tsx</span></span></span></span>
+                <span class="qf-diff-stats"><span class="qf-diff-add">+12</span><span class="qf-diff-del">−3</span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">18ms</span></span>
+              </span>
+            </summary>
+            <div class="qf-panel">
+              <div class="qf-diff-line del"><span class="qf-diff-ln">117</span><span class="qf-diff-code">{renderToolChevron()}</span></div>
+              <div class="qf-diff-line add"><span class="qf-diff-ln">117</span><span class="qf-diff-code">{renderInlineDiffStats(diff)}</span></div>
+            </div>
+          </details>
+
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15h6"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">写入文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">tool-output.css</span></span></span></span>
+                <span class="qf-diff-stats"><span class="qf-diff-add">+148</span><span class="qf-diff-del">−0</span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">1.2s</span></span>
+              </span>
+            </summary>
+          </details>
+
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">编辑文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">shared.tsx</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-meta"><span class="qf-status-error"><span class="qf-status-dot"></span></span><span class="qf-elapsed qf-meta-hover">9ms</span></span>
+              </span>
+            </summary>
+          </details>
+        </div>
+
+        <div class="ruler-box">
+          <div>方案 A 间距节奏（组内 4px &lt; 组间 6–10px）：</div>
+          <div class="ruler-row">
+            <span class="chip">文件名</span>
+            <span class="gap-pill ok">8px</span>
+            <span class="chip" style="color:var(--diff-add)">+12</span>
+            <span class="gap-pill ok">4px</span>
+            <span class="chip" style="color:var(--diff-del)">−3</span>
+            <span class="gap-pill ok">6px</span>
+            <span class="chip">&gt;</span>
+            <span class="gap-pill ok">10px</span>
+            <span class="chip">18ms</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 方案 B ==================== -->
+    <section class="card plan-b">
+      <div class="card-head">
+        <span class="badge">方案 B · 零 DOM 顺序改动</span>
+        <span class="card-title">保留箭头位置，拉大间隔并用极淡中点隔开耗时</span>
+      </div>
+      <p class="card-desc">
+        不调换 <code>renderToolChevron()</code> 与 <code>renderInlineDiffStats()</code> 顺序，仅靠 CSS 增加 <code>&gt;</code> 后留白（8px），并在 <code>+N −M</code> 与耗时之间补 10px 间距与淡 <code>·</code>。
+      </p>
+      <div class="surface">
+        <div class="stage-head">
+          <span>已执行 4 个工具调用</span>
+        </div>
+        <div class="stage-body">
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">读取文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">tool-summary.css</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">6ms</span></span>
+              </span>
+            </summary>
+          </details>
+
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">编辑文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">local-workspace-tool-renderer.tsx</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-diff-stats"><span class="qf-diff-add">+12</span><span class="qf-diff-del">−3</span></span>
+                <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">18ms</span></span>
+              </span>
+            </summary>
+            <div class="qf-panel">
+              <div class="qf-diff-line del"><span class="qf-diff-ln">117</span><span class="qf-diff-code">{renderToolChevron()}</span></div>
+              <div class="qf-diff-line add"><span class="qf-diff-ln">117</span><span class="qf-diff-code">{renderInlineDiffStats(diff)}</span></div>
+            </div>
+          </details>
+
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15h6"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">写入文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">tool-output.css</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-diff-stats"><span class="qf-diff-add">+148</span><span class="qf-diff-del">−0</span></span>
+                <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">1.2s</span></span>
+              </span>
+            </summary>
+          </details>
+
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">编辑文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">shared.tsx</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-meta"><span class="qf-status-error"><span class="qf-status-dot"></span></span><span class="qf-elapsed qf-meta-hover">9ms</span></span>
+              </span>
+            </summary>
+          </details>
+        </div>
+
+        <div class="ruler-box">
+          <div>优点：改动最小、零测试断言冲突；缺点：非 Hover 时仍可见 <code>文件名 &gt; +12 −3</code>，箭头位置略偏中间。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 方案 C ==================== -->
+    <section class="card plan-c">
+      <div class="card-head">
+        <span class="badge">方案 C · 右对齐表格感</span>
+        <span class="card-title">标题与箭头居左，+N −M 与耗时整体贴行右对齐</span>
+      </div>
+      <p class="card-desc">
+        连续多次文件编辑时，右侧统计纵向对齐。代价：需改 <code>.quickforge-tool-title</code> 的 <code>flex</code> 契约（影响既有测试），且宽屏下短文件名与右侧距离较远。
+      </p>
+      <div class="surface">
+        <div class="stage-head">
+          <span>已执行 4 个工具调用</span>
+        </div>
+        <div class="stage-body">
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">读取文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">tool-summary.css</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-right-group">
+                  <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">6ms</span></span>
+                </span>
+              </span>
+            </summary>
+          </details>
+
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">编辑文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">local-workspace-tool-renderer.tsx</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-right-group">
+                  <span class="qf-diff-stats"><span class="qf-diff-add">+12</span><span class="qf-diff-del">−3</span></span>
+                  <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">18ms</span></span>
+                </span>
+              </span>
+            </summary>
+            <div class="qf-panel">
+              <div class="qf-diff-line del"><span class="qf-diff-ln">117</span><span class="qf-diff-code">{renderToolChevron()}</span></div>
+              <div class="qf-diff-line add"><span class="qf-diff-ln">117</span><span class="qf-diff-code">{renderInlineDiffStats(diff)}</span></div>
+            </div>
+          </details>
+
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15h6"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">写入文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">tool-output.css</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-right-group">
+                  <span class="qf-diff-stats"><span class="qf-diff-add">+148</span><span class="qf-diff-del">−0</span></span>
+                  <span class="qf-meta qf-meta-hover"><span class="qf-elapsed">1.2s</span></span>
+                </span>
+              </span>
+            </summary>
+          </details>
+
+          <details class="qf-tool">
+            <summary class="qf-summary">
+              <svg class="qf-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>
+              <span class="qf-title">
+                <span class="qf-label">编辑文件<span class="qf-detail"> · <span class="qf-file-summary"><svg class="qf-file-icon" viewBox="0 0 24 24" fill="none" stroke="#3178c6" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span class="qf-filename">shared.tsx</span></span></span></span>
+                <svg class="qf-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="qf-right-group">
+                  <span class="qf-meta"><span class="qf-status-error"><span class="qf-status-dot"></span></span><span class="qf-elapsed qf-meta-hover">9ms</span></span>
+                </span>
+              </span>
+            </summary>
+          </details>
+        </div>
+
+        <div class="ruler-box">
+          <div>注意：<code>run_command</code> 运行态右侧还有「终止」按钮，且长文件名会触发横向滚动，右对齐方案需额外处理按钮与滚动边界。</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <h2>一、源码精确定位</h2>
+  <div class="panel-box">
+    <table>
+      <thead>
+        <tr>
+          <th>文件与行号</th>
+          <th>负责内容</th>
+          <th>当前问题</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>src/lib/tool-renderers/local-workspace-tool-renderer.tsx:109-121</code></td>
+          <td><code>write_file</code> / <code>edit_file</code> 等本地工具的 <code>&lt;summary&gt;</code> 结构</td>
+          <td>节点顺序为 <code>label → chevron → diffStats → status/timing</code>，折叠箭头夹在文件名与 <code>+N −M</code> 之间</td>
+        </tr>
+        <tr>
+          <td><code>src/styles/chat/tool-summary.css:59-70</code></td>
+          <td><code>.quickforge-tool-title</code> 布局</td>
+          <td><code>gap: 0.25rem</code>（4px），导致 <code>diffStats</code> 与右侧 <code>status/timing</code> 之间只有 4px，几乎贴在一起</td>
+        </tr>
+        <tr>
+          <td><code>src/styles/chat/tool-output.css:26-42</code></td>
+          <td><code>.quickforge-diff-stats</code> 样式</td>
+          <td>内部 <code>gap: 0.35rem</code>（5.6px）大于外层 <code>gap: 4px</code>，形成组内松、组间紧的视觉倒挂；缺少 <code>align-items: center</code></td>
+        </tr>
+        <tr>
+          <td><code>src/lib/tool-renderers/shared.tsx:229-238, 301-324</code></td>
+          <td><code>renderTiming</code> / <code>renderStatus</code> / <code>renderInlineDiffStats</code></td>
+          <td>耗时 <code>&lt;quickforge-elapsed-time&gt;</code> 使用 <code>text-xs</code>（0.75rem sans，无等宽数字），与 0.72rem mono 的 <code>+N −M</code> 字体字号不统一</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>二、推荐修改计划（以方案 A 为例）</h2>
+  <div class="panel-box">
+    <ul class="plan-list">
+      <li><b>1. 调整节点顺序</b>（<code>src/lib/tool-renderers/local-workspace-tool-renderer.tsx</code>）：把 <code>renderInlineDiffStats(diff)</code> 移至 <code>renderToolChevron()</code> 之前，形成「标题/文件名 → <code>+N −M</code> → 箭头 → 耗时」的自然阅读流（<code>write_file</code> 与 <code>edit_file</code> 同步生效）。</li>
+      <li><b>2. 修正组内 / 组间间距比例</b>（<code>src/styles/chat/tool-output.css</code> + <code>src/styles/chat/process-timeline.css</code>）：
+        <code>.quickforge-diff-stats</code> 改为 <code>align-items: center; gap: 0.25rem; margin-left: 0.25rem; line-height: 1;</code>（不加背景/边框，严格满足 <code>diff-view.test.ts</code> 无胶囊契约）；
+        <code>.quickforge-tool-title &gt; .quickforge-tool-meta-hover, .quickforge-tool-title &gt; .quickforge-tool-meta-important</code> 增加 <code>margin-left: 0.375rem;</code>（与箭头形成 10px 明确呼吸位，同时惠及所有工具行的耗时排版）。</li>
+      <li><b>3. 统一耗时数字排版</b>（<code>src/styles/chat/process-timeline.css</code> 或 <code>src/lib/tool-renderers/shared.tsx</code>）：给 <code>quickforge-elapsed-time</code> 统一 <code>font-family: var(--font-mono); font-size: 0.72rem; font-variant-numeric: tabular-nums; line-height: 1;</code> 与柔和透明度，与 <code>+N −M</code> 基线及视觉权重一致。</li>
+      <li><b>4. 同步前端测试契约</b>：更新 <code>tests/frontend/local-tool-running-sweep.test.ts</code>（第 33 行切片边界原本假设 <code>renderToolChevron()</code> 紧挨 <code>label</code> 结束）与 <code>tests/frontend/diff-view.test.ts</code>（补充间距/顺序回归断言），运行针对性 vitest + lint 验证。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const btnHover = document.getElementById('btn-hover');
+const btnDark = document.getElementById('btn-dark');
+const btnNarrow = document.getElementById('btn-narrow');
+
+btnHover.addEventListener('click', () => {
+  const on = document.body.classList.toggle('pin-hover');
+  btnHover.setAttribute('aria-pressed', String(on));
+});
+
+btnDark.addEventListener('click', () => {
+  const on = document.documentElement.classList.toggle('dark');
+  btnDark.setAttribute('aria-pressed', String(on));
+});
+
+btnNarrow.addEventListener('click', () => {
+  const on = document.body.classList.toggle('narrow-preview');
+  btnNarrow.setAttribute('aria-pressed', String(on));
+});
+</script>
+</body>
+</html>

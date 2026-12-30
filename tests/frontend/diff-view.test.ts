@@ -170,9 +170,19 @@ describe('diff rendering source contract', () => {
     expect(renderDiffSource).toContain("t('diffNoChanges')")
   })
 
-  it('shows diff summary counts whenever diff data exists', () => {
-    expect(localRendererSource).toContain('renderInlineDiffStats(diff)')
+  it('shows diff summary counts before the chevron with clear group separation from elapsed timing', () => {
+    const diffIndex = localRendererSource.indexOf('renderInlineDiffStats(diff)')
+    const chevronIndex = localRendererSource.indexOf('{renderToolChevron()}')
+    const statusIndex = localRendererSource.indexOf('renderStatus(status, timing)')
+    expect(diffIndex).toBeGreaterThan(-1)
+    expect(chevronIndex).toBeGreaterThan(diffIndex)
+    expect(statusIndex).toBeGreaterThan(chevronIndex)
     expect(localRendererSource).toContain("typeof diff?.text === 'string' ? renderDiff(diff, isNewFile)")
+
+    expect(css).toMatch(/\.quickforge-diff-stats\s*\{[^}]*align-items:\s*center;[^}]*gap:\s*0\.25rem;[^}]*margin-left:\s*0\.25rem;/s)
+    expect(css).toMatch(/\.quickforge-diff-stats \+ \.quickforge-tool-chevron\s*\{[^}]*margin-left:\s*0\.125rem;/s)
+    expect(css).toMatch(/\.quickforge-tool-title > \.quickforge-tool-meta-hover,\s*\.quickforge-tool-title > \.quickforge-tool-meta-important\s*\{[^}]*margin-left:\s*0\.375rem;/s)
+    expect(css).toMatch(/\.quickforge-tool-summary quickforge-elapsed-time\s*\{[^}]*font-family:\s*var\(--font-mono\);[^}]*font-size:\s*0\.72rem;[^}]*font-variant-numeric:\s*tabular-nums;/s)
   })
 
   it('does not repeat titles, paths, chips, or character-level marks', () => {

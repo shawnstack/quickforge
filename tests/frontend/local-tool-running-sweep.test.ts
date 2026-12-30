@@ -30,7 +30,7 @@ describe('ordinary local tool running sweep wiring', () => {
     expect(renderer.match(/quickforge-tool-running-sweep/g)).toHaveLength(1)
 
     const labelStart = renderer.indexOf("<span className={status === 'running'")
-    const labelEnd = renderer.indexOf('{renderToolChevron()}', labelStart)
+    const labelEnd = renderer.indexOf('renderInlineDiffStats(diff)', labelStart)
     expect(labelStart).toBeGreaterThan(-1)
     expect(labelEnd).toBeGreaterThan(labelStart)
     expect(renderer.slice(labelStart, labelEnd)).toContain('quickforge-tool-summary-detail')

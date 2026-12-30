@@ -114,8 +114,8 @@ export class LocalWorkspaceToolRenderer {
                         {summary ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {summary}</span> : null}
                         {isBackgroundCommand ? <span className="quickforge-tool-summary-detail text-muted-foreground"> · {t('backgroundCommandBadge')}</span> : null}
                       </span>
-                      {renderToolChevron()}
                       {(this.toolName === 'write_file' || this.toolName === 'edit_file') ? renderInlineDiffStats(diff) : null}
+                      {renderToolChevron()}
                       {status === 'running' ? null : renderStatus(status, timing)}
                     </span>
                   </summary>

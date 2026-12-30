@@ -25,12 +25,19 @@
 
 .quickforge-diff-stats {
   display: inline-flex;
-  gap: 0.35rem;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.25rem;
   font-family: var(--font-mono);
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
   font-weight: 400;
+  line-height: 1;
   white-space: nowrap;
+}
+
+.quickforge-diff-stats + .quickforge-tool-chevron {
+  margin-left: 0.125rem;
 }
 
 .quickforge-diff-stats-add {

@@ -98,6 +98,7 @@ export type BrowserStreamClient = {
     modifiers?: number
     windowsVirtualKeyCode?: number
     nativeVirtualKeyCode?: number
+    commands?: string[]
   }) => void
   insertText: (text: string) => void
 }

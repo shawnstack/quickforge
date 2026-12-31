@@ -201,7 +201,7 @@ describe('assistant artifact card contract', () => {
     expect(shared).toMatch(/box-shadow:/)
     expect(shared).toMatch(/border-radius:/)
     expect(shared).toMatch(/width:\s*100%/)
-    expect(css).not.toContain('620px')
+    expect(shared).not.toContain('620px')
     expect(css).toContain('var(--quickforge-dur-fast) var(--quickforge-ease-out)')
     expect(css).toMatch(/\.quickforge-assistant-artifact-card-open:hover,\s*\.quickforge-assistant-artifact-card-review:hover\s*\{[^}]*background:/)
     expect(css).toMatch(/\.quickforge-assistant-artifact-card-rollback:hover:not\(:disabled\)\s*\{[^}]*rgb\(185 28 28\)/)

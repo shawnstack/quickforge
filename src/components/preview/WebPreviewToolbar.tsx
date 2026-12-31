@@ -115,176 +115,204 @@ export function WebPreviewToolbar({
   onSetImageActualSize,
   onSelectRenderMode,
 }: WebPreviewToolbarProps) {
-  const spaceOptions: Array<{ mode: InspectorSpaceMode; label: string; title: string }> = layoutControl
+  const spaceOptions: Array<{ mode: InspectorSpaceMode; label: string; title: string; disabled?: boolean }> = layoutControl
     ? [
         { mode: 'normal', label: t('liveBrowserSpaceNormal'), title: t('liveBrowserSpaceNormalTooltip') },
-        ...(layoutControl.canWide
-          ? [{ mode: 'wide' as const, label: t('liveBrowserSpaceWide'), title: t('liveBrowserSpaceWideTooltip') }]
-          : []),
+        {
+          mode: 'wide',
+          label: t('liveBrowserSpaceWide'),
+          title: layoutControl.canWide ? t('liveBrowserSpaceWideTooltip') : t('liveBrowserSpaceWideDisabledTooltip'),
+          disabled: !layoutControl.canWide,
+        },
         { mode: 'fullscreen', label: t('liveBrowserSpaceFullscreen'), title: t('liveBrowserSpaceFullscreenTooltip') },
       ]
     : []
 
   return (
-    <div className="flex shrink-0 flex-col gap-2 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] p-3">
-      <form
-        className="flex items-center gap-1.5"
-        onSubmit={(event) => {
-          event.preventDefault()
-          onSubmitUrl()
-        }}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={onGoBack}
-          disabled={!canGoBack}
-          aria-label={t('back')}
-          title={t('back')}
+    <div className="quickforge-browser-toolbar shrink-0 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)]">
+      <div className="quickforge-browser-toolbar-inner flex flex-col gap-2 p-3">
+        <form
+          className="quickforge-browser-toolbar-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            onSubmitUrl()
+          }}
         >
-          <ArrowLeft className="size-4" />
-        </Button>
-        {useLiveBrowser ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onGoForward}
-            disabled={!canGoForward}
-            aria-label={t('forward')}
-            title={t('forward')}
-          >
-            <ArrowRight className="size-4" />
-          </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={onRefresh}
-          disabled={!effectiveActiveUrl && !isLoading}
-          aria-label={useLiveBrowser && isLoading ? t('stopLoading') : t('refreshPreview')}
-          title={useLiveBrowser && isLoading ? t('stopLoading') : t('refreshPreview')}
-        >
-          {useLiveBrowser && isLoading ? <Square className="size-3.5" /> : <RefreshCw className="size-4" />}
-        </Button>
-        <label className="mx-auto flex h-9 min-w-[96px] max-w-xl flex-1 items-center gap-2 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/30 px-3 text-sm transition-colors focus-within:border-ring focus-within:bg-background">
-          <span className="sr-only">{t('previewUrl')}</span>
-          {isAgentBrowser ? (
-            <span
-              data-agent-browser-badge="true"
-              title={t('liveBrowserAgentSessionTooltip')}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-background/90 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+          <div className="quickforge-browser-toolbar-nav">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onGoBack}
+              disabled={!canGoBack}
+              aria-label={t('back')}
+              title={t('back')}
             >
-              <Bot className="size-3 shrink-0" />
-              <span>{t('liveBrowserAgentBadge')}</span>
-            </span>
-          ) : null}
-          <input
-            ref={urlInputRef}
-            value={draftUrl}
-            onFocus={onInputFocus}
-            onBlur={onInputBlur}
-            onChange={(event) => onDraftChange(event.target.value)}
-            placeholder={t('previewUrlPlaceholder')}
-            className="min-w-0 flex-1 bg-transparent text-center text-sm outline-none"
-          />
-        </label>
-        {!isImagePreview ? (
-          <BrowserViewportPopover
-            popoverRef={viewportPopoverRef}
-            open={viewportMenuOpen}
-            mode={viewportMode}
-            presetWidth={viewportPresetWidth}
-            scalePercent={viewportScalePercent}
-            hasManualScale={hasManualViewportScale}
-            onToggleOpen={onToggleViewportMenu}
-            onSelectMode={onSelectViewportMode}
-            onSelectPresetWidth={onSelectViewportPresetWidth}
-            onStepZoom={onStepZoom}
-            onResetZoom={onResetOrFitZoom}
-          />
-        ) : null}
-        {!isImagePreview && layoutControl && spaceOptions.length > 0 ? (
-          <div
-            data-browser-space-switcher="true"
-            role="group"
-            aria-label={t('liveBrowserSpaceModeLabel')}
-            className="hidden shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5 md:inline-flex"
-          >
-            {spaceOptions.map((option) => {
-              const active = layoutControl.mode === option.mode
-              return (
-                <button
-                  key={option.mode}
-                  type="button"
-                  data-browser-space-option={option.mode}
-                  aria-pressed={active}
-                  title={option.title}
-                  onClick={() => layoutControl.onSelectMode(option.mode)}
-                  className={cn(
-                    'h-7 rounded-md border px-2 text-[11.5px] transition-colors whitespace-nowrap',
-                    active
-                      ? 'border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background font-medium text-foreground'
-                      : 'border-transparent text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {option.label}
-                </button>
-              )
-            })}
-          </div>
-        ) : null}
-        {historyActive ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-browser-history-toggle="true"
-            aria-pressed={historyPanelOpen}
-            onClick={onToggleHistory}
-            title={t('liveBrowserHistoryTitle')}
-            className={cn(
-              'h-8 shrink-0 gap-1.5 rounded-lg px-2 text-xs',
-              historyPanelOpen
-                ? 'bg-muted font-medium text-foreground'
-                : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
-            )}
-          >
-            <History className="size-3.5 shrink-0" />
-            <span className="hidden sm:inline">{t('liveBrowserHistoryToggle')}</span>
-            {historyTotalActions > 0 ? (
-              <span className="rounded-full bg-background/90 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
-                {historyTotalActions}
-              </span>
+              <ArrowLeft className="size-4" />
+            </Button>
+            {useLiveBrowser ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={onGoForward}
+                disabled={!canGoForward}
+                aria-label={t('forward')}
+                title={t('forward')}
+              >
+                <ArrowRight className="size-4" />
+              </Button>
             ) : null}
-          </Button>
-        ) : null}
-        <Button type="button" variant="ghost" size="icon" onClick={onOpenInBrowser} disabled={!effectiveActiveUrl} aria-label={t('openInBrowser')} title={t('openInBrowser')}>
-          <ExternalLink className="size-4" />
-        </Button>
-        <WebPreviewMoreMenu
-          menuRef={menuRef}
-          menuOpen={menuOpen}
-          onToggleMenu={onToggleMenu}
-          onCloseMenu={onCloseMenu}
-          isImagePreview={isImagePreview}
-          imageZoomMode={imageZoomMode}
-          zoom={zoom}
-          naturalSize={naturalSize}
-          liveEligible={liveEligible}
-          liveAvailable={liveAvailable}
-          useLiveBrowser={useLiveBrowser}
-          onStepZoom={onStepZoom}
-          onResetOrFitZoom={onResetOrFitZoom}
-          onSetImageFitMode={onSetImageFitMode}
-          onSetImageActualSize={onSetImageActualSize}
-          onSelectRenderMode={onSelectRenderMode}
-        />
-      </form>
-      {visibleError ? <div className="text-xs text-destructive">{visibleError}</div> : null}
-      {!visibleError && fallbackNotice ? <div className="text-xs text-muted-foreground">{fallbackNotice}</div> : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onRefresh}
+              disabled={!effectiveActiveUrl && !isLoading}
+              aria-label={useLiveBrowser && isLoading ? t('stopLoading') : t('refreshPreview')}
+              title={useLiveBrowser && isLoading ? t('stopLoading') : t('refreshPreview')}
+            >
+              {useLiveBrowser && isLoading ? <Square className="size-3.5" /> : <RefreshCw className="size-4" />}
+            </Button>
+            <label className="mx-auto flex h-9 min-w-[80px] max-w-xl flex-1 items-center gap-2 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-muted/30 px-3 text-sm transition-colors focus-within:border-ring focus-within:bg-background">
+              <span className="sr-only">{t('previewUrl')}</span>
+              {isAgentBrowser ? (
+                <span
+                  data-agent-browser-badge="true"
+                  title={t('liveBrowserAgentSessionTooltip')}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[color-mix(in_oklab,var(--border)_65%,transparent)] bg-background/90 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                >
+                  <Bot className="size-3 shrink-0" />
+                  <span>{t('liveBrowserAgentBadge')}</span>
+                </span>
+              ) : null}
+              <input
+                ref={urlInputRef}
+                value={draftUrl}
+                onFocus={onInputFocus}
+                onBlur={onInputBlur}
+                onChange={(event) => onDraftChange(event.target.value)}
+                placeholder={t('previewUrlPlaceholder')}
+                className="min-w-0 flex-1 bg-transparent text-center text-sm outline-none"
+              />
+            </label>
+          </div>
+          <div className="quickforge-browser-toolbar-actions">
+            {(!isImagePreview || historyActive) ? (
+              <div className="quickforge-browser-toolbar-dynamic">
+                {!isImagePreview ? (
+                  <BrowserViewportPopover
+                    popoverRef={viewportPopoverRef}
+                    open={viewportMenuOpen}
+                    mode={viewportMode}
+                    presetWidth={viewportPresetWidth}
+                    scalePercent={viewportScalePercent}
+                    hasManualScale={hasManualViewportScale}
+                    onToggleOpen={onToggleViewportMenu}
+                    onSelectMode={onSelectViewportMode}
+                    onSelectPresetWidth={onSelectViewportPresetWidth}
+                    onStepZoom={onStepZoom}
+                    onResetZoom={onResetOrFitZoom}
+                  />
+                ) : null}
+                {historyActive ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-browser-history-toggle="true"
+                    aria-pressed={historyPanelOpen}
+                    aria-label={t('liveBrowserHistoryTitle')}
+                    onClick={onToggleHistory}
+                    title={t('liveBrowserHistoryTitle')}
+                    className={cn(
+                      'h-8 shrink-0 gap-1.5 rounded-lg px-2 text-xs',
+                      historyPanelOpen
+                        ? 'bg-muted font-medium text-foreground'
+                        : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                    )}
+                  >
+                    <History className="size-3.5 shrink-0" />
+                    <span className="quickforge-browser-history-label">{t('liveBrowserHistoryToggle')}</span>
+                    {historyTotalActions > 0 ? (
+                      <span className="rounded-full bg-background/90 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+                        {historyTotalActions}
+                      </span>
+                    ) : null}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="quickforge-browser-toolbar-tail" data-browser-toolbar-tail="true">
+              {layoutControl && spaceOptions.length > 0 ? (
+                <div
+                  data-browser-space-switcher="true"
+                  role="group"
+                  aria-label={t('liveBrowserSpaceModeLabel')}
+                  className="inline-grid shrink-0 grid-cols-3 items-center gap-0.5 rounded-lg bg-muted p-0.5"
+                >
+                  {spaceOptions.map((option) => {
+                    const active = layoutControl.mode === option.mode
+                    return (
+                      <button
+                        key={option.mode}
+                        type="button"
+                        data-browser-space-option={option.mode}
+                        aria-pressed={active}
+                        disabled={option.disabled}
+                        title={option.title}
+                        onClick={() => {
+                          if (!option.disabled) layoutControl.onSelectMode(option.mode)
+                        }}
+                        className={cn(
+                          'quickforge-browser-space-btn inline-flex h-7 min-w-0 items-center justify-center rounded-md border px-2 text-[11.5px] transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40',
+                          active
+                            ? 'border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background font-medium text-foreground'
+                            : 'border-transparent text-muted-foreground enabled:hover:text-foreground',
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="quickforge-browser-tail-icon"
+                onClick={onOpenInBrowser}
+                disabled={!effectiveActiveUrl}
+                aria-label={t('openInBrowser')}
+                title={t('openInBrowser')}
+              >
+                <ExternalLink className="size-4" />
+              </Button>
+              <WebPreviewMoreMenu
+                menuRef={menuRef}
+                menuOpen={menuOpen}
+                onToggleMenu={onToggleMenu}
+                onCloseMenu={onCloseMenu}
+                isImagePreview={isImagePreview}
+                imageZoomMode={imageZoomMode}
+                zoom={zoom}
+                naturalSize={naturalSize}
+                liveEligible={liveEligible}
+                liveAvailable={liveAvailable}
+                useLiveBrowser={useLiveBrowser}
+                onStepZoom={onStepZoom}
+                onResetOrFitZoom={onResetOrFitZoom}
+                onSetImageFitMode={onSetImageFitMode}
+                onSetImageActualSize={onSetImageActualSize}
+                onSelectRenderMode={onSelectRenderMode}
+              />
+            </div>
+          </div>
+        </form>
+        {visibleError ? <div className="text-xs text-destructive">{visibleError}</div> : null}
+        {!visibleError && fallbackNotice ? <div className="text-xs text-muted-foreground">{fallbackNotice}</div> : null}
+      </div>
     </div>
   )
 }

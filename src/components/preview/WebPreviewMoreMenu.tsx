@@ -50,7 +50,17 @@ export function WebPreviewMoreMenu({
 }: WebPreviewMoreMenuProps) {
   return (
     <div ref={menuRef} className="relative shrink-0">
-      <Button type="button" variant="ghost" size="icon" onClick={onToggleMenu} aria-label={t('more')} title={t('more')} aria-haspopup="menu" aria-expanded={menuOpen}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="quickforge-browser-tail-icon"
+        onClick={onToggleMenu}
+        aria-label={t('more')}
+        title={t('more')}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+      >
         <MoreVertical className="size-4" />
       </Button>
       {menuOpen ? (

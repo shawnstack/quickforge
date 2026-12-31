@@ -1,0 +1,95 @@
+.quickforge-browser-toolbar {
+  container-type: inline-size;
+  container-name: qf-browser-toolbar;
+}
+
+.quickforge-browser-toolbar-form {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.quickforge-browser-toolbar-nav {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.quickforge-browser-toolbar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.quickforge-browser-toolbar-dynamic {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.quickforge-browser-toolbar-tail {
+  margin-left: auto;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+@container qf-browser-toolbar (max-width: 740px) {
+  .quickforge-browser-history-label {
+    display: none;
+  }
+}
+
+/* 面板缩窄至不足单行容纳地址栏与操作区时，自动折为整齐两行，保证地址栏与右侧固定分段 Tab 均不被截断。 */
+@container qf-browser-toolbar (max-width: 620px) {
+  .quickforge-browser-toolbar-form {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .quickforge-browser-toolbar-nav {
+    flex: 1 0 100%;
+  }
+
+  .quickforge-browser-toolbar-actions {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+
+  .quickforge-browser-viewport-popover {
+    left: 0;
+    right: auto;
+    max-width: calc(100cqi - 1.25rem);
+  }
+}
+
+@container qf-browser-toolbar (max-width: 400px) {
+  .quickforge-browser-toolbar-inner {
+    padding-inline: 0.625rem;
+  }
+
+  .quickforge-browser-toolbar-actions,
+  .quickforge-browser-toolbar-dynamic {
+    gap: 0.25rem;
+  }
+
+  .quickforge-browser-viewport-pill {
+    gap: 0.25rem;
+    padding-inline: 0.375rem;
+  }
+
+  .quickforge-browser-space-btn {
+    padding-inline: 0.375rem;
+  }
+
+  .quickforge-browser-tail-icon {
+    width: 2rem;
+    height: 2rem;
+  }
+}

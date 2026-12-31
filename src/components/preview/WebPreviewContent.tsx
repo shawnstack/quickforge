@@ -336,7 +336,7 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
   const visibleError = error || (useLiveBrowser ? live.streamError : '')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div data-web-preview-root="true" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <WebPreviewToolbar
         useLiveBrowser={useLiveBrowser}
         isAgentBrowser={isAgentBrowser}
@@ -396,8 +396,8 @@ export function WebPreviewContent({ browserSessionId = 'user-browser', url, onUr
         onSelectRenderMode={setRenderMode}
       />
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
           {activePreviewIssue ? (
             <PreviewErrorState issue={activePreviewIssue} onRetry={refreshPreview} />
           ) : checkingPreview ? (

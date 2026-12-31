@@ -303,4 +303,91 @@ describe('browser large-page viewport adaptation (plan D)', () => {
 
     protoRect.mockRestore()
   })
+
+  it('keeps Side/Wide/Full tabs fixed at 3 options (disabling Wide when unavailable), preserves them on image preview, and anchors them in the right tail', async () => {
+    const onSelectMode = vi.fn()
+
+    await act(async () => {
+      root.render(createElement(WebPreviewContent, {
+        url: 'https://example.com/',
+        onUrlChange: vi.fn(),
+        layoutControl: {
+          mode: 'normal',
+          canWide: false,
+          onSelectMode,
+        },
+      }))
+    })
+
+    const switcher = container.querySelector('[data-browser-space-switcher="true"]')
+    const options = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-browser-space-option]'))
+    expect(switcher).not.toBeNull()
+    expect(options.map((btn) => btn.getAttribute('data-browser-space-option'))).toEqual(['normal', 'wide', 'fullscreen'])
+
+    const wideBtn = options[1]!
+    expect(wideBtn.disabled).toBe(true)
+    expect(wideBtn.title).toBe('Window is too narrow for wide split view')
+    await act(async () => {
+      wideBtn.click()
+    })
+    expect(onSelectMode).not.toHaveBeenCalled()
+
+    await act(async () => {
+      options[2]!.click()
+    })
+    expect(onSelectMode).toHaveBeenCalledWith('fullscreen')
+
+    // 确认分段 Tab 位于固定尾部集群内，排在视口胶囊之后，不受动态控件左右推移
+    const tail = container.querySelector('[data-browser-toolbar-tail="true"]')
+    const viewportPill = container.querySelector('[data-browser-viewport-pill="true"]')
+    expect(tail?.contains(switcher!)).toBe(true)
+    expect(Boolean(viewportPill && switcher && (viewportPill.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true)
+
+    // 切到图片预览时仍保留固定三项空间切换 Tab
+    await act(async () => {
+      root.render(createElement(WebPreviewContent, {
+        url: 'https://example.com/diagram.png',
+        onUrlChange: vi.fn(),
+        layoutControl: {
+          mode: 'normal',
+          canWide: false,
+          onSelectMode,
+        },
+      }))
+    })
+    const imageOptions = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-browser-space-option]'))
+    expect(imageOptions.map((btn) => btn.getAttribute('data-browser-space-option'))).toEqual(['normal', 'wide', 'fullscreen'])
+    expect(container.querySelector('[data-browser-viewport-pill="true"]')).toBeNull()
+  })
+
+  it('constrains flex ancestors with min-w-0 and overflow-hidden so actual 1:1 wide stage cannot stretch the top toolbar', async () => {
+    writeBrowserViewportPrefs({ mode: 'actual', presetWidth: 1440 })
+
+    await act(async () => {
+      root.render(createElement(WebPreviewContent, {
+        url: 'https://wide-dashboard.example/',
+        onUrlChange: vi.fn(),
+        layoutControl: {
+          mode: 'normal',
+          canWide: true,
+          onSelectMode: vi.fn(),
+        },
+      }))
+    })
+
+    const previewRoot = container.querySelector<HTMLElement>('[data-web-preview-root="true"]')
+    const viewport = container.querySelector<HTMLElement>('[data-live-browser-viewport="true"]')
+    const scrollHost = container.querySelector<HTMLElement>('[data-live-browser-scroll="true"]')
+    expect(previewRoot?.className).toContain('min-w-0')
+    expect(viewport?.className).toContain('min-w-0')
+    expect(viewport?.className).toContain('overflow-hidden')
+    expect(scrollHost?.className).toContain('min-w-0')
+
+    // 确认从 WebPreviewContent 根到 viewport 之间的所有中间 flex 包裹层都带 min-w-0，避免 flex min-width:auto 被 1440px 舞台撑开
+    let cursor = viewport?.parentElement ?? null
+    while (cursor && cursor !== previewRoot) {
+      expect(cursor.className).toContain('min-w-0')
+      cursor = cursor.parentElement
+    }
+  })
 })

@@ -66,7 +66,7 @@ export function BrowserViewportPopover({
       : `${scalePercent}%`
 
   return (
-    <div ref={popoverRef} className="relative shrink-0">
+    <div ref={popoverRef} className="relative min-w-0 shrink-0">
       <button
         type="button"
         data-browser-viewport-pill="true"
@@ -76,7 +76,7 @@ export function BrowserViewportPopover({
         title={t('liveBrowserViewportButtonTooltip')}
         onClick={onToggleOpen}
         className={cn(
-          'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-xs transition-colors',
+          'quickforge-browser-viewport-pill inline-flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-lg border px-2 text-xs transition-colors',
           isAdapted
             ? 'border-[color-mix(in_oklab,var(--info)_45%,var(--border))] bg-[color-mix(in_oklab,var(--info)_8%,var(--background))] font-medium text-foreground hover:bg-[color-mix(in_oklab,var(--info)_12%,var(--background))]'
             : 'border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background text-muted-foreground hover:bg-[var(--quickforge-sidebar-hover-bg)] hover:text-foreground',
@@ -86,7 +86,7 @@ export function BrowserViewportPopover({
           <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--info)]" />
         ) : null}
         <Monitor className="size-3.5 shrink-0" />
-        <span className="tabular-nums whitespace-nowrap">{pillLabel}</span>
+        <span className="min-w-0 truncate tabular-nums whitespace-nowrap">{pillLabel}</span>
       </button>
 
       {open ? (
@@ -94,7 +94,7 @@ export function BrowserViewportPopover({
           data-browser-viewport-popover="true"
           role="dialog"
           aria-label={t('liveBrowserViewportButtonTooltip')}
-          className="quickforge-dialog-panel-in absolute right-0 top-10 z-30 flex w-68 flex-col gap-2.5 rounded-2xl border border-[color-mix(in_oklab,var(--border)_55%,transparent)] bg-popover p-2.5 text-popover-foreground shadow-quickforge"
+          className="quickforge-browser-viewport-popover quickforge-dialog-panel-in absolute right-0 top-10 z-30 flex w-68 flex-col gap-2.5 rounded-2xl border border-[color-mix(in_oklab,var(--border)_55%,transparent)] bg-popover p-2.5 text-popover-foreground shadow-quickforge"
         >
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-muted-foreground">

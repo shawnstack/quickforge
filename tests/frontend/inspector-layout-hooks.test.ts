@@ -187,3 +187,25 @@ it('switches between normal, wide split, and fullscreen space modes while rememb
   expect(render().width).toBe(919)
   expect(render().spaceMode).toBe('wide')
 })
+
+it('updates canWideSplit reactively on window resize even when panel width stays unclamped and ignores wide when unavailable', async () => {
+  const props = inputs(); const render = () => lifecycle.render(() => useLayout(props))
+  await flushPromises(); frame(); render()
+  expect(render().width).toBe(380)
+  expect(render().canWideSplit).toBe(true)
+
+  // 缩窄窗口至可分屏上限 <= 680px，但仍大于当前 380px，width 不变而 canWideSplit 应立即同步变 false
+  window.innerWidth = 1200
+  windowEvents.dispatchEvent(new Event('resize'))
+  expect(render().width).toBe(380)
+  expect(render().canWideSplit).toBe(false)
+
+  render().setSpaceMode('wide'); render()
+  expect(render().width).toBe(380)
+  expect(render().spaceMode).toBe('normal')
+
+  // 重新拉宽窗口后 canWideSplit 应立刻恢复 true
+  window.innerWidth = 1600
+  windowEvents.dispatchEvent(new Event('resize'))
+  expect(render().canWideSplit).toBe(true)
+})

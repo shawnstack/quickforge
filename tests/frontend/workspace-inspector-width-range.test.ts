@@ -15,9 +15,9 @@ describe('workspace inspector width range constants', () => {
   })
 
   it('derives the max width from the viewport with an absolute cap and a min-width floor', () => {
-    expect(source).toContain('function getInspectorMaxWidth(leftSidebarWidth = 0, conversationMinWidth = 0)')
-    expect(source).toContain('window.innerWidth - leftSidebarWidth - conversationMinWidth - 1')
-    expect(source).toContain('window.innerWidth * WORKSPACE_INSPECTOR_MAX_VIEWPORT_RATIO')
+    expect(source).toContain('function getInspectorMaxWidth(leftSidebarWidth = 0, conversationMinWidth = 0, viewportWidth?: number)')
+    expect(source).toContain('currentViewportWidth - leftSidebarWidth - conversationMinWidth - 1')
+    expect(source).toContain('currentViewportWidth * WORKSPACE_INSPECTOR_MAX_VIEWPORT_RATIO')
   })
 
   it('clamps through clampInspectorWidth in both persisted restore and drag resize', () => {
@@ -31,12 +31,12 @@ describe('workspace inspector width range constants', () => {
   })
 
   it('renders aside maxWidth and separator aria-valuemax from getInspectorMaxWidth', () => {
-    expect(inspector).toContain('visible && !fullscreen && !mobileOverlay ? { width, minWidth: WORKSPACE_INSPECTOR_MIN_WIDTH, maxWidth: getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth) } : undefined')
-    expect(inspector).toMatch(/aria-valuemin=\{WORKSPACE_INSPECTOR_MIN_WIDTH\}\s*\n\s*aria-valuemax=\{getInspectorMaxWidth\(leftSidebarWidth, conversationMinWidth\)\}/)
+    expect(inspector).toContain('visible && !fullscreen && !mobileOverlay ? { width, minWidth: WORKSPACE_INSPECTOR_MIN_WIDTH, maxWidth: getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth, viewportWidth) } : undefined')
+    expect(inspector).toMatch(/aria-valuemin=\{WORKSPACE_INSPECTOR_MIN_WIDTH\}\s*\n\s*aria-valuemax=\{getInspectorMaxWidth\(leftSidebarWidth, conversationMinWidth, viewportWidth\)\}/)
   })
 
   it('re-clamps stored width on window resize while skipping fullscreen and mobile overlay', () => {
-    expect(source).toMatch(/const syncWidthToViewport = \(\) => \{\s*\n\s*if \(fullscreen \|\| mobileOverlay\) return\s*\n\s*setWidth\(\(current\) => clampInspectorWidth\(current, leftSidebarWidth, conversationMinWidth\)\)/)
+    expect(source).toMatch(/const syncWidthToViewport = \(\) => \{\s*\n\s*setViewportWidth\(window\.innerWidth\)\s*\n\s*if \(fullscreen \|\| mobileOverlay\) return\s*\n\s*setWidth\(\(current\) => clampInspectorWidth\(current, leftSidebarWidth, conversationMinWidth\)\)/)
     expect(source).toMatch(/window\.addEventListener\('resize', syncWidthToViewport\)/)
     expect(source).toMatch(/window\.removeEventListener\('resize', syncWidthToViewport\)/)
   })

@@ -486,4 +486,85 @@ describe('WebPreviewContent unified live CDP browser', () => {
     }
     expect(requestWorkspaceInspector).toHaveBeenCalledTimes(2)
   })
+
+  it('forwards ASCII and Shift-shifted keys with text, preserves IME composition without clearing mid-input, and resets stuck IME state on blur', async () => {
+    await act(async () => {
+      root.render(createElement(WebPreviewContent, {
+        url: 'https://example.com/',
+        onUrlChange: vi.fn(),
+      }))
+    })
+
+    const ws = FakeBrowserWebSocket.instances[0]
+    await act(async () => {
+      ws.open()
+      ws.receive({
+        type: 'state',
+        state: makeState({ url: 'https://example.com/' }),
+      })
+    })
+
+    const canvas = container.querySelector('canvas')!
+    const proxy = container.querySelector<HTMLTextAreaElement>('textarea')!
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON: () => ({}),
+    })
+
+    await act(async () => {
+      canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 120, clientY: 90, button: 0 }))
+    })
+    expect(document.activeElement).toBe(proxy)
+
+    // 1. 普通字符、Shift 大写与符号（@）及 Ctrl+A 均应准确转发
+    ws.sent = []
+    await act(async () => {
+      proxy.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'A', code: 'KeyA', shiftKey: true, keyCode: 65 }))
+      proxy.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'A', code: 'KeyA', shiftKey: true, keyCode: 65 }))
+      proxy.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '@', code: 'Digit2', shiftKey: true, keyCode: 50 }))
+      proxy.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'a', code: 'KeyA', ctrlKey: true, keyCode: 65 }))
+    })
+    expect(ws.sent).toContainEqual(expect.objectContaining({ type: 'key', eventType: 'keyDown', key: 'A', text: 'A', modifiers: 8 }))
+    expect(ws.sent).toContainEqual(expect.objectContaining({ type: 'key', eventType: 'keyUp', key: 'A', modifiers: 8 }))
+    expect(ws.sent).toContainEqual(expect.objectContaining({ type: 'key', eventType: 'keyDown', key: '@', text: '@', modifiers: 8 }))
+    expect(ws.sent).toContainEqual(expect.objectContaining({ type: 'key', eventType: 'rawKeyDown', key: 'a', modifiers: 2, commands: ['selectAll'] }))
+
+    // 2. IME 组合期间触发 input 不得清空 textarea.value，直到 compositionend 才完整上屏
+    const valueSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+    ws.sent = []
+    await act(async () => {
+      proxy.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }))
+      valueSetter?.call(proxy, 'ni')
+      proxy.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(proxy.value).toBe('ni')
+    expect(ws.sent).toHaveLength(0)
+
+    await act(async () => {
+      valueSetter?.call(proxy, '你好')
+      proxy.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '你好' }))
+    })
+    expect(proxy.value).toBe('')
+    expect(ws.sent).toEqual([{ type: 'insertText', text: '你好' }])
+
+    // 3. IME 中途失焦（无 compositionend）必须复位状态，避免后续输入永久卡死
+    ws.sent = []
+    await act(async () => {
+      proxy.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }))
+      valueSetter?.call(proxy, 'zhong')
+      proxy.dispatchEvent(new Event('input', { bubbles: true }))
+      proxy.blur()
+      proxy.dispatchEvent(new FocusEvent('blur', { bubbles: false }))
+    })
+    expect(proxy.value).toBe('')
+
+    await act(async () => {
+      proxy.focus()
+      proxy.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'z', code: 'KeyZ', keyCode: 90 }))
+      // 非 ASCII 中文标点直出
+      valueSetter?.call(proxy, '，')
+      proxy.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(ws.sent).toContainEqual(expect.objectContaining({ type: 'key', eventType: 'keyDown', key: 'z', text: 'z' }))
+    expect(ws.sent).toContainEqual({ type: 'insertText', text: '，' })
+  })
 })

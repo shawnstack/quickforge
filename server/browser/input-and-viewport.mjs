@@ -72,10 +72,15 @@ export async function forwardWheelEvent(cdp, payload = {}) {
   return true
 }
 
+const ALLOWED_KEY_COMMANDS = new Set(['selectAll', 'undo', 'redo', 'copy', 'cut', 'paste'])
+
 export async function forwardKeyEvent(cdp, payload = {}) {
   if (!cdp?.attached) return false
   const type = payload.type
   if (!['keyDown', 'rawKeyDown', 'keyUp', 'char'].includes(type)) return false
+  const commands = Array.isArray(payload.commands)
+    ? payload.commands.filter((cmd) => typeof cmd === 'string' && ALLOWED_KEY_COMMANDS.has(cmd))
+    : []
   const params = {
     type,
     key: typeof payload.key === 'string' ? payload.key : '',
@@ -84,6 +89,7 @@ export async function forwardKeyEvent(cdp, payload = {}) {
     ...(Number.isInteger(payload.windowsVirtualKeyCode) ? { windowsVirtualKeyCode: payload.windowsVirtualKeyCode } : {}),
     ...(Number.isInteger(payload.nativeVirtualKeyCode) ? { nativeVirtualKeyCode: payload.nativeVirtualKeyCode } : {}),
     ...(typeof payload.text === 'string' && payload.text ? { text: payload.text, unmodifiedText: payload.text } : {}),
+    ...(commands.length > 0 ? { commands } : {}),
   }
   await cdp.send('Input.dispatchKeyEvent', params).catch(() => {})
   return true
@@ -93,4 +99,65 @@ export async function forwardInsertText(cdp, text) {
   if (!cdp?.attached || typeof text !== 'string' || !text) return false
   await cdp.send('Input.insertText', { text }).catch(() => {})
   return true
+}
+
+// 跨多标签/多会话共享同一 Chromium 进程时，追踪当前处于前台激活态的 CDP 目标以按需恢复输入焦点
+let activeFrontCdp = null
+
+export function markFrontCdp(cdp) {
+  activeFrontCdp = cdp || null
+}
+
+export function clearFrontCdp(cdp) {
+  if (activeFrontCdp === cdp) activeFrontCdp = null
+}
+
+/** 为单会话用户键鼠/文本输入建立 FIFO 串行转发器，并在点击或跨目标切回时恢复前台焦点。 */
+export function createInputDispatcher({ getCdp, touchActivity }) {
+  let inputQueueTail = null
+
+  function serializeInput(task) {
+    const previous = inputQueueTail
+    let release
+    const current = new Promise((resolve) => {
+      release = resolve
+    })
+    inputQueueTail = current
+    return (async () => {
+      if (previous) await previous
+      try {
+        return await task()
+      } finally {
+        if (inputQueueTail === current) inputQueueTail = null
+        release()
+      }
+    })()
+  }
+
+  async function ensureFrontForInput(force = false) {
+    const cdp = getCdp()
+    if (!cdp?.attached) return false
+    if (!force && activeFrontCdp === cdp) return true
+    await cdp.send('Page.bringToFront').catch(() => {})
+    activeFrontCdp = cdp
+    return true
+  }
+
+  return {
+    dispatchMouse: (payload) => serializeInput(async () => {
+      if (payload?.type === 'mousePressed') await ensureFrontForInput(true)
+      if (await forwardMouseEvent(getCdp(), payload)) touchActivity()
+    }),
+    dispatchWheel: (payload) => serializeInput(async () => {
+      if (await forwardWheelEvent(getCdp(), payload)) touchActivity()
+    }),
+    dispatchKey: (payload) => serializeInput(async () => {
+      await ensureFrontForInput(false)
+      if (await forwardKeyEvent(getCdp(), payload)) touchActivity()
+    }),
+    insertText: (text) => serializeInput(async () => {
+      await ensureFrontForInput(false)
+      if (await forwardInsertText(getCdp(), text)) touchActivity()
+    }),
+  }
 }

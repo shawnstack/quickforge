@@ -82,6 +82,7 @@ async function handleClientCommand(host, message) {
         modifiers: message.modifiers,
         windowsVirtualKeyCode: message.windowsVirtualKeyCode,
         nativeVirtualKeyCode: message.nativeVirtualKeyCode,
+        commands: message.commands,
       })
       return
     case 'insertText':

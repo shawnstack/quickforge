@@ -106,7 +106,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
   } | null>(null)
 
   const layoutState = useInspectorLayoutState({ open, leftSidebarWidth, conversationMinWidth })
-  const { leftWidth, isNavResizing, mounted, visible, mobileOverlay, width, isResizing, fullscreen, fullscreenAnimating, asideRef } = layoutState
+  const { leftWidth, isNavResizing, mounted, visible, mobileOverlay, viewportWidth, width, isResizing, fullscreen, fullscreenAnimating, asideRef } = layoutState
 
   const menuRef = useRef<HTMLDivElement | null>(null)
   const tabListRef = useRef<HTMLDivElement | null>(null)
@@ -337,14 +337,14 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
           isResizing ? 'transition-none' : '',
           fullscreen ? 'quickforge-workspace-inspector-fullscreen z-40 rounded-none border-l-0' : undefined,
         )}
-        style={visible && !fullscreen && !mobileOverlay ? { width, minWidth: WORKSPACE_INSPECTOR_MIN_WIDTH, maxWidth: getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth) } : undefined}
+        style={visible && !fullscreen && !mobileOverlay ? { width, minWidth: WORKSPACE_INSPECTOR_MIN_WIDTH, maxWidth: getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth, viewportWidth) } : undefined}
       >
         {visible && !fullscreen && !mobileOverlay ? (
           <div
             role="separator"
             aria-orientation="vertical"
             aria-valuemin={WORKSPACE_INSPECTOR_MIN_WIDTH}
-            aria-valuemax={getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth)}
+            aria-valuemax={getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth, viewportWidth)}
             aria-valuenow={width}
             aria-label={t('workspaceResizePanel')}
             tabIndex={0}
@@ -413,7 +413,7 @@ export function WorkspaceInspector({ goalBinding, project, worktreePath, session
           />
         )}
 
-        <div className={cn('flex min-h-0 flex-1 transition-opacity duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)', fullscreenAnimating ? 'opacity-0' : 'opacity-100')}>
+        <div className={cn('flex min-h-0 min-w-0 flex-1 transition-opacity duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)', fullscreenAnimating ? 'opacity-0' : 'opacity-100')}>
           {isMobileViewport && activePanelTab && MOBILE_DESKTOP_ONLY_PANEL_KINDS.has(activePanelTab.kind) ? (
             <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
               {t('mobileDesktopOnlyHint')}

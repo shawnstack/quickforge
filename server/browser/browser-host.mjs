@@ -2,7 +2,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { CdpClient, CdpTimeoutError } from './cdp-client.mjs'
 import { attachExternalCdp, detectChromiumExecutable, launchChromium } from './chromium-launcher.mjs'
-import { ACTION_LABELS, clampNumber, computeEffectiveViewport, DEFAULT_VIEWPORT, forwardInsertText, forwardKeyEvent, forwardMouseEvent, forwardWheelEvent, MAX_ZOOM, MIN_ZOOM, normalizeViewport } from './input-and-viewport.mjs'
+import { ACTION_LABELS, clampNumber, clearFrontCdp, computeEffectiveViewport, createInputDispatcher, DEFAULT_VIEWPORT, markFrontCdp, MAX_ZOOM, MIN_ZOOM, normalizeViewport } from './input-and-viewport.mjs'
 import { PageActions } from './page-actions.mjs'
 import { CDP_FETCH_INTERCEPT_PATTERNS, normalizeNavigableUrl, resolveAndVerifyPublicHost, shouldBlockSubresource } from './policy.mjs'
 import { buildNormalizedUserAgentConfig } from './user-agent.mjs'
@@ -145,6 +145,7 @@ export function createBrowserHost({
       screencastActive = true
       try {
         await cdp.send('Page.bringToFront').catch(() => {})
+        markFrontCdp(cdp)
         await cdp.send('Page.startScreencast', {
           format: activeScreencastFormat,
           ...(activeScreencastFormat === 'jpeg' ? { quality: SCREENCAST_JPEG_QUALITY } : {}),
@@ -179,6 +180,7 @@ export function createBrowserHost({
     unbindRuntimeExit = null
     cdp = null
     actions = null
+    clearFrontCdp(currentCdp)
     screencastActive = false
     lastFrame = null
     if (reason && reason !== 'Idle timeout') lastError = reason
@@ -495,6 +497,8 @@ export function createBrowserHost({
     })
   }
 
+  const inputDispatcher = createInputDispatcher({ getCdp: () => cdp, touchActivity })
+
   return {
     configure,
     getAvailability,
@@ -508,10 +512,7 @@ export function createBrowserHost({
     stopLoading: async () => (actions && cdp?.attached ? actions.stopLoading() : { ok: true }),
     setViewport,
     setZoom,
-    dispatchMouse: async (payload) => { if (await forwardMouseEvent(cdp, payload)) touchActivity() },
-    dispatchWheel: async (payload) => { if (await forwardWheelEvent(cdp, payload)) touchActivity() },
-    dispatchKey: async (payload) => { if (await forwardKeyEvent(cdp, payload)) touchActivity() },
-    insertText: async (text) => { if (await forwardInsertText(cdp, text)) touchActivity() },
+    ...inputDispatcher,
     subscribe,
     broadcastEvent: broadcast,
     discardSession,

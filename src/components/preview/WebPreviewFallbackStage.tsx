@@ -126,8 +126,8 @@ export function WebPreviewFallbackStage({
         ref={imageViewportRef}
         data-preview-mode={imageZoomMode === 'fit' ? 'image-fit' : 'image-manual'}
         className={imageZoomMode === 'fit'
-          ? 'flex h-full w-full items-center justify-center overflow-hidden bg-background p-4'
-          : 'h-full w-full overflow-auto bg-background'}
+          ? 'flex h-full w-full min-w-0 items-center justify-center overflow-hidden bg-background p-4'
+          : 'h-full w-full min-w-0 overflow-auto bg-background'}
       >
         <div
           className={imageZoomMode === 'fit'
@@ -171,7 +171,7 @@ export function WebPreviewFallbackStage({
       ref={iframeViewportRef}
       data-iframe-viewport-mode={viewportMode}
       className={cn(
-        'h-full w-full overflow-auto',
+        'h-full w-full min-w-0 overflow-auto',
         iframeAdaptedLayout?.isFramedFit
           ? 'flex items-start justify-center bg-muted/35 p-2'
           : 'bg-background',

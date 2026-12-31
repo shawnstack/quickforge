@@ -42,12 +42,13 @@ function readPersistedNavWidth(): number {
   }
 }
 
-export function getInspectorMaxWidth(leftSidebarWidth = 0, conversationMinWidth = 0) {
-  if (typeof window === 'undefined') return WORKSPACE_INSPECTOR_MAX_WIDTH
-  const availableWidth = window.innerWidth - leftSidebarWidth - conversationMinWidth - 1
+export function getInspectorMaxWidth(leftSidebarWidth = 0, conversationMinWidth = 0, viewportWidth?: number) {
+  if (typeof window === 'undefined' && typeof viewportWidth !== 'number') return WORKSPACE_INSPECTOR_MAX_WIDTH
+  const currentViewportWidth = typeof viewportWidth === 'number' ? viewportWidth : window.innerWidth
+  const availableWidth = currentViewportWidth - leftSidebarWidth - conversationMinWidth - 1
   return Math.max(WORKSPACE_INSPECTOR_MIN_WIDTH, Math.min(
     WORKSPACE_INSPECTOR_MAX_WIDTH,
-    window.innerWidth * WORKSPACE_INSPECTOR_MAX_VIEWPORT_RATIO,
+    currentViewportWidth * WORKSPACE_INSPECTOR_MAX_VIEWPORT_RATIO,
     availableWidth,
   ))
 }
@@ -76,6 +77,9 @@ export function useInspectorLayoutState({ open, leftSidebarWidth, conversationMi
   const [visible, setVisible] = useState(false)
   const [narrowViewport, setNarrowViewport] = useState(false)
   const mobileOverlay = narrowViewport && mounted
+  const [viewportWidth, setViewportWidth] = useState(() => (
+    typeof window === 'undefined' ? WORKSPACE_INSPECTOR_MAX_WIDTH : window.innerWidth
+  ))
   const [width, setWidth] = useState(() => readPersistedInspectorWidth(leftSidebarWidth, conversationMinWidth))
   const [isResizing, setIsResizing] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
@@ -89,7 +93,7 @@ export function useInspectorLayoutState({ open, leftSidebarWidth, conversationMi
   const fullscreenExitActionRef = useRef<(() => void) | null>(null)
   const normalWidthBeforeWideRef = useRef<number | null>(null)
   const previousBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null)
-  return { leftWidth, setLeftWidth, isNavResizing, setIsNavResizing, mounted, setMounted, visible, setVisible, narrowViewport, setNarrowViewport, mobileOverlay, width, setWidth, isResizing, setIsResizing, fullscreen, setFullscreen, fullscreenAnimating, setFullscreenAnimating, asideRef, navResizeDragRef, navResizeFrameRef, resizeDragRef, resizeFrameRef, fullscreenAnimationRef, fullscreenExitActionRef, normalWidthBeforeWideRef, previousBodyStyleRef }
+  return { leftWidth, setLeftWidth, isNavResizing, setIsNavResizing, mounted, setMounted, visible, setVisible, narrowViewport, setNarrowViewport, mobileOverlay, viewportWidth, setViewportWidth, width, setWidth, isResizing, setIsResizing, fullscreen, setFullscreen, fullscreenAnimating, setFullscreenAnimating, asideRef, navResizeDragRef, navResizeFrameRef, resizeDragRef, resizeFrameRef, fullscreenAnimationRef, fullscreenExitActionRef, normalWidthBeforeWideRef, previousBodyStyleRef }
 }
 
 type LayoutOptions = ReturnType<typeof useInspectorLayoutState> & { open: boolean; onFullscreenChange?: (fullscreen: boolean) => void; leftSidebarWidth: number; conversationMinWidth: number; activePanelTab?: WorkspacePanelTab; activeReaderTabId?: string }
@@ -139,7 +143,7 @@ export function useInspectorVisibility({ setMounted, setVisible, fullscreen, set
   }, [asideRef, fullscreen, fullscreenAnimationRef, fullscreenExitActionRef, onFullscreenChange, open, setFullscreen, setFullscreenAnimating, setMounted, setVisible])
 }
 
-export function useInspectorWidth({ visible, mobileOverlay, width, setWidth, fullscreen, leftSidebarWidth, conversationMinWidth, activePanelTab, activeReaderTabId }: LayoutOptions) {
+export function useInspectorWidth({ visible, mobileOverlay, setViewportWidth, width, setWidth, fullscreen, leftSidebarWidth, conversationMinWidth, activePanelTab, activeReaderTabId }: LayoutOptions) {
   useEffect(() => {
     try {
       window.localStorage.setItem(WORKSPACE_INSPECTOR_WIDTH_STORAGE_KEY, String(width))
@@ -150,13 +154,14 @@ export function useInspectorWidth({ visible, mobileOverlay, width, setWidth, ful
 
   useEffect(() => {
     const syncWidthToViewport = () => {
+      setViewportWidth(window.innerWidth)
       if (fullscreen || mobileOverlay) return
       setWidth((current) => clampInspectorWidth(current, leftSidebarWidth, conversationMinWidth))
     }
     window.addEventListener('resize', syncWidthToViewport)
     syncWidthToViewport()
     return () => window.removeEventListener('resize', syncWidthToViewport)
-  }, [conversationMinWidth, fullscreen, leftSidebarWidth, mobileOverlay, setWidth])
+  }, [conversationMinWidth, fullscreen, leftSidebarWidth, mobileOverlay, setViewportWidth, setWidth])
 
   const expandInspectorToMax = useCallback(() => {
     setWidth((current) => (current < WORKSPACE_INSPECTOR_AUTO_EXPAND_WIDTH
@@ -173,7 +178,7 @@ export function useInspectorWidth({ visible, mobileOverlay, width, setWidth, ful
   return { expandInspectorToMax }
 }
 
-export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavResizing, width, setWidth, setIsResizing, fullscreen, setFullscreen, setFullscreenAnimating, asideRef, navResizeDragRef, navResizeFrameRef, resizeDragRef, resizeFrameRef, fullscreenAnimationRef, fullscreenExitActionRef, normalWidthBeforeWideRef, previousBodyStyleRef, onFullscreenChange, leftSidebarWidth, conversationMinWidth }: LayoutOptions) {
+export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavResizing, viewportWidth, width, setWidth, setIsResizing, fullscreen, setFullscreen, setFullscreenAnimating, asideRef, navResizeDragRef, navResizeFrameRef, resizeDragRef, resizeFrameRef, fullscreenAnimationRef, fullscreenExitActionRef, normalWidthBeforeWideRef, previousBodyStyleRef, onFullscreenChange, leftSidebarWidth, conversationMinWidth }: LayoutOptions) {
   function startResizing(event: React.PointerEvent<HTMLDivElement>) {
     resizeDragRef.current = { startX: event.clientX, startWidth: width, currentWidth: width }
     previousBodyStyleRef.current = {
@@ -396,7 +401,7 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
     })
   }, [asideRef, conversationMinWidth, fullscreen, fullscreenAnimationRef, fullscreenExitActionRef, leftSidebarWidth, onFullscreenChange, setFullscreen, setFullscreenAnimating, width])
 
-  const maxSplitWidth = getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth)
+  const maxSplitWidth = getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth, viewportWidth)
   const canWideSplit = maxSplitWidth > WORKSPACE_INSPECTOR_AUTO_EXPAND_WIDTH + 40
   const spaceMode: InspectorSpaceMode = fullscreen
     ? 'fullscreen'
@@ -404,6 +409,7 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
 
   const setSpaceMode = useCallback((nextMode: InspectorSpaceMode) => {
     const targetWideWidth = getInspectorMaxWidth(leftSidebarWidth, conversationMinWidth)
+    const canEnterWide = targetWideWidth > WORKSPACE_INSPECTOR_AUTO_EXPAND_WIDTH + 40
     const resolveNormalWidth = () => {
       const remembered = normalWidthBeforeWideRef.current
       const fallback = clampInspectorWidth(WORKSPACE_INSPECTOR_AUTO_EXPAND_WIDTH, leftSidebarWidth, conversationMinWidth)
@@ -419,6 +425,7 @@ export function useInspectorLayoutActions({ leftWidth, setLeftWidth, setIsNavRes
     }
 
     if (nextMode === 'wide') {
+      if (!canEnterWide) return
       if (width < targetWideWidth - WORKSPACE_INSPECTOR_WIDE_TOLERANCE_PX) {
         normalWidthBeforeWideRef.current = width
       }

@@ -11,6 +11,14 @@ import {
   pickRecommendedPresetWidth,
   type BrowserViewportMode,
 } from '@/components/preview/web-preview-utils'
+import {
+  buildLiveKeyDownPayload,
+  buildLiveKeyUpPayload,
+  mapCanvasPoint,
+  modifierBitmask,
+  MOUSE_BUTTON_NAMES,
+  positionInputProxy,
+} from '@/components/preview/live-browser-input'
 import type {
   BrowserStreamClient,
   BrowserStreamConnectionStatus,
@@ -22,36 +30,6 @@ import type {
 const VIEWPORT_SYNC_DEBOUNCE_MS = 80
 const MOUSE_MOVE_THROTTLE_MS = 32
 const FIT_STAGE_PADDING_PX = 16
-
-const MOUSE_BUTTON_NAMES: Record<number, 'left' | 'middle' | 'right'> = {
-  0: 'left',
-  1: 'middle',
-  2: 'right',
-}
-
-function modifierBitmask(event: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) {
-  return (event.altKey ? 1 : 0)
-    | (event.ctrlKey ? 2 : 0)
-    | (event.metaKey ? 4 : 0)
-    | (event.shiftKey ? 8 : 0)
-}
-
-function mapCanvasPoint(
-  event: { clientX: number; clientY: number },
-  element: HTMLElement | null,
-  logicalWidth: number,
-  logicalHeight: number,
-) {
-  if (!element) return null
-  const rect = element.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0) return null
-  const ratioX = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
-  const ratioY = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
-  return {
-    x: Math.round(ratioX * logicalWidth),
-    y: Math.round(ratioY * logicalHeight),
-  }
-}
 
 export type LiveStageMetrics = {
   scalePercent: number
@@ -242,14 +220,19 @@ export function LiveBrowserViewport({
     }
   }, [latestFrame])
 
-  function focusInputProxy() {
-    inputProxyRef.current?.focus({ preventScroll: true })
+  function focusInputProxy(anchor?: { clientX: number; clientY: number }) {
+    const proxy = inputProxyRef.current
+    if (!proxy) return
+    positionInputProxy(proxy, containerRef.current, anchor)
+    composingRef.current = false
+    if (proxy.value) proxy.value = ''
+    proxy.focus({ preventScroll: true })
   }
 
   function handleMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
     event.preventDefault()
     if (isAiControlling) return
-    focusInputProxy()
+    focusInputProxy(event)
     const point = mapCanvasPoint(event, canvasRef.current, logicalWidth, logicalHeight)
     if (!point) return
     onMouse({
@@ -266,6 +249,9 @@ export function LiveBrowserViewport({
   function handleMouseUp(event: React.MouseEvent<HTMLCanvasElement>) {
     event.preventDefault()
     if (isAiControlling) return
+    if (typeof document !== 'undefined' && document.activeElement !== inputProxyRef.current) {
+      focusInputProxy(event)
+    }
     const point = mapCanvasPoint(event, canvasRef.current, logicalWidth, logicalHeight)
     if (!point) return
     onMouse({
@@ -315,40 +301,23 @@ export function LiveBrowserViewport({
 
   function handleProxyKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (isAiControlling) return
-    if (composingRef.current || event.nativeEvent.isComposing || event.key === 'Process') return
-    const modifiers = modifierBitmask(event)
-    const isPrintable = event.key.length === 1 && modifiers === 0
-    if (isPrintable) return
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') return
+    const payload = buildLiveKeyDownPayload(event, composingRef.current)
+    if (!payload) return
     event.preventDefault()
-    onKey({
-      eventType: event.key === 'Enter' ? 'keyDown' : 'rawKeyDown',
-      key: event.key,
-      code: event.code,
-      text: event.key === 'Enter' ? '\r' : undefined,
-      modifiers,
-      windowsVirtualKeyCode: event.keyCode,
-      nativeVirtualKeyCode: event.keyCode,
-    })
+    onKey(payload)
   }
 
   function handleProxyKeyUp(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (isAiControlling) return
-    if (composingRef.current || event.nativeEvent.isComposing || event.key === 'Process') return
-    const modifiers = modifierBitmask(event)
-    if (event.key.length === 1 && modifiers === 0) return
-    onKey({
-      eventType: 'keyUp',
-      key: event.key,
-      code: event.code,
-      modifiers,
-      windowsVirtualKeyCode: event.keyCode,
-      nativeVirtualKeyCode: event.keyCode,
-    })
+    const payload = buildLiveKeyUpPayload(event, composingRef.current)
+    if (payload) onKey(payload)
   }
 
   function handleProxyChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
-    if (composingRef.current || isAiControlling) {
+    const nativeEvent = event.nativeEvent as InputEvent | undefined
+    // IME 组合期间不能清空 textarea.value，否则会打断输入法候选词与上屏
+    if (composingRef.current || nativeEvent?.isComposing) return
+    if (isAiControlling) {
       event.target.value = ''
       return
     }
@@ -363,6 +332,11 @@ export function LiveBrowserViewport({
     const text = event.currentTarget.value || event.data
     event.currentTarget.value = ''
     if (text && !isAiControlling) onInsertText(text)
+  }
+
+  function handleProxyBlur(event: React.FocusEvent<HTMLTextAreaElement>) {
+    composingRef.current = false
+    event.currentTarget.value = ''
   }
 
   function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
@@ -414,7 +388,7 @@ export function LiveBrowserViewport({
       data-viewport-mode={viewportMode}
       data-ai-controlling={isAiControlling ? 'true' : undefined}
       className={cn(
-        'relative h-full w-full select-none',
+        'relative h-full w-full min-w-0 overflow-hidden select-none',
         isFramedFit ? 'bg-muted/35' : 'bg-background',
       )}
     >
@@ -431,14 +405,15 @@ export function LiveBrowserViewport({
         onChange={handleProxyChange}
         onCompositionStart={() => { composingRef.current = true }}
         onCompositionEnd={handleCompositionEnd}
+        onBlur={handleProxyBlur}
         onPaste={handlePaste}
-        className="pointer-events-none fixed -left-[9999px] top-0 h-1 w-1 opacity-0"
+        className="pointer-events-none absolute left-0 top-0 h-1 w-1 opacity-0"
       />
 
       <div
         data-live-browser-scroll="true"
         className={cn(
-          'h-full w-full',
+          'h-full w-full min-w-0',
           isOverflowingStage
             ? 'overflow-auto'
             : 'flex items-center justify-center overflow-hidden',

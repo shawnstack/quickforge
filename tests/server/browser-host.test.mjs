@@ -277,4 +277,88 @@ describe('server browser host', () => {
 
     await host.dispose()
   })
+
+  it('serializes user input events in FIFO order, filters key commands, and restores Page.bringToFront across shared targets', async () => {
+    const order = []
+    let releaseFirstMouse = null
+    const harness = createFakeCdpHarness()
+    const baseCreate = harness.createCdpClient
+    const createCdpClient = vi.fn((wsUrl) => {
+      const client = baseCreate(wsUrl)
+      const originalSend = client.send.getMockImplementation()
+      client.send.mockImplementation(async (method, params = {}) => {
+        if (method === 'Input.dispatchMouseEvent' && params.type === 'mousePressed' && !releaseFirstMouse) {
+          order.push('mousePressed:start')
+          await new Promise((resolve) => {
+            releaseFirstMouse = resolve
+          })
+          order.push('mousePressed:end')
+          client.calls.push({ method, params })
+          return {}
+        }
+        if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseReleased') {
+          order.push('mouseReleased')
+        } else if (method === 'Input.insertText') {
+          order.push(`insertText:${params.text}`)
+        } else if (method === 'Input.dispatchKeyEvent') {
+          order.push(`key:${params.type}:${params.key}`)
+        }
+        return originalSend(method, params)
+      })
+      return client
+    })
+
+    const hostA = createBrowserHost({
+      sessionId: 'user-browser',
+      detectBrowser: () => ({ available: true, mode: 'launch', executablePath: '/usr/bin/chrome' }),
+      launchBrowser: harness.launchBrowser,
+      createCdpClient,
+      resolveHost: async () => [{ address: '93.184.216.34' }],
+      idleTimeoutMs: 0,
+    })
+    const hostB = createBrowserHost({
+      sessionId: 'agent-browser:s1',
+      detectBrowser: () => ({ available: true, mode: 'launch', executablePath: '/usr/bin/chrome' }),
+      launchBrowser: harness.launchBrowser,
+      createCdpClient,
+      resolveHost: async () => [{ address: '93.184.216.34' }],
+      idleTimeoutMs: 0,
+    })
+
+    const unsubA = hostA.subscribe(() => {})
+    const unsubB = hostB.subscribe(() => {})
+    await hostA.navigateManual('https://a.example/')
+    await hostB.navigateManual('https://b.example/')
+
+    const cdpA = harness.sessions[0]
+    const bringToFrontBefore = cdpA.calls.filter((c) => c.method === 'Page.bringToFront').length
+
+    // 连续并发派发 mousePressed（慢返回）-> mouseReleased -> insertText -> key，必须严格 FIFO 且先 bringToFront
+    const p1 = hostA.dispatchMouse({ type: 'mousePressed', x: 100, y: 80, button: 'left', buttons: 1, clickCount: 1 })
+    const p2 = hostA.dispatchMouse({ type: 'mouseReleased', x: 100, y: 80, button: 'left', buttons: 0, clickCount: 1 })
+    const p3 = hostA.insertText('你好')
+    const p4 = hostA.dispatchKey({ type: 'rawKeyDown', key: 'a', code: 'KeyA', modifiers: 2, commands: ['selectAll', 'dangerousCmd'] })
+
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(order).toEqual(['mousePressed:start'])
+    releaseFirstMouse?.()
+    await Promise.all([p1, p2, p3, p4])
+
+    expect(order).toEqual(['mousePressed:start', 'mousePressed:end', 'mouseReleased', 'insertText:你好', 'key:rawKeyDown:a'])
+    expect(cdpA.calls.filter((c) => c.method === 'Page.bringToFront').length).toBe(bringToFrontBefore + 1)
+
+    const keyCall = cdpA.calls.find((c) => c.method === 'Input.dispatchKeyEvent' && c.params.key === 'a')
+    expect(keyCall?.params.commands).toEqual(['selectAll'])
+
+    // 当 hostB 再次抢走前台焦点后，回到 hostA 直接 insertText 也应自动补发 Page.bringToFront
+    await hostB.dispatchMouse({ type: 'mousePressed', x: 10, y: 10, button: 'left', buttons: 1, clickCount: 1 })
+    const bringCountBeforeTypeBack = cdpA.calls.filter((c) => c.method === 'Page.bringToFront').length
+    await hostA.insertText('回写')
+    expect(cdpA.calls.filter((c) => c.method === 'Page.bringToFront').length).toBe(bringCountBeforeTypeBack + 1)
+
+    unsubA()
+    unsubB()
+    await hostA.dispose()
+    await hostB.dispose()
+  })
 })

@@ -941,12 +941,6 @@ html.dark {
     background: transparent !important;
   }
 
-  [data-mobile-sidebar="true"] .quickforge-mobile-mode-track {
-    border: 0 !important;
-    background: var(--qf-glass-well-bg) !important;
-    box-shadow: var(--qf-glass-well-shadow);
-  }
-
   [data-mobile-sidebar="true"] .quickforge-mobile-drawer-action {
     border: 1px solid var(--qf-glass-border) !important;
     box-shadow: var(--qf-glass-shadow-sm);

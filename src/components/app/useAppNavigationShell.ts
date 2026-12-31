@@ -208,6 +208,21 @@ export function buildSidebarViewProps({
   }
 
   const mobileSidebarActions = {
+    botShell: {
+      ...botWorkspace.botShell,
+      onSelect: (bot: Parameters<typeof botWorkspace.botShell.onSelect>[0]) => {
+        mobileSidebar.closeMobileSidebar()
+        botWorkspace.botShell.onSelect(bot)
+      },
+      onOpenSettings: (bot: Parameters<typeof botWorkspace.botShell.onOpenSettings>[0]) => {
+        mobileSidebar.closeMobileSidebar()
+        botWorkspace.botShell.onOpenSettings(bot)
+      },
+      onStartNew: () => {
+        mobileSidebar.closeMobileSidebar()
+        botWorkspace.botShell.onStartNew()
+      },
+    },
     onSelectProjectDirectory: remoteClient ? undefined : () => {
       mobileSidebar.closeMobileSidebar()
       projectState.selectProjectDirectory()

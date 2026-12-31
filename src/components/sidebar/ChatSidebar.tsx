@@ -20,7 +20,7 @@ import { SidebarPinnedSection } from './chat-sidebar/SidebarPinnedSection'
 import { SidebarProjectsSection } from './chat-sidebar/SidebarProjectsSection'
 import { SidebarConversationsSection } from './chat-sidebar/SidebarConversationsSection'
 import { SidebarOverlays } from './chat-sidebar/SidebarOverlays'
-import { BotSidebarList } from '../bots/BotSidebarList'
+import { BotCollapsedRail, BotSidebarList } from '../bots/BotSidebarList'
 import { useSidebarResize } from './chat-sidebar/useSidebarResize'
 import { useSidebarSessionDisplay } from './chat-sidebar/useSidebarSessionDisplay'
 import { useSidebarInteractions } from './chat-sidebar/useSidebarInteractions'
@@ -97,9 +97,11 @@ export const ChatSidebar = memo(function ChatSidebar({
 
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
   const projectsCollapsed = useUIStore((s) => s.projectsCollapsed)
+  const botsCollapsed = useUIStore((s) => s.botsCollapsed)
   const pinnedCollapsed = useUIStore((s) => s.pinnedCollapsed)
   const conversationsCollapsed = useUIStore((s) => s.conversationsCollapsed)
   const storeToggleProjectsCollapsed = useUIStore((s) => s.toggleProjectsCollapsed)
+  const toggleBotsCollapsed = useUIStore((s) => s.toggleBotsCollapsed)
   const togglePinnedCollapsed = useUIStore((s) => s.togglePinnedCollapsed)
   const storeToggleConversationsCollapsed = useUIStore((s) => s.toggleConversationsCollapsed)
   const setSidebarOpen = useUIStore((s) => s.setSidebarOpen)
@@ -242,6 +244,7 @@ export const ChatSidebar = memo(function ChatSidebar({
     disabled: isMobile,
   })
 
+  const botsVisuallyCollapsed = botsCollapsed || isSectionDragging
   const projectsVisuallyCollapsed = projectsCollapsed || isSectionDragging
   const conversationsVisuallyCollapsed = conversationsCollapsed || isSectionDragging
 
@@ -295,137 +298,148 @@ export const ChatSidebar = memo(function ChatSidebar({
         onOpenGlobalSkills={onOpenGlobalSkills}
         onOpenMcp={onOpenMcp}
         onOpenAgents={onOpenAgents}
-        botMode={botShell?.mode ?? false}
-        onToggleBotMode={botShell?.onToggleMode ?? (() => {})}
-        onStartNewBot={botShell?.onStartNew ?? (() => {})}
       />
 
       {effectiveSidebarOpen ? (
         <div ref={sidebarScrollViewportRef} className="min-h-0 flex-1 overflow-y-auto">
-          {botShell?.mode ? (
-            <BotSidebarList
-              sidebarOpen={effectiveSidebarOpen}
-              bots={botShell.bots}
-              activeBotId={botShell.activeBotId}
-              loading={botShell.loading}
-              error={botShell.error}
-              onSelectBot={botShell.onSelect}
-              onOpenBotSettings={botShell.onOpenSettings}
-              onWakeBot={botShell.onWake}
-              onReorderBots={botShell.onReorder}
+          {pinnedSessionItems.length > 0 ? (
+            <SidebarPinnedSection
+              pinnedSessionItems={pinnedSessionItems}
+              pinnedCollapsed={pinnedCollapsed}
+              pinnedHasMore={pinnedHasMore}
+              pinnedLoading={pinnedLoading}
+              suppressSectionHeaderClickRef={suppressSectionHeaderClickRef}
+              onTogglePinnedCollapsed={onTogglePinnedCollapsed}
+              onLoadMorePinned={onLoadMorePinned}
+              sessionRowProps={interactions.sessionRowProps}
             />
-          ) : (
-            <>
-              {pinnedSessionItems.length > 0 ? (
-                <SidebarPinnedSection
-                  pinnedSessionItems={pinnedSessionItems}
-                  pinnedCollapsed={pinnedCollapsed}
-                  pinnedHasMore={pinnedHasMore}
-                  pinnedLoading={pinnedLoading}
-                  suppressSectionHeaderClickRef={suppressSectionHeaderClickRef}
-                  onTogglePinnedCollapsed={onTogglePinnedCollapsed}
-                  onLoadMorePinned={onLoadMorePinned}
-                  sessionRowProps={interactions.sessionRowProps}
-                />
-              ) : null}
-              <DndContext
-                sensors={sectionSensors}
-                collisionDetection={closestCenter}
-                onDragStart={handleSectionDragStart}
-                onDragEnd={handleSectionDragEnd}
-                onDragCancel={finishSectionDrag}
-                measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-                modifiers={[restrictSectionDragToViewport]}
-                autoScroll={false}
+          ) : null}
+          <DndContext
+            sensors={sectionSensors}
+            collisionDetection={closestCenter}
+            onDragStart={handleSectionDragStart}
+            onDragEnd={handleSectionDragEnd}
+            onDragCancel={finishSectionDrag}
+            measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+            modifiers={[restrictSectionDragToViewport]}
+            autoScroll={false}
+          >
+            <SortableContext items={sectionOrder.map(sidebarSectionDndId)} strategy={verticalListSortingStrategy}>
+              <div
+                ref={sectionsDragBoundaryRef}
+                className="flex flex-col"
+                data-dragging-section={draggingSectionId}
               >
-                <SortableContext items={sectionOrder.map(sidebarSectionDndId)} strategy={verticalListSortingStrategy}>
-                  <div
-                    ref={sectionsDragBoundaryRef}
-                    className="flex flex-col"
-                    data-dragging-section={draggingSectionId}
+                {sectionOrder.map((sectionId) => (
+                  <SortableSidebarSection
+                    key={sectionId}
+                    id={sectionId}
                   >
-                    {sectionOrder.map((sectionId) => (
-                      <SortableSidebarSection
-                        key={sectionId}
-                        id={sectionId}
-                      >
-                        {(dragHandle) => sectionId === 'projects' ? (
-                          <SidebarProjectsSection
-                            dragHandle={dragHandle}
-                            sidebarOpen={effectiveSidebarOpen}
-                            isMobile={isMobile}
-                            projects={projects}
-                            projectIds={projectIds}
-                            expandedProjectIds={expandedProjectIds}
-                            activeProject={activeProject}
-                            selectingProject={selectingProject}
-                            sessionViewMode={sessionViewMode}
-                            sessionSortMode={sessionSortMode}
-                            isSectionDragging={isSectionDragging}
-                            projectsVisuallyCollapsed={projectsVisuallyCollapsed}
-                            isProjectDragging={isProjectDragging}
-                            viewSortMenuOpen={interactions.viewSortMenuOpen}
-                            projectMenuId={interactions.projectMenuId}
-                            deletingProjectId={interactions.deletingProjectId}
-                            projectDeleteCollapseClass={projectDeleteCollapseClass}
-                            projectDeleteRowExitClass={projectDeleteRowExitClass}
-                            timelineSessions={timelineSessions}
-                            visibleTimelineSessions={visibleTimelineSessions}
-                            timelineVisibleCount={timelineVisibleCount}
-                            projectTimelineHasMore={projectTimelineHasMore}
-                            projectTimelineLoading={projectTimelineLoading}
-                            projectTimelineAppending={projectTimelineAppending}
-                            projectVisibleCounts={projectVisibleCounts}
-                            projectsDragBoundaryRef={projectsDragBoundaryRef}
-                            suppressSectionHeaderClickRef={suppressSectionHeaderClickRef}
-                            suppressProjectRowClickRef={suppressProjectRowClickRef}
-                            sensors={sensors}
-                            restrictProjectDragToViewport={restrictProjectDragToViewport}
-                            canAutoScrollProjectsViewport={canAutoScrollProjectsViewport}
-                            sessionsForProject={sessionsForProject}
-                            projectHasMore={projectHasMore}
-                            projectLoading={projectLoading}
-                            projectAppending={projectAppending}
-                            projectLoaded={projectLoaded}
-                            toggleProjectsCollapsed={toggleProjectsCollapsed}
-                            toggleAllProjectsExpanded={toggleAllProjectsExpanded}
-                            toggleProjectExpanded={toggleProjectExpanded}
-                            showMoreTimelineSessions={showMoreTimelineSessions}
-                            showMoreProjectSessions={showMoreProjectSessions}
-                            openViewSortMenu={interactions.openViewSortMenu}
-                            openProjectMenu={interactions.openProjectMenu}
-                            onSelectProjectDirectory={isMobile ? undefined : onSelectProjectDirectory}
-                            onStartNewProjectChat={onStartNewProjectChat}
-                            handleDragStart={handleDragStart}
-                            handleDragEnd={handleDragEnd}
-                            finishProjectDrag={finishProjectDrag}
-                            sessionRowProps={interactions.sessionRowProps}
-                          />
-                        ) : (
-                          <SidebarConversationsSection
-                            dragHandle={dragHandle}
-                            sidebarOpen={effectiveSidebarOpen}
-                            conversationsVisuallyCollapsed={conversationsVisuallyCollapsed}
-                            globalSessions={globalSessions}
-                            visibleGlobalSessions={visibleGlobalSessions}
-                            globalVisibleCount={globalVisibleCount}
-                            globalHasMore={globalHasMore}
-                            globalAppending={globalAppending}
-                            sessionSortMode={sessionSortMode}
-                            suppressSectionHeaderClickRef={suppressSectionHeaderClickRef}
-                            toggleConversationsCollapsed={toggleConversationsCollapsed}
-                            showMoreGlobalSessions={showMoreGlobalSessions}
-                            onStartNewGlobalChat={onStartNewGlobalChat}
-                            sessionRowProps={interactions.sessionRowProps}
-                          />
-                        )}
-                      </SortableSidebarSection>
-                    ))}
-                  </div>
-                </SortableContext>
-              </DndContext>
-            </>
-          )}
+                    {(dragHandle) => sectionId === 'bots' ? (
+                      botShell ? (
+                        <BotSidebarList
+                          dragHandle={dragHandle}
+                          sidebarOpen={effectiveSidebarOpen}
+                          isMobile={isMobile}
+                          collapsed={botsCollapsed}
+                          visuallyCollapsed={botsVisuallyCollapsed}
+                          suppressSectionHeaderClickRef={suppressSectionHeaderClickRef}
+                          onToggleCollapsed={toggleBotsCollapsed}
+                          bots={botShell.bots}
+                          activeBotId={botShell.activeBotId}
+                          loading={botShell.loading}
+                          error={botShell.error}
+                          onSelectBot={botShell.onSelect}
+                          onOpenBotSettings={botShell.onOpenSettings}
+                          onWakeBot={botShell.onWake}
+                          onReorderBots={botShell.onReorder}
+                          onStartNewBot={botShell.onStartNew}
+                        />
+                      ) : null
+                    ) : sectionId === 'projects' ? (
+                      <SidebarProjectsSection
+                        dragHandle={dragHandle}
+                        sidebarOpen={effectiveSidebarOpen}
+                        isMobile={isMobile}
+                        projects={projects}
+                        projectIds={projectIds}
+                        expandedProjectIds={expandedProjectIds}
+                        activeProject={activeProject}
+                        selectingProject={selectingProject}
+                        sessionViewMode={sessionViewMode}
+                        sessionSortMode={sessionSortMode}
+                        isSectionDragging={isSectionDragging}
+                        projectsVisuallyCollapsed={projectsVisuallyCollapsed}
+                        isProjectDragging={isProjectDragging}
+                        viewSortMenuOpen={interactions.viewSortMenuOpen}
+                        projectMenuId={interactions.projectMenuId}
+                        deletingProjectId={interactions.deletingProjectId}
+                        projectDeleteCollapseClass={projectDeleteCollapseClass}
+                        projectDeleteRowExitClass={projectDeleteRowExitClass}
+                        timelineSessions={timelineSessions}
+                        visibleTimelineSessions={visibleTimelineSessions}
+                        timelineVisibleCount={timelineVisibleCount}
+                        projectTimelineHasMore={projectTimelineHasMore}
+                        projectTimelineLoading={projectTimelineLoading}
+                        projectTimelineAppending={projectTimelineAppending}
+                        projectVisibleCounts={projectVisibleCounts}
+                        projectsDragBoundaryRef={projectsDragBoundaryRef}
+                        suppressSectionHeaderClickRef={suppressSectionHeaderClickRef}
+                        suppressProjectRowClickRef={suppressProjectRowClickRef}
+                        sensors={sensors}
+                        restrictProjectDragToViewport={restrictProjectDragToViewport}
+                        canAutoScrollProjectsViewport={canAutoScrollProjectsViewport}
+                        sessionsForProject={sessionsForProject}
+                        projectHasMore={projectHasMore}
+                        projectLoading={projectLoading}
+                        projectAppending={projectAppending}
+                        projectLoaded={projectLoaded}
+                        toggleProjectsCollapsed={toggleProjectsCollapsed}
+                        toggleAllProjectsExpanded={toggleAllProjectsExpanded}
+                        toggleProjectExpanded={toggleProjectExpanded}
+                        showMoreTimelineSessions={showMoreTimelineSessions}
+                        showMoreProjectSessions={showMoreProjectSessions}
+                        openViewSortMenu={interactions.openViewSortMenu}
+                        openProjectMenu={interactions.openProjectMenu}
+                        onSelectProjectDirectory={isMobile ? undefined : onSelectProjectDirectory}
+                        onStartNewProjectChat={onStartNewProjectChat}
+                        handleDragStart={handleDragStart}
+                        handleDragEnd={handleDragEnd}
+                        finishProjectDrag={finishProjectDrag}
+                        sessionRowProps={interactions.sessionRowProps}
+                      />
+                    ) : (
+                      <SidebarConversationsSection
+                        dragHandle={dragHandle}
+                        sidebarOpen={effectiveSidebarOpen}
+                        conversationsVisuallyCollapsed={conversationsVisuallyCollapsed}
+                        globalSessions={globalSessions}
+                        visibleGlobalSessions={visibleGlobalSessions}
+                        globalVisibleCount={globalVisibleCount}
+                        globalHasMore={globalHasMore}
+                        globalAppending={globalAppending}
+                        sessionSortMode={sessionSortMode}
+                        suppressSectionHeaderClickRef={suppressSectionHeaderClickRef}
+                        toggleConversationsCollapsed={toggleConversationsCollapsed}
+                        showMoreGlobalSessions={showMoreGlobalSessions}
+                        onStartNewGlobalChat={onStartNewGlobalChat}
+                        sessionRowProps={interactions.sessionRowProps}
+                      />
+                    )}
+                  </SortableSidebarSection>
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+        </div>
+      ) : botShell ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <BotCollapsedRail
+            bots={botShell.bots}
+            activeBotId={botShell.activeBotId}
+            onSelectBot={botShell.onSelect}
+            onStartNewBot={botShell.onStartNew}
+          />
         </div>
       ) : null}
 

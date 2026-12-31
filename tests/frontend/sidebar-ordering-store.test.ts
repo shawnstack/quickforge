@@ -30,7 +30,7 @@ describe('sidebarOrderingStore', () => {
   beforeEach(() => {
     vi.stubGlobal('localStorage', createLocalStorageMock())
     useSidebarOrderingStore.setState({
-      sidebarSectionOrder: ['projects', 'tasks'],
+      sidebarSectionOrder: ['bots', 'projects', 'tasks'],
       sidebarSessionViewMode: 'project',
       sidebarSessionSortMode: 'updatedAt',
     })
@@ -39,14 +39,14 @@ describe('sidebarOrderingStore', () => {
   it('handleSidebarSectionReorder 更新共享顺序并持久化', () => {
     useSidebarOrderingStore.getState().handleSidebarSectionReorder('projects', 'tasks')
 
-    expect(useSidebarOrderingStore.getState().sidebarSectionOrder).toEqual(['tasks', 'projects'])
-    expect(globalThis.localStorage.getItem(SIDEBAR_SECTION_ORDER_STORAGE_KEY)).toBe('["tasks","projects"]')
+    expect(useSidebarOrderingStore.getState().sidebarSectionOrder).toEqual(['bots', 'tasks', 'projects'])
+    expect(globalThis.localStorage.getItem(SIDEBAR_SECTION_ORDER_STORAGE_KEY)).toBe('["bots","tasks","projects"]')
   })
 
   it('非法/相同 id 的 reorder 不改变顺序', () => {
     useSidebarOrderingStore.getState().handleSidebarSectionReorder('tasks', 'tasks')
 
-    expect(useSidebarOrderingStore.getState().sidebarSectionOrder).toEqual(['projects', 'tasks'])
+    expect(useSidebarOrderingStore.getState().sidebarSectionOrder).toEqual(['bots', 'projects', 'tasks'])
   })
 
   it('setSidebarSessionViewMode 更新状态并持久化', () => {

@@ -636,7 +636,7 @@ React 类组件实现的错误边界，捕获子组件渲染错误并显示降�
 bot 是 QuickForge 里的「常驻伙伴」：一条永不重置的会话 + 自己的目录 + `MEMORY.md` + 可开关的心跳。本目录是它的前端外壳——侧栏列表、新建与设置对话框、接口与状态投影，以及 `mascot/` 吉祥物子系统。数据全部来自 `/api/bots*` 端点；侧栏那句「X 分钟前」的取值口径是 `lastActivityAt`（会话最后活动时间，用户直聊与心跳真醒都会更新），缺失时回退 `heartbeat.lastWakeAt`（只在整跳心跳跑完时才写）。
 
 - `bots/bots-data.ts` (385 行) # bot 的前端数据层：类型（`BotHeartbeat` / `BotMascot` 含 `shape`/`topper`/`catAccessory`/`deskbotAccessory` / `BotSummary` / `BotPatch`）、`/api/bots*` 全套请求（fetch / create 含可选初始 mascot / patch / reorder / delete / wake / feed / ensureBotSessionOpen / openBotWorkspace / memory 读写）、心跳间隔拆分 `splitHeartbeatInterval`，以及状态投影 `botStatusSummary` + `formatBotAwakeAgo`（「X 分钟前」优先 `lastActivityAt`，缺失回退 `heartbeat.lastWakeAt`）
-- `bots/BotSidebarList.tsx` (263 行) # 侧栏 bot 列表：复用普通会话行样式，接 dnd-kit 拖拽排序（落到 `reorderBots`），行首小吉祥物（`quietIdle` 待机静止）+ 状态文本
+- `bots/BotSidebarList.tsx` (500 行) # 侧栏 Bots 一级原生分区（可折叠、可顶层拖拽排序、默认展示前 3 只并渐进展开、行内 dnd-kit 排序）与桌面收起态 `BotCollapsedRail` 快捷头像列
 - `bots/BotReflectionSection.tsx` # 心跳下的「自省」分区：独立定时开关、本地时间、自动合并重复记忆、手动深度自省，查看分页报告、受限资料和前后快照。没有审批入口，保留按版本恢复；记忆编辑器刷新不覆盖未保存草稿。
 - `bots/BotDialogs.tsx` (443 行) # 新建 bot 与 bot 设置两个对话框：名称 / 项目、心跳开关与间隔（含「到点必醒」`alwaysWake`）、吉祥物外观（顶栏 44px 预览 + 68px 可试玩小橱窗与 7 状态试播 / 4 形态实时预览卡片 / 软团子顶饰 + 小猫样式 + 小机宠款式胶囊 / 预设色板中英文名 / 身体色 / 眼睛色或小机宠屏幕光色 / 是否动 / `showOnComposer`，含防抖卸载补写）、`MEMORY.md` 编辑（`fetchBotMemory` / `saveBotMemory`）；两个弹层的 `aria-modal` 都兑现成共享钩子——焦点锁卡片（`useDialogFocusTrap`）、背景隔离从**遮罩**起算（`useModalIsolation`，遮罩里的 `inset-0` 关闭热区不能被 `inert`）
 - `bots/BotMascotAppearanceControls.tsx` (183 行) # 助手形象外观选择器：4 形态实时预览卡片（34px 静态 `BotMascot`）、按形态条件渲染的饰件胶囊（`mochi` 顶饰 / `cat` 样式 / `deskbot` 款式）、8 组预设色板（`MASCOT_PALETTES` + 中英文名）与身体色 / 眼睛色（`deskbot` 为屏幕光色）自定义取色器；由 `bots/BotDialogs.tsx` 在 bot 设置对话框内挂载并接入 `scheduleMascotSave`

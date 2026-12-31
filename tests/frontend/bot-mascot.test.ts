@@ -429,9 +429,7 @@ describe('BotMascot 设计评审回归项', () => {
 
     const sidebarListSource = readRepoFile('src/components/bots/BotSidebarList.tsx')
     expect(sidebarListSource).toContain('quietIdle')
-
-    const headerNavSource = readRepoFile('src/components/sidebar/chat-sidebar/SidebarHeaderNav.tsx')
-    expect(headerNavSource).toContain('<BotMascot size={18} look={{ animated: false }}')
+    expect(sidebarListSource.match(/quietIdle/g)?.length).toBeGreaterThanOrEqual(2)
   })
 
   it('深浅主题对比度兜底：球体微描边 + 按亮度设置 data-body-tone + 轻语微气泡语义色', () => {

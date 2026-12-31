@@ -53,33 +53,24 @@ describe('bot 语境不展示项目与分支', () => {
     expect(appSource).toContain("const emptyStateProject = agentManager.chatScope === 'project' && !botMode && !isBotProject(agentManager.currentToolProject)")
   })
 
-  it('切进 bot 模式先刷新再自动打开第一个 bot', () => {
-    expect(botWorkspaceSource).toContain('const toggleBotMode = useCallback(async () => {')
-    expect(botWorkspaceSource).toContain('const list = bots.length > 0 ? bots : await refreshBots()')
-    expect(botWorkspaceSource).toContain('if (!belongsToBot && first) await openBotSession(first)')
+  it('侧栏同屏常驻加载 bots 并在主机热切换时用代次守卫隔离旧响应', () => {
+    expect(botWorkspaceSource).not.toContain('if (!botMode) return')
+    expect(botWorkspaceSource).toContain('const activeLanHost = useActiveLanHost()')
     expect(botWorkspaceSource).toContain('const refreshBots = useCallback(async (): Promise<BotSummary[]> => {')
+    expect(botWorkspaceSource).toContain('if (hostChanged) {')
   })
 })
 
-describe('退出 bot 模式不把 bot 的对话留在主区', () => {
-  const exitEffect = botWorkspaceSource.slice(
-    botWorkspaceSource.indexOf('const previousBotModeRef = useRef(botMode)'),
-    botWorkspaceSource.indexOf('const openNewBotDialog = useCallback('),
-  )
-
-  it('当前会话属于某个 bot 时落到新对话空态', () => {
-    expect(exitEffect).toContain('if (!wasBotMode || botMode || needsModelSetup) return')
-    expect(exitEffect).toContain('if (bots.some((bot) => bot.sessionId === currentBotSessionId)) startNewDefaultSession()')
+describe('从 Bot 会话切回普通会话或新对话时不丢上下文', () => {
+  it('不再通过退出 botMode 反向补偿强跳新对话空态', () => {
+    expect(botWorkspaceSource).not.toContain('previousBotModeRef')
+    expect(botWorkspaceSource).not.toContain('toggleBotMode')
   })
 
-  it('补偿延后一个任务执行，避免 effect 内同步 setState', () => {
-    expect(exitEffect).toContain('const timer = setTimeout(() => {')
-    expect(exitEffect).toContain('clearTimeout(timer)')
-    const toggleBody = botWorkspaceSource.slice(
-      botWorkspaceSource.indexOf('const toggleBotMode = useCallback('),
-      botWorkspaceSource.indexOf('const previousBotModeRef = useRef(botMode)'),
-    )
-    expect(toggleBody).toContain('if (!next) return')
+  it('新建对话与切换普通会话主动同步退出 botMode', () => {
+    const controllerSource = readFileSync(new URL('../../src/components/app/useAppSessionController.ts', import.meta.url), 'utf8')
+    expect(newChatStateSource).toContain('if (uiState.botMode) uiState.setBotMode(false)')
+    expect(controllerSource).toContain('syncSidebarModeToSession(sessionId, botsRef.current, useUIStore)')
   })
 })
 

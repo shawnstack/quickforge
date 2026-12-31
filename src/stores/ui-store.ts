@@ -16,6 +16,7 @@ interface UIStore {
   mobileSidebarOpen: boolean
   sidebarWidth: number
   projectsCollapsed: boolean
+  botsCollapsed: boolean
   pinnedCollapsed: boolean
   conversationsCollapsed: boolean
   skillsDialog: SkillsDialogRequest | undefined
@@ -39,6 +40,7 @@ interface UIStore {
   setMobileSidebarOpen: Dispatch<SetStateAction<boolean>>
   setSidebarWidth: Dispatch<SetStateAction<number>>
   setProjectsCollapsed: Dispatch<SetStateAction<boolean>>
+  setBotsCollapsed: Dispatch<SetStateAction<boolean>>
   setPinnedCollapsed: Dispatch<SetStateAction<boolean>>
   setConversationsCollapsed: Dispatch<SetStateAction<boolean>>
   setSkillsDialog: Dispatch<SetStateAction<SkillsDialogRequest | undefined>>
@@ -60,6 +62,7 @@ interface UIStore {
   setBotMode: Dispatch<SetStateAction<boolean>>
 
   toggleProjectsCollapsed: () => void
+  toggleBotsCollapsed: () => void
   togglePinnedCollapsed: () => void
   toggleConversationsCollapsed: () => void
 
@@ -95,6 +98,7 @@ export const useUIStore = create<UIStore>((set) => ({
   mobileSidebarOpen: false,
   sidebarWidth: 320,
   projectsCollapsed: false,
+  botsCollapsed: false,
   pinnedCollapsed: false,
   conversationsCollapsed: false,
   skillsDialog: undefined,
@@ -122,6 +126,8 @@ export const useUIStore = create<UIStore>((set) => ({
     set((s) => ({ sidebarWidth: typeof value === 'function' ? value(s.sidebarWidth) : value })),
   setProjectsCollapsed: (value) =>
     set((s) => ({ projectsCollapsed: typeof value === 'function' ? value(s.projectsCollapsed) : value })),
+  setBotsCollapsed: (value) =>
+    set((s) => ({ botsCollapsed: typeof value === 'function' ? value(s.botsCollapsed) : value })),
   setPinnedCollapsed: (value) =>
     set((s) => ({ pinnedCollapsed: typeof value === 'function' ? value(s.pinnedCollapsed) : value })),
   setConversationsCollapsed: (value) =>
@@ -172,6 +178,7 @@ export const useUIStore = create<UIStore>((set) => ({
     set((s) => ({ botMode: typeof value === 'function' ? value(s.botMode) : value })),
 
   toggleProjectsCollapsed: () => set((s) => ({ projectsCollapsed: !s.projectsCollapsed })),
+  toggleBotsCollapsed: () => set((s) => ({ botsCollapsed: !s.botsCollapsed })),
   togglePinnedCollapsed: () => set((s) => ({ pinnedCollapsed: !s.pinnedCollapsed })),
   toggleConversationsCollapsed: () => set((s) => ({ conversationsCollapsed: !s.conversationsCollapsed })),
 

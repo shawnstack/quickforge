@@ -57,13 +57,13 @@ afterEach(() => {
 })
 
 describe('移动抽屉', () => {
-  it('搜索框打开已有搜索，新对话和模式切换仍然独立可用', () => {
+  it('搜索框、新对话与关闭按钮独立可用，不再渲染顶部模式切换滑块', () => {
     const onOpenSearch = vi.fn()
     const onStartNewDefaultChat = vi.fn()
-    const onToggleBotMode = vi.fn()
+    const onToggleSidebar = vi.fn()
     const { host, unmount } = mount(createElement(SidebarHeaderNav, {
-      sidebarOpen: true, isMobile: true, botMode: false, onOpenSearch, onStartNewDefaultChat, onToggleBotMode,
-      onToggleSidebar: vi.fn(), onStartNewBot: vi.fn(), onOpenAgents: vi.fn(), onOpenScheduledTasks: vi.fn(),
+      sidebarOpen: true, isMobile: true, onOpenSearch, onStartNewDefaultChat, onToggleSidebar,
+      onOpenAgents: vi.fn(), onOpenScheduledTasks: vi.fn(),
       onOpenMcp: vi.fn(), onOpenGlobalSkills: vi.fn(),
     }))
     try {
@@ -74,10 +74,9 @@ describe('移动抽屉', () => {
       expect(onStartNewDefaultChat).not.toHaveBeenCalled()
       host.querySelector<HTMLButtonElement>('[aria-label="startNewChat"]')!.click()
       expect(onStartNewDefaultChat).toHaveBeenCalledOnce()
-      host.querySelector<HTMLButtonElement>('[aria-pressed="true"]')!.click()
-      expect(onToggleBotMode).not.toHaveBeenCalled()
-      host.querySelector<HTMLButtonElement>('[aria-pressed="false"]')!.click()
-      expect(onToggleBotMode).toHaveBeenCalledOnce()
+      host.querySelector<HTMLButtonElement>('[aria-label="close"]')!.click()
+      expect(onToggleSidebar).toHaveBeenCalledOnce()
+      expect(host.querySelector('[aria-pressed]')).toBeNull()
     } finally {
       unmount()
     }

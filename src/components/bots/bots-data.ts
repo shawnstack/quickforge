@@ -386,7 +386,6 @@ export function botStatusSummary(bot: BotSummary, now = Date.now()): BotStatusSu
 }
 
 export type BotSidebarProps = {
-  mode: boolean
   bots: BotSummary[]
   activeBotId?: string
   loading?: boolean
@@ -395,6 +394,5 @@ export type BotSidebarProps = {
   onOpenSettings: (bot: BotSummary) => void
   onWake: (bot: BotSummary) => void
   onReorder?: (orderedIds: string[]) => void
-  onToggleMode: () => void
   onStartNew: () => void
 }

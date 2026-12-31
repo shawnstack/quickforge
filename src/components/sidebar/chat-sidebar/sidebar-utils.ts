@@ -29,7 +29,7 @@ export function sidebarSectionIdFromDndId(value: string | number): SidebarSectio
   const id = String(value)
   if (!id.startsWith(sidebarSectionDndIdPrefix)) return undefined
   const sectionId = id.slice(sidebarSectionDndIdPrefix.length)
-  return sectionId === 'projects' || sectionId === 'tasks' ? sectionId : undefined
+  return sectionId === 'bots' || sectionId === 'projects' || sectionId === 'tasks' ? sectionId : undefined
 }
 
 export function getSidebarMaxWidth() {

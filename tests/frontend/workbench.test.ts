@@ -17,7 +17,7 @@ describe('工作台入口与文案契约', () => {
   })
 
   it('左上角品牌 icon 与展开态的收起按钮都绑 onToggleSidebar，且没有展开按钮与工作台入口', () => {
-    expect(headerNavSource.match(/<QuickForgeBrandIcon/g)?.length).toBe(2)
+    expect(headerNavSource.match(/<QuickForgeBrandIcon/g)?.length).toBe(3)
     expect(headerNavSource).toContain('onClick={onToggleSidebar}')
     expect(headerNavSource).toContain('<PanelLeft className="size-4" />')
     expect(headerNavSource).not.toContain('PanelLeftOpen')

@@ -7,6 +7,7 @@ import { t } from '@/lib/i18n'
 import type { AppTextKey } from '@/lib/i18n'
 import { pickNewChatGreetingKey } from '@/lib/new-chat-greeting'
 import type { ProjectInfo } from '@/lib/types'
+import { useUIStore } from '@/stores/ui-store'
 
 export type StartNewChatResult = 'cancelled' | 'reused' | 'created'
 
@@ -58,6 +59,8 @@ export function useNewChatEmptyState<TAgent extends NewChatAgentLike>(context: {
     setTaskLauncherAgent(null)
   }, [taskLauncherIntent])
   const runNewChatWithLauncher = useCallback(async (start: () => Promise<StartNewChatResult>, explicit = true) => {
+    const uiState = useUIStore.getState()
+    if (uiState.botMode) uiState.setBotMode(false)
     const version = taskLauncherIntent.begin()
     const result = await start()
     const startedAgent = agentRef.current

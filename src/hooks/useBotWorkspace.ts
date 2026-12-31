@@ -15,6 +15,7 @@ import { containsPraise } from '@/components/bots/mascot/use-mascot-actions'
 import { useMascotState } from '@/components/bots/mascot/use-mascot-state'
 import { showAlert } from '@/components/ui/confirm-dialog'
 import { t } from '@/lib/i18n'
+import { useActiveLanHost } from '@/lib/lan-host-context'
 import { logger } from '@/lib/logger'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -31,12 +32,11 @@ type BotAgentLike = {
 
 const BOTS_POLL_MS = 30_000
 
-/** bot 模式的工作区状态（原 MainApp 内联的 bot 块）。
+/** Bot 工作区状态：
  *
- *  一个 bot = 一条持久会话 + 一个独占目录。侧栏换成 bot 列表，主区仍然
- *  复用普通会话视图；这里收拢 bot 列表的加载 / 增删改 / 拖动排序 / 催醒、
- *  bot 模式切换（进模式自动打开第一个 bot、退模式反向补偿落到新对话
- *  空态）与主区吉祥物的状态派生。
+ *  一个 bot = 一条持久会话 + 一个独占目录。Bots 作为侧栏一级分区常驻显示，
+ *  这里收拢 bot 列表的常驻加载 / 轮询 / 局域网主机热切换隔离 / 增删改 / 拖动排序 / 催醒，
+ *  以及主区 Bot 吉祥物的状态派生。
  */
 export function useBotWorkspace(context: {
   needsModelSetup: boolean
@@ -45,10 +45,13 @@ export function useBotWorkspace(context: {
   completedSessionIds: ReadonlySet<string>
   startNewDefaultSession: () => void
 }) {
-  const { needsModelSetup, currentSessionId, agent, completedSessionIds, startNewDefaultSession } = context
+  const { currentSessionId, agent, completedSessionIds, startNewDefaultSession } = context
 
   const botMode = useUIStore((s) => s.botMode)
   const setBotMode = useUIStore((s) => s.setBotMode)
+  const activeLanHost = useActiveLanHost()
+  const activeHostKey = activeLanHost?.id ?? 'local'
+  const lastHostKeyRef = useRef(activeHostKey)
   const [bots, setBots] = useState<BotSummary[]>([])
   const [botsLoading, setBotsLoading] = useState(true)
   const [botsError, setBotsError] = useState<string | null>(null)
@@ -72,19 +75,28 @@ export function useBotWorkspace(context: {
       if (botsSeqRef.current === seq) setBotsError(error instanceof Error ? error.message : String(error))
       return []
     } finally {
-      setBotsLoading(false)
+      if (botsSeqRef.current === seq) setBotsLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    if (!botMode) return
+    const hostChanged = lastHostKeyRef.current !== activeHostKey
+    lastHostKeyRef.current = activeHostKey
+    // 切换局域网主机时递增代次丢弃旧主机在途响应，清空旧列表后再拉取目标主机的 bots。
+    if (hostChanged) {
+      botsSeqRef.current += 1
+      setBots([])
+      setBotsError(null)
+      setBotsLoading(true)
+      setBotSettings(null)
+    }
     const timer = setTimeout(() => { void refreshBots() }, 0)
     const poll = window.setInterval(() => { void refreshBots() }, BOTS_POLL_MS)
     return () => {
       clearTimeout(timer)
       window.clearInterval(poll)
     }
-  }, [botMode, refreshBots])
+  }, [activeHostKey, refreshBots])
 
   const openBotSession = useCallback(async (bot: BotSummary) => {
     try {
@@ -94,28 +106,6 @@ export function useBotWorkspace(context: {
       void showAlert(error instanceof Error ? error.message : t('sessionNotFound'))
     }
   }, [])
-
-  const toggleBotMode = useCallback(async () => {
-    const next = !useUIStore.getState().botMode
-    setBotMode(next)
-    if (!next) return
-    const list = bots.length > 0 ? bots : await refreshBots()
-    const belongsToBot = list.some((bot) => bot.sessionId && bot.sessionId === currentSessionId)
-    const first = list.find((bot) => bot.sessionId)
-    if (!belongsToBot && first) await openBotSession(first)
-  }, [setBotMode, bots, refreshBots, openBotSession, currentSessionId])
-
-  const previousBotModeRef = useRef(botMode)
-  useEffect(() => {
-    const wasBotMode = previousBotModeRef.current
-    previousBotModeRef.current = botMode
-    if (!wasBotMode || botMode || needsModelSetup) return
-    const timer = setTimeout(() => {
-      const currentBotSessionId = currentSessionId
-      if (bots.some((bot) => bot.sessionId === currentBotSessionId)) startNewDefaultSession()
-    }, 0)
-    return () => clearTimeout(timer)
-  }, [botMode, needsModelSetup, bots, currentSessionId, startNewDefaultSession])
 
   const openNewBotDialog = useCallback(() => {
     setNewBotError(null)
@@ -141,6 +131,7 @@ export function useBotWorkspace(context: {
       botsSeqRef.current += 1
       setBots((previous) => [...previous, bot])
       setNewBotOpen(false)
+      useUIStore.getState().setBotsCollapsed(false)
       setBotMode(true)
       void openBotSession(bot)
     } catch (error) {
@@ -223,7 +214,6 @@ export function useBotWorkspace(context: {
   )
 
   const botShell = useMemo(() => ({
-    mode: botMode,
     bots,
     activeBotId,
     loading: botsLoading,
@@ -232,10 +222,8 @@ export function useBotWorkspace(context: {
     onOpenSettings: setBotSettings,
     onWake: handleWakeBot,
     onReorder: handleReorderBots,
-    onToggleMode: toggleBotMode,
     onStartNew: openNewBotDialog,
   }), [
-    botMode,
     bots,
     activeBotId,
     botsLoading,
@@ -243,7 +231,6 @@ export function useBotWorkspace(context: {
     openBotSession,
     handleWakeBot,
     handleReorderBots,
-    toggleBotMode,
     openNewBotDialog,
   ])
 

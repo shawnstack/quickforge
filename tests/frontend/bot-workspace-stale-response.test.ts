@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotSummary } from '@/components/bots/bots-data'
 import * as botsData from '@/components/bots/bots-data'
 import { useBotWorkspace } from '@/hooks/useBotWorkspace'
+import { switchActiveLanHost } from '@/lib/lan-host-context'
 import { useUIStore } from '@/stores/ui-store'
 
 function makeBot(overrides: Partial<BotSummary> = {}): BotSummary {
@@ -168,6 +169,70 @@ describe('useBotWorkspace 刷新响应时序', () => {
       expect(fetchBotsSpy).toHaveBeenCalledTimes(1)
     } finally {
       await act(async () => root.unmount())
+      useUIStore.setState({ botMode: prevBotMode })
+    }
+  })
+
+  it('非 botMode 常驻加载并在切换局域网主机时丢弃旧主机慢响应', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const prevBotMode = useUIStore.getState().botMode
+    useUIStore.setState({ botMode: false })
+    switchActiveLanHost(null)
+
+    let snapshot: ReturnType<typeof useBotWorkspace> | null = null
+    function Harness() {
+      snapshot = useBotWorkspace({
+        needsModelSetup: false,
+        currentSessionId: undefined,
+        agent: null,
+        completedSessionIds: emptyCompleted,
+        startNewDefaultSession: () => {},
+      })
+      return null
+    }
+
+    const hostAStale = deferred<BotSummary[]>()
+    const hostBFresh = deferred<BotSummary[]>()
+    const fetchBotsSpy = vi.spyOn(botsData, 'fetchBots')
+      .mockImplementationOnce(() => hostAStale.promise)
+      .mockImplementationOnce(() => hostBFresh.promise)
+    const botIds = () => (snapshot?.botShell.bots ?? []).map((bot) => bot.id)
+
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+
+    try {
+      await act(async () => { root.render(createElement(Harness)) })
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)) })
+      expect(fetchBotsSpy).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        switchActiveLanHost({
+          id: 'peer-mac',
+          peerInstanceId: 'inst-mac',
+          name: 'MacBook',
+          baseUrl: 'http://192.168.1.8:4800',
+        })
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      })
+      expect(fetchBotsSpy).toHaveBeenCalledTimes(2)
+      expect(botIds()).toEqual([])
+
+      await act(async () => {
+        hostBFresh.resolve([botC])
+        await flush()
+      })
+      expect(botIds()).toEqual(['bot-c'])
+
+      await act(async () => {
+        hostAStale.resolve([botA, botB])
+        await flush()
+      })
+      expect(botIds()).toEqual(['bot-c'])
+    } finally {
+      await act(async () => root.unmount())
+      switchActiveLanHost(null)
       useUIStore.setState({ botMode: prevBotMode })
     }
   })

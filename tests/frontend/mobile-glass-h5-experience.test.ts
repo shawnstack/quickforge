@@ -83,7 +83,7 @@ describe('Mobile Apple frosted-glass H5 experience', () => {
     expect(headerSource).toContain('quickforge-mobile-glass-btn')
     expect(mobileHeaderControlsSource).toContain('quickforge-mobile-title-pill')
     expect(mobileHeaderControlsSource).toContain('quickforge-mobile-sheet-action')
-    expect(sidebarNavSource).toContain('quickforge-mobile-mode-track')
+    expect(sidebarNavSource).toContain('quickforge-mobile-drawer-search')
     expect(sidebarNavSource).toContain('quickforge-mobile-drawer-action')
   })
 

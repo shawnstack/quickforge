@@ -14,7 +14,7 @@ function nodes(tree: unknown): Node[] {
   return [node, ...nodes(node.props.children)]
 }
 
-function render(sidebarOpen: boolean, onToggleSidebar: () => void, botMode = false) {
+function render(sidebarOpen: boolean, onToggleSidebar: () => void) {
   return nodes(SidebarHeaderNav({
     sidebarOpen,
     onToggleSidebar,
@@ -24,9 +24,6 @@ function render(sidebarOpen: boolean, onToggleSidebar: () => void, botMode = fal
     onOpenGlobalSkills: () => {},
     onOpenMcp: () => {},
     onOpenAgents: () => {},
-    botMode,
-    onToggleBotMode: () => {},
-    onStartNewBot: () => {},
   }))
 }
 
@@ -45,14 +42,13 @@ function iconNames(nodes: Node[]) {
 }
 
 describe('侧栏顶部操作', () => {
-  it.each([true, false])('Bot 只保留新建入口，对话保留完整菜单（展开：%s）', (sidebarOpen) => {
-    const actions = (botMode: boolean) => render(sidebarOpen, vi.fn(), botMode)
+  it.each([true, false])('始终保留完整快捷菜单，不再因模式切换隐藏入口（展开：%s）', (sidebarOpen) => {
+    const actions = render(sidebarOpen, vi.fn())
       .filter((node) => node.type === 'button')
       .map((node) => node.props['aria-label'])
       .filter((label) => label && label !== 'toggleSidebar')
 
-    expect(actions(true)).toEqual(['newBot'])
-    expect(actions(false)).toEqual(['startNewChat', 'search', 'scheduledTasks', 'manageGlobalSkills', 'mcpServers', 'agentsTab'])
+    expect(actions).toEqual(['startNewChat', 'search', 'scheduledTasks', 'manageGlobalSkills', 'mcpServers', 'agentsTab'])
   })
 })
 

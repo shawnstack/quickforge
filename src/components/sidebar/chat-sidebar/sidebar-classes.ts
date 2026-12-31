@@ -22,11 +22,6 @@ export const iconSlotClass = 'inline-flex size-6 shrink-0 items-center justify-c
 export const iconButtonClass = `size-7 shrink-0 rounded-full transition-[background-color,color,box-shadow,opacity] duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out) ${sidebarHoverBgClass}`
 export const sectionActionButtonClass = `quickforge-sidebar-section-icon ${iconButtonClass} pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100`
 
-export const modeSwitcherTrackClass = 'mt-2 flex w-full items-center gap-0.5 rounded-lg border border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-muted/50 p-1'
-export const modeSwitcherOptionClass = 'flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent text-[13px] font-[450] leading-5 transition-[background-color,color,border-color,box-shadow] duration-(--quickforge-dur-fast) ease-(--quickforge-ease-out)'
-export const modeSwitcherOptionIdleClass = 'text-muted-foreground hover:text-foreground'
-export const modeSwitcherOptionActiveClass = 'border-[color-mix(in_oklab,var(--border)_75%,transparent)] bg-background text-foreground shadow-[0_1px_2px_rgb(15_23_42_/_0.05)]'
-
 export const actionOverlayBaseClass = 'pointer-events-none absolute inset-y-0 right-2 z-20 flex items-center rounded-r-lg bg-gradient-to-l from-[var(--quickforge-sidebar-hover-bg)] via-[var(--quickforge-sidebar-hover-bg)]/95 to-transparent pl-4 opacity-0 transition-opacity duration-(--quickforge-dur-fast)'
 export const activeActionOverlayBgClass = 'from-[var(--quickforge-sidebar-active-bg)] via-[var(--quickforge-sidebar-active-bg)]/95'
 export const actionOverlayClass = `${actionOverlayBaseClass} gap-1 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100`

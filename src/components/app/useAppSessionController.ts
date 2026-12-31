@@ -26,6 +26,7 @@ import {
   useOnboardingSettings,
 } from '@/lib/onboarding-settings'
 import { openSessionFromSettings } from '@/lib/open-session-from-settings'
+import { syncSidebarModeToSession } from '@/lib/session-sidebar-mode'
 import type { ProjectInfo, QuickForgeSessionMetadata } from '@/lib/types'
 import { useUIStore } from '@/stores/ui-store'
 import type { AppCoreState } from './useAppCoreRuntime'
@@ -219,8 +220,11 @@ export function useAppSessionController({
     await handleProjectAdded(project)
   }, [handleProjectAdded, handleSelectProjectPath])
 
+  const botsRef = useRef<readonly { sessionId?: string | null }[]>([])
+
   const loadSessionWithTransition = useCallback((sessionId: string) => {
     invalidateTaskLauncher()
+    syncSidebarModeToSession(sessionId, botsRef.current, useUIStore)
     scheduleSessionLoad(sessionId, () => loadSession(sessionId))
   }, [invalidateTaskLauncher, loadSession, scheduleSessionLoad])
 
@@ -437,6 +441,9 @@ export function useAppSessionController({
     completedSessionIds,
     startNewDefaultSession: emptyState.startNewDefaultSession,
   })
+  useEffect(() => {
+    botsRef.current = botWorkspace.botShell.bots
+  }, [botWorkspace.botShell.bots])
 
   return {
     chatActions,

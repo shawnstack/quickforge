@@ -33,31 +33,36 @@ describe('sidebar section order', () => {
   })
 
   it('normalizes malformed, duplicate, partial, and foreign entries', () => {
-    expect(normalizeSidebarSectionOrder(undefined)).toEqual(['projects', 'tasks'])
-    expect(normalizeSidebarSectionOrder(['tasks'])).toEqual(['tasks', 'projects'])
-    expect(normalizeSidebarSectionOrder(['tasks', 'foreign', 'tasks'])).toEqual(['tasks', 'projects'])
-    expect(normalizeSidebarSectionOrder('tasks')).toEqual(['projects', 'tasks'])
+    expect(normalizeSidebarSectionOrder(undefined)).toEqual(['bots', 'projects', 'tasks'])
+    expect(normalizeSidebarSectionOrder(['tasks'])).toEqual(['bots', 'tasks', 'projects'])
+    expect(normalizeSidebarSectionOrder(['tasks', 'foreign', 'tasks'])).toEqual(['bots', 'tasks', 'projects'])
+    expect(normalizeSidebarSectionOrder('tasks')).toEqual(['bots', 'projects', 'tasks'])
+    expect(normalizeSidebarSectionOrder(['projects', 'bots', 'tasks'])).toEqual(['projects', 'bots', 'tasks'])
   })
 
   it('loads a valid persisted order and falls back for invalid JSON', () => {
     globalThis.localStorage.setItem(SIDEBAR_SECTION_ORDER_STORAGE_KEY, JSON.stringify(['tasks', 'projects']))
-    expect(loadSidebarSectionOrder()).toEqual(['tasks', 'projects'])
+    expect(loadSidebarSectionOrder()).toEqual(['bots', 'tasks', 'projects'])
+
+    globalThis.localStorage.setItem(SIDEBAR_SECTION_ORDER_STORAGE_KEY, JSON.stringify(['projects', 'tasks', 'bots']))
+    expect(loadSidebarSectionOrder()).toEqual(['projects', 'tasks', 'bots'])
 
     globalThis.localStorage.setItem(SIDEBAR_SECTION_ORDER_STORAGE_KEY, '{invalid')
-    expect(loadSidebarSectionOrder()).toEqual(['projects', 'tasks'])
+    expect(loadSidebarSectionOrder()).toEqual(['bots', 'projects', 'tasks'])
   })
 
   it('saves only the normalized order', () => {
     saveSidebarSectionOrder(['tasks', 'unknown', 'tasks'])
 
-    expect(globalThis.localStorage.getItem(SIDEBAR_SECTION_ORDER_STORAGE_KEY)).toBe('["tasks","projects"]')
+    expect(globalThis.localStorage.getItem(SIDEBAR_SECTION_ORDER_STORAGE_KEY)).toBe('["bots","tasks","projects"]')
   })
 
   it('reorders only known top-level sections', () => {
-    expect(reorderSidebarSections(['projects', 'tasks'], 'projects', 'tasks')).toEqual(['tasks', 'projects'])
-    expect(reorderSidebarSections(['tasks', 'projects'], 'tasks', 'projects')).toEqual(['projects', 'tasks'])
-    expect(reorderSidebarSections(['tasks'], 'project-entry-id', 'projects')).toEqual(['tasks', 'projects'])
-    expect(reorderSidebarSections(['tasks'], 'tasks', 'project-entry-id')).toEqual(['tasks', 'projects'])
+    expect(reorderSidebarSections(['bots', 'projects', 'tasks'], 'projects', 'tasks')).toEqual(['bots', 'tasks', 'projects'])
+    expect(reorderSidebarSections(['bots', 'tasks', 'projects'], 'tasks', 'projects')).toEqual(['bots', 'projects', 'tasks'])
+    expect(reorderSidebarSections(['bots', 'projects', 'tasks'], 'bots', 'tasks')).toEqual(['projects', 'tasks', 'bots'])
+    expect(reorderSidebarSections(['tasks'], 'project-entry-id', 'projects')).toEqual(['bots', 'tasks', 'projects'])
+    expect(reorderSidebarSections(['tasks'], 'tasks', 'project-entry-id')).toEqual(['bots', 'tasks', 'projects'])
   })
 
   it('does not throw when storage access fails', () => {
@@ -74,7 +79,7 @@ describe('sidebar section order', () => {
       length: 0,
     } satisfies Storage
 
-    expect(loadSidebarSectionOrder(blockedStorage)).toEqual(['projects', 'tasks'])
+    expect(loadSidebarSectionOrder(blockedStorage)).toEqual(['bots', 'projects', 'tasks'])
     expect(() => saveSidebarSectionOrder(['tasks', 'projects'], blockedStorage)).not.toThrow()
   })
 })

@@ -1,6 +1,6 @@
 export const SIDEBAR_SECTION_ORDER_STORAGE_KEY = 'quickforge:sidebar-section-order:v1'
 
-const SIDEBAR_SECTION_IDS = ['projects', 'tasks'] as const
+const SIDEBAR_SECTION_IDS = ['bots', 'projects', 'tasks'] as const
 
 export type SidebarSectionId = (typeof SIDEBAR_SECTION_IDS)[number]
 export type SidebarSectionOrder = SidebarSectionId[]
@@ -26,6 +26,10 @@ export function normalizeSidebarSectionOrder(value: unknown): SidebarSectionOrde
     for (const item of value) {
       if (isSidebarSectionId(item) && !normalized.includes(item)) normalized.push(item)
     }
+  }
+  // 升级自旧版 ['projects', 'tasks'] 时把新增的 bots 放在首位，保留用户原有的其余顺序。
+  if (!normalized.includes('bots')) {
+    normalized.unshift('bots')
   }
   for (const sectionId of DEFAULT_SIDEBAR_SECTION_ORDER) {
     if (!normalized.includes(sectionId)) normalized.push(sectionId)

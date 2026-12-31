@@ -1,4 +1,4 @@
-import { Check, Laptop, Monitor, Pencil, RefreshCw, Terminal, Trash2, X } from 'lucide-react'
+import { Check, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { getDateLocale, t } from '@/lib/i18n'
 import { switchActiveLanHost, useActiveLanHost } from '@/lib/lan-host-context'
@@ -10,8 +10,9 @@ import type {
 } from '@/lib/lan-pairing-api'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/stores/ui-store'
-import { LanPairingNearbyTab } from './LanPairingNearbyTab'
+import { LanPairingNearbyTab, LanPlatformIcon } from './LanPairingNearbyTab'
 
+export { LanPlatformIcon }
 export type LanDevicesTab = 'connectable' | 'nearby' | 'authorized'
 
 function formatDate(value?: string | null) {
@@ -22,13 +23,6 @@ function formatDate(value?: string | null) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date)
-}
-
-export function LanPlatformIcon({ platform }: { platform?: string }) {
-  const lower = String(platform || '').toLowerCase()
-  if (lower.includes('mac') || lower.includes('darwin')) return <Laptop className="size-4" />
-  if (lower.includes('linux')) return <Terminal className="size-4" />
-  return <Monitor className="size-4" />
 }
 
 const deviceRowClass =

@@ -1,11 +1,17 @@
-import { Loader2 } from 'lucide-react'
+import { Laptop, Loader2, Monitor, Terminal } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import type {
   LanConnectedHost,
   LanDiscoveredPeer,
   LanOutgoingPairRequest,
 } from '@/lib/lan-pairing-api'
-import { LanPlatformIcon } from './LanPairingDeviceLists'
+
+export function LanPlatformIcon({ platform }: { platform?: string }) {
+  const lower = String(platform || '').toLowerCase()
+  if (lower.includes('mac') || lower.includes('darwin')) return <Laptop className="size-4" />
+  if (lower.includes('linux')) return <Terminal className="size-4" />
+  return <Monitor className="size-4" />
+}
 
 const deviceRowClass =
   'flex items-center justify-between gap-3 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3 transition-colors duration-(--quickforge-dur-fast) last:border-b-0 hover:bg-accent/50'

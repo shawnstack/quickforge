@@ -2,6 +2,32 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.8.1] - 2026-12-31
+
+### Added
+
+- **Paired LAN device aliases and dedicated Nearby Devices tab.** Added editable custom aliases for paired LAN devices, separated nearby device discovery into a standalone tab, and improved direct navigation to LAN pairing settings.
+- **Direct HTTP probing for paired LAN hosts.** Added direct HTTP health probing (`lan-host-probe`) alongside multi-interface UDP discovery improvements to keep paired host reachability accurate across networks.
+
+### Changed
+
+- **Unified sidebar with first-class Bots section and collapsed quick rail.** Replaced the hard Chat/Bot mode toggle with a unified sidebar that promotes Bots to a first-level section, adds a collapsed quick-access rail, and guards Bot workspace loads against stale responses.
+- **Built-in browser viewport input, responsive toolbar, and wide-screen split gating.** Upgraded live browser input and viewport controls, made the preview toolbar responsive across narrower widths, and refined wide-screen split gating for the Workspace Inspector.
+
+### Fixed
+
+- Fixed diff statistics and duration spacing/alignment on edit/write file tool rows in the chat timeline.
+- Improved multi-NIC UDP LAN discovery reliability and incoming pairing state handling.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.8.1` for npm publishing with the `latest` tag.
+- Offline release tarball: `package-offline/shawnstack-quickforge-2.8.1.tgz`. Installation resolves dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.8.1.tgz
+  ```
+
 ## [2.8.0] - 2026-12-30
 
 ### Added

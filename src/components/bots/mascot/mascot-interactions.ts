@@ -4,7 +4,16 @@ export const MASCOT_INTERACTIVE_STATES: readonly MascotStateId[] = ['idle', 'sle
 
 export const MASCOT_LOOK_STATES: readonly MascotStateId[] = ['idle']
 
-export type MascotInteract = 'hover' | 'hover-exit' | 'poke' | 'dizzy' | 'surprise'
+export type MascotInteractMode = 'default' | 'cat'
+export type MascotInteract =
+  | 'hover'
+  | 'hover-exit'
+  | 'poke'
+  | 'dizzy'
+  | 'surprise'
+  | 'hiss'
+  | 'scratch'
+  | 'sulking'
 export type MascotAmbient = 'look' | null
 
 export const MASCOT_POKE_MS = 600
@@ -14,6 +23,13 @@ export const MASCOT_DIZZY_WINDOW_MS = 1600
 export const MASCOT_DIZZY_CLICKS = 5
 export const MASCOT_SURPRISE_MS = 1200
 export const MASCOT_SURPRISE_CLICKS = 3
+
+export const MASCOT_CAT_WINDOW_MS = 2800
+export const MASCOT_CAT_HISS_CLICKS = 2
+export const MASCOT_CAT_SCRATCH_CLICKS = 3
+export const MASCOT_HISS_MS = 1050
+export const MASCOT_SCRATCH_MS = 1150
+export const MASCOT_SULKING_MS = 2400
 
 export const MASCOT_LOOK_MS = 3300
 export const MASCOT_LOOK_GAP_MIN_MS = 15000
@@ -28,6 +44,7 @@ export type MascotInteractHandlers = {
 export type MascotInteractController = MascotInteractHandlers & {
   setEnabled: (enabled: boolean) => void
   setAmbientEnabled: (enabled: boolean) => void
+  setMode: (mode: MascotInteractMode) => void
   reset: () => void
   dispose: () => void
 }
@@ -35,6 +52,10 @@ export type MascotInteractController = MascotInteractHandlers & {
 /**
  * schedule / cancel / now / random 都可注入，测试里用假时钟驱动；
  * 默认走 window.setTimeout、performance.now 与 Math.random。
+ *
+ * 两种点击梯度：
+ * - default（光核 / 纸面轻灵）：1 击 poke → 3 击 surprise → 5 击 dizzy（1.6s 窗口）；
+ * - cat（猫猫系列）：1 击 poke → 2 击奶凶先哈气 hiss → 3 击小山竹猫猫拳 scratch → 2.4s 傲娇闷气 sulking（期间再戳立刻反手再挠）。
  */
 export function createMascotInteractController(
   setInteract: (value: MascotInteract | null) => void,
@@ -46,6 +67,7 @@ export function createMascotInteractController(
     random?: () => number
     enabled?: boolean
     ambientEnabled?: boolean
+    mode?: MascotInteractMode
   } = {},
 ): MascotInteractController {
   const schedule = opts.schedule ?? ((handler: () => void, ms: number) => window.setTimeout(handler, ms))
@@ -56,7 +78,8 @@ export function createMascotInteractController(
 
   let enabled = opts.enabled ?? false
   let ambientEnabled = opts.ambientEnabled ?? false
-  let acting: 'poke' | 'dizzy' | 'surprise' | null = null
+  let mode: MascotInteractMode = opts.mode ?? 'default'
+  let acting: 'poke' | 'dizzy' | 'surprise' | 'hiss' | 'scratch' | 'sulking' | null = null
   let hovering = false
   let clicks: number[] = []
   let endTimer: number | undefined
@@ -77,6 +100,17 @@ export function createMascotInteractController(
   const finishOneShot = () => {
     acting = null
     apply(hovering ? 'hover' : null)
+  }
+  const triggerCatScratch = () => {
+    clicks = []
+    clearEndTimer()
+    acting = 'scratch'
+    apply('scratch')
+    endTimer = schedule(() => {
+      acting = 'sulking'
+      apply('sulking')
+      endTimer = schedule(finishOneShot, MASCOT_SULKING_MS)
+    }, MASCOT_SCRATCH_MS)
   }
 
   // ---- 东张西望：随机间隔来一段，任何互动立即打断 ----
@@ -107,7 +141,7 @@ export function createMascotInteractController(
       }, MASCOT_LOOK_MS)
     }, lookGap())
   }
-  /** 打断张望并从新的间隔重新起算（悬停 / 点击 / 转晕都会调它）。 */
+  /** 打断张望并从新的间隔重新起算（悬停 / 点击 / 转晕 / 哈气挠人都会调它）。 */
   const stopLook = () => {
     looking = false
     clearAmbientTimer()
@@ -132,6 +166,16 @@ export function createMascotInteractController(
       setAmbient(null)
     },
 
+    setMode(next: MascotInteractMode) {
+      if (mode === next) return
+      mode = next
+      clicks = []
+      if (acting === 'hiss' || acting === 'scratch' || acting === 'sulking' || acting === 'dizzy' || acting === 'surprise') {
+        clearEndTimer()
+        finishOneShot()
+      }
+    },
+
     reset() {
       hovering = false
       clicks = []
@@ -153,7 +197,7 @@ export function createMascotInteractController(
       if (!enabled) return
       if (looking) stopLook()
       hovering = true
-      if (acting) return // 一次性动画播完会自己落到 hover
+      if (acting) return // 一次性动画或闷气冷却播完会自己落到 hover
       clearEndTimer()
       apply('hover')
     },
@@ -172,8 +216,37 @@ export function createMascotInteractController(
     },
 
     onPointerDown() {
-      if (!enabled || acting === 'dizzy') return
+      if (!enabled) return
       if (looking) stopLook()
+
+      if (mode === 'cat') {
+        if (acting === 'scratch') return
+        if (acting === 'sulking') {
+          triggerCatScratch()
+          return
+        }
+        const t = now()
+        clicks = clicks.filter((c) => t - c < MASCOT_CAT_WINDOW_MS)
+        clicks.push(t)
+        if (clicks.length >= MASCOT_CAT_SCRATCH_CLICKS) {
+          triggerCatScratch()
+          return
+        }
+        if (clicks.length >= MASCOT_CAT_HISS_CLICKS) {
+          clearEndTimer()
+          acting = 'hiss'
+          apply('hiss')
+          endTimer = schedule(finishOneShot, MASCOT_HISS_MS)
+          return
+        }
+        clearEndTimer()
+        acting = 'poke'
+        apply('poke')
+        endTimer = schedule(finishOneShot, MASCOT_POKE_MS)
+        return
+      }
+
+      if (acting === 'dizzy') return
       const t = now()
       clicks = clicks.filter((c) => t - c < MASCOT_DIZZY_WINDOW_MS)
       clicks.push(t)

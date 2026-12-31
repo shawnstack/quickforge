@@ -1,5 +1,16 @@
 .qf-mascot-stroll {
   display: inline-flex;
+  transition: margin 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 趴桌面包猫 & 扒边探头猫：下沉微调使底边与双爪落到输入框上沿 */
+.qf-mascot-stroll[data-stance='ledge'] {
+  margin-top: 4px;
+}
+
+/* 无拟人光核系列：轻悬空留白，不被输入框顶边框切割 */
+.qf-mascot-stroll[data-stance='float'] {
+  margin-top: -7px;
 }
 
 .qf-mascot-stroll[data-strolling='true'] {

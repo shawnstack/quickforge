@@ -34,12 +34,10 @@ function makeBot(overrides: Partial<BotSummary> = {}): BotSummary {
       consecutiveFailures: 0,
     },
     mascot: {
-      shape: 'mochi',
-      topper: 'ahoge',
-      catAccessory: 'classic',
-      deskbotAccessory: 'antenna',
-      body: '#0B0B0C',
-      eye: '#FFFFFF',
+      shape: 'cat_kuro',
+      coat: 'paper',
+      body: '#C46D4E',
+      eye: '#1E2027',
       animated: true,
       showOnComposer: true,
     },
@@ -256,7 +254,7 @@ describe('Bot 对话框闭环与防误删回归', () => {
       expect(host.querySelector('[role="dialog"]')).not.toBeNull()
 
       await act(async () => {
-        host.querySelector<HTMLButtonElement>('[data-mascot-shape="cat"]')?.click()
+        host.querySelector<HTMLButtonElement>('[data-mascot-shape="cat_peek"]')?.click()
       })
       expect(patchSpy).not.toHaveBeenCalled()
 
@@ -270,11 +268,11 @@ describe('Bot 对话框闭环与防误删回归', () => {
       await act(async () => {
         resolvePatch?.({
           ...botA,
-          mascot: { ...botA.mascot, shape: 'cat' },
+          mascot: { ...botA.mascot, shape: 'cat_peek' },
         })
       })
 
-      expect(workspaceSnapshot?.botShell.bots.find((item) => item.id === 'bot-a')?.mascot.shape).toBe('cat')
+      expect(workspaceSnapshot?.botShell.bots.find((item) => item.id === 'bot-a')?.mascot.shape).toBe('cat_peek')
       expect(workspaceSnapshot?.botSettings).toBeNull()
       expect(host.querySelector('[role="dialog"]')).toBeNull()
 

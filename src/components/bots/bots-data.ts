@@ -1,22 +1,18 @@
 import { t } from '@/lib/i18n'
 import type {
-  MascotCatAccessoryId,
-  MascotDeskbotAccessoryId,
+  MascotCoatId,
   MascotShapeId,
-  MascotTopperId,
 } from './mascot/mascot-geometry'
 
 export {
-  MASCOT_CAT_ACCESSORIES,
-  MASCOT_DESKBOT_ACCESSORIES,
+  MASCOT_COATS,
+  MASCOT_SERIES,
   MASCOT_SHAPES,
-  MASCOT_TOPPERS,
 } from './mascot/mascot-geometry'
 export type {
-  MascotCatAccessoryId,
-  MascotDeskbotAccessoryId,
+  MascotCoatId,
+  MascotSeriesId,
   MascotShapeId,
-  MascotTopperId,
 } from './mascot/mascot-geometry'
 
 export type BotHeartbeat = {
@@ -33,9 +29,7 @@ export type BotHeartbeat = {
 
 export type BotMascot = {
   shape: MascotShapeId
-  topper: MascotTopperId
-  catAccessory?: MascotCatAccessoryId
-  deskbotAccessory?: MascotDeskbotAccessoryId
+  coat?: MascotCoatId
   body: string
   eye: string
   animated: boolean

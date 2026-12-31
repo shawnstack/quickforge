@@ -1,26 +1,33 @@
-export const MASCOT_VIEW_BOX = 512
+import {
+  MASCOT_PALETTES,
+  deriveMascotAccentTokens,
+  findMascotPaletteByHex,
+  type MascotAccentTokens,
+  type MascotPalette,
+  type MascotPaletteLabelKey,
+} from './mascot-palettes'
 
-export const MASCOT_BODY_SHAPE = { cx: 256, cy: 258, r: 150 }
-
-export const MASCOT_EYE_SHAPE = {
-  dx: 46,
-  cy: 262,
-  rx: 18,
-  ry: 32,
+export {
+  MASCOT_PALETTES,
+  deriveMascotAccentTokens,
+  type MascotAccentTokens,
+  type MascotPalette,
+  type MascotPaletteLabelKey,
 }
 
-export const MASCOT_ARC = { d: 'M -18 6 Q 0 -17 18 6', width: 11 }
+export const MASCOT_VIEW_BOX = 120
+export const MASCOT_COMPACT_SIZE_THRESHOLD = 28
 
 export const MASCOT_DURATIONS = {
-  idle: 3.60,
-  thinking: 1.80,
-  working: 0.70,
-  happy: 0.90,
-  sleepy: 3.20,
-  waiting: 1.80,
+  idle: 4.20,
+  thinking: 2.80,
+  working: 0.90,
+  happy: 1.00,
+  sleepy: 4.40,
+  waiting: 2.10,
   alert: 1.10,
   walk: 0.80,
-  peek: 2.40,
+  peek: 2.20,
   wave: 3.40,
   stretch: 3.00,
   yawn: 3.40,
@@ -47,109 +54,117 @@ export const MASCOT_STATE_LABELS_ZH: Record<MascotStateId, string> = {
   surprise: '惊讶',
 }
 
-export type MascotPalette = { id: string; body: string; eye: string }
+export const MASCOT_SERIES = ['cats', 'orbs', 'editorial'] as const
+export type MascotSeriesId = (typeof MASCOT_SERIES)[number]
 
-export const MASCOT_PALETTES: MascotPalette[] = [
-  { id: 'ink', body: '#0B0B0C', eye: '#FFFFFF' },
-  { id: 'inverse', body: '#FFFFFF', eye: '#0B0B0C' },
-  { id: 'indigo', body: '#2C3E70', eye: '#FFFFFF' },
-  { id: 'tangerine', body: '#EF8A3C', eye: '#FFFFFF' },
-  { id: 'mint', body: '#57C2A6', eye: '#FFFFFF' },
-  { id: 'grape', body: '#6C4AB6', eye: '#FFFFFF' },
-  { id: 'butter', body: '#F2C94C', eye: '#242424' },
-  { id: 'slate', body: '#4A5568', eye: '#F7FAFC' },
-]
-
-export const MASCOT_SHAPES = ['mochi', 'deskbot', 'cat', 'classic'] as const
+export const MASCOT_SHAPES = [
+  'cat_kuro',
+  'cat_fold',
+  'cat_calico',
+  'cat_siam',
+  'cat_loaf',
+  'cat_peek',
+  'orb_aura',
+  'orb_astrolabe',
+  'orb_enso',
+  'ed_sora',
+  'ed_quill',
+] as const
 export type MascotShapeId = (typeof MASCOT_SHAPES)[number]
 
-export const MASCOT_TOPPERS = ['ahoge', 'sprout', 'orb'] as const
-export type MascotTopperId = (typeof MASCOT_TOPPERS)[number]
+export const MASCOT_COATS = ['paper', 'cream', 'ink'] as const
+export type MascotCoatId = (typeof MASCOT_COATS)[number]
 
-export const MASCOT_CAT_ACCESSORIES = ['classic', 'bell', 'floppy'] as const
-export type MascotCatAccessoryId = (typeof MASCOT_CAT_ACCESSORIES)[number]
+export type MascotStance = 'sit' | 'ledge' | 'float'
 
-export const MASCOT_DESKBOT_ACCESSORIES = ['antenna', 'dual', 'retro'] as const
-export type MascotDeskbotAccessoryId = (typeof MASCOT_DESKBOT_ACCESSORIES)[number]
+export type MascotSeriesLabelKey =
+  | 'botMascotSeriesCats'
+  | 'botMascotSeriesOrbs'
+  | 'botMascotSeriesEditorial'
+
+export type MascotShapeLabelKey =
+  | 'botMascotShapeCatKuro'
+  | 'botMascotShapeCatFold'
+  | 'botMascotShapeCatCalico'
+  | 'botMascotShapeCatSiam'
+  | 'botMascotShapeCatLoaf'
+  | 'botMascotShapeCatPeek'
+  | 'botMascotShapeOrbAura'
+  | 'botMascotShapeOrbAstrolabe'
+  | 'botMascotShapeOrbEnso'
+  | 'botMascotShapeEdSora'
+  | 'botMascotShapeEdQuill'
+
+export type MascotCoatLabelKey =
+  | 'botMascotCoatPaper'
+  | 'botMascotCoatCream'
+  | 'botMascotCoatInk'
+
+export type MascotSeriesMeta = {
+  id: MascotSeriesId
+  labelKey: MascotSeriesLabelKey
+  supportsCoat: boolean
+}
+
+export const MASCOT_SERIES_OPTIONS: readonly MascotSeriesMeta[] = [
+  { id: 'cats', labelKey: 'botMascotSeriesCats', supportsCoat: true },
+  { id: 'orbs', labelKey: 'botMascotSeriesOrbs', supportsCoat: false },
+  { id: 'editorial', labelKey: 'botMascotSeriesEditorial', supportsCoat: true },
+]
 
 export type MascotShapeMeta = {
   id: MascotShapeId
-  labelKey: 'botMascotShapeMochi' | 'botMascotShapeDeskbot' | 'botMascotShapeCat' | 'botMascotShapeClassic'
-  hasTopper: boolean
+  series: MascotSeriesId
+  labelKey: MascotShapeLabelKey
+  stance: MascotStance
+  compactViewBox: string
 }
 
 export const MASCOT_SHAPE_OPTIONS: readonly MascotShapeMeta[] = [
-  { id: 'mochi', labelKey: 'botMascotShapeMochi', hasTopper: true },
-  { id: 'deskbot', labelKey: 'botMascotShapeDeskbot', hasTopper: false },
-  { id: 'cat', labelKey: 'botMascotShapeCat', hasTopper: false },
-  { id: 'classic', labelKey: 'botMascotShapeClassic', hasTopper: false },
+  { id: 'cat_kuro', series: 'cats', labelKey: 'botMascotShapeCatKuro', stance: 'sit', compactViewBox: '16 14 90 88' },
+  { id: 'cat_fold', series: 'cats', labelKey: 'botMascotShapeCatFold', stance: 'sit', compactViewBox: '14 18 92 86' },
+  { id: 'cat_calico', series: 'cats', labelKey: 'botMascotShapeCatCalico', stance: 'sit', compactViewBox: '16 14 90 88' },
+  { id: 'cat_siam', series: 'cats', labelKey: 'botMascotShapeCatSiam', stance: 'sit', compactViewBox: '16 12 90 90' },
+  { id: 'cat_loaf', series: 'cats', labelKey: 'botMascotShapeCatLoaf', stance: 'ledge', compactViewBox: '12 24 96 82' },
+  { id: 'cat_peek', series: 'cats', labelKey: 'botMascotShapeCatPeek', stance: 'ledge', compactViewBox: '14 22 92 84' },
+  { id: 'orb_aura', series: 'orbs', labelKey: 'botMascotShapeOrbAura', stance: 'float', compactViewBox: '14 14 92 92' },
+  { id: 'orb_astrolabe', series: 'orbs', labelKey: 'botMascotShapeOrbAstrolabe', stance: 'float', compactViewBox: '14 14 92 92' },
+  { id: 'orb_enso', series: 'orbs', labelKey: 'botMascotShapeOrbEnso', stance: 'float', compactViewBox: '14 14 92 92' },
+  { id: 'ed_sora', series: 'editorial', labelKey: 'botMascotShapeEdSora', stance: 'sit', compactViewBox: '16 14 88 88' },
+  { id: 'ed_quill', series: 'editorial', labelKey: 'botMascotShapeEdQuill', stance: 'sit', compactViewBox: '16 14 88 88' },
 ]
 
-export type MascotTopperMeta = {
-  id: MascotTopperId
-  labelKey: 'botMascotTopperAhoge' | 'botMascotTopperSprout' | 'botMascotTopperOrb'
+export type MascotCoatMeta = {
+  id: MascotCoatId
+  labelKey: MascotCoatLabelKey
 }
 
-export const MASCOT_TOPPER_OPTIONS: readonly MascotTopperMeta[] = [
-  { id: 'ahoge', labelKey: 'botMascotTopperAhoge' },
-  { id: 'sprout', labelKey: 'botMascotTopperSprout' },
-  { id: 'orb', labelKey: 'botMascotTopperOrb' },
+export const MASCOT_COAT_OPTIONS: readonly MascotCoatMeta[] = [
+  { id: 'paper', labelKey: 'botMascotCoatPaper' },
+  { id: 'cream', labelKey: 'botMascotCoatCream' },
+  { id: 'ink', labelKey: 'botMascotCoatInk' },
 ]
-
-export type MascotCatAccessoryMeta = {
-  id: MascotCatAccessoryId
-  labelKey: 'botMascotCatAccessoryClassic' | 'botMascotCatAccessoryBell' | 'botMascotCatAccessoryFloppy'
-}
-
-export const MASCOT_CAT_ACCESSORY_OPTIONS: readonly MascotCatAccessoryMeta[] = [
-  { id: 'classic', labelKey: 'botMascotCatAccessoryClassic' },
-  { id: 'bell', labelKey: 'botMascotCatAccessoryBell' },
-  { id: 'floppy', labelKey: 'botMascotCatAccessoryFloppy' },
-]
-
-export type MascotDeskbotAccessoryMeta = {
-  id: MascotDeskbotAccessoryId
-  labelKey: 'botMascotDeskbotAccessoryAntenna' | 'botMascotDeskbotAccessoryDual' | 'botMascotDeskbotAccessoryRetro'
-}
-
-export const MASCOT_DESKBOT_ACCESSORY_OPTIONS: readonly MascotDeskbotAccessoryMeta[] = [
-  { id: 'antenna', labelKey: 'botMascotDeskbotAccessoryAntenna' },
-  { id: 'dual', labelKey: 'botMascotDeskbotAccessoryDual' },
-  { id: 'retro', labelKey: 'botMascotDeskbotAccessoryRetro' },
-]
-
-export const MASCOT_MOCHI_BODY_PATH =
-  'M 256 130 C 338 130 400 198 406 286 C 412 364 358 408 256 408 C 154 408 100 364 106 286 C 112 198 174 130 256 130 Z'
-
-export const MASCOT_DESKBOT_SHELL_PATH =
-  'M 150 148 C 190 136 322 136 362 148 C 398 159 412 192 414 268 C 416 346 394 388 352 394 C 310 400 202 400 160 394 C 118 388 96 346 98 268 C 100 192 114 159 150 148 Z'
-
-export const MASCOT_CAT_BODY_PATH =
-  'M 256 154 C 336 154 396 212 402 290 C 408 364 354 408 256 408 C 158 408 104 364 110 290 C 116 212 176 154 256 154 Z'
-
-export const MASCOT_QUALITY = {
-  sheen: { cx: 210, cy: 170, r: 172 },
-  shade: { cy: 150, r: 390 },
-  rim: { cy: 512, r: 330 },
-} as const
 
 export const MASCOT_DEFAULT = {
-  shape: 'mochi' as MascotShapeId,
-  topper: 'ahoge' as MascotTopperId,
-  catAccessory: 'classic' as MascotCatAccessoryId,
-  deskbotAccessory: 'antenna' as MascotDeskbotAccessoryId,
-  body: '#0B0B0C',
-  eye: '#FFFFFF',
+  shape: 'cat_kuro' as MascotShapeId,
+  coat: 'paper' as MascotCoatId,
+  body: '#C46D4E',
+  eye: '#1E2027',
   animated: true,
   showOnComposer: true,
 }
 
-export type DerivedMascotColors = {
-  blush: string
-  earInner: string
-  screenGlow: string
-  catchlight: string
-  catchlightOpacity: number
+const SHAPE_META_BY_ID = new Map<MascotShapeId, MascotShapeMeta>(
+  MASCOT_SHAPE_OPTIONS.map((item) => [item.id, item]),
+)
+
+const SERIES_META_BY_ID = new Map<MascotSeriesId, MascotSeriesMeta>(
+  MASCOT_SERIES_OPTIONS.map((item) => [item.id, item]),
+)
+
+/** 校验值是否在合法系列白名单中。 */
+export function isMascotSeries(value: unknown): value is MascotSeriesId {
+  return typeof value === 'string' && (MASCOT_SERIES as readonly string[]).includes(value)
 }
 
 /** 校验值是否在合法形态白名单中。 */
@@ -157,166 +172,52 @@ export function isMascotShape(value: unknown): value is MascotShapeId {
   return typeof value === 'string' && (MASCOT_SHAPES as readonly string[]).includes(value)
 }
 
-/** 校验值是否在合法头顶饰件白名单中。 */
-export function isMascotTopper(value: unknown): value is MascotTopperId {
-  return typeof value === 'string' && (MASCOT_TOPPERS as readonly string[]).includes(value)
+/** 校验值是否在合法纸面质感白名单中。 */
+export function isMascotCoat(value: unknown): value is MascotCoatId {
+  return typeof value === 'string' && (MASCOT_COATS as readonly string[]).includes(value)
 }
 
-/** 校验值是否在合法小猫样式白名单中。 */
-export function isMascotCatAccessory(value: unknown): value is MascotCatAccessoryId {
-  return typeof value === 'string' && (MASCOT_CAT_ACCESSORIES as readonly string[]).includes(value)
+/** 解析并兼容旧版四形态（mochi/deskbot/cat/classic）到系列化新形态。 */
+export function resolveMascotShape(
+  candidate: unknown,
+  legacyContext?: { catAccessory?: unknown } | null,
+): MascotShapeId | null {
+  if (isMascotShape(candidate)) return candidate
+  if (candidate === 'mochi') return 'cat_kuro'
+  if (candidate === 'cat') return legacyContext?.catAccessory === 'floppy' ? 'cat_fold' : 'cat_kuro'
+  if (candidate === 'deskbot') return 'orb_astrolabe'
+  if (candidate === 'classic') return 'orb_aura'
+  return null
 }
 
-/** 校验值是否在合法小机宠款式白名单中。 */
-export function isMascotDeskbotAccessory(value: unknown): value is MascotDeskbotAccessoryId {
-  return typeof value === 'string' && (MASCOT_DESKBOT_ACCESSORIES as readonly string[]).includes(value)
+/** 读取指定形态的完整元信息（所属系列、站位与 24px LOD 视窗）。 */
+export function getMascotShapeMeta(shape: MascotShapeId): MascotShapeMeta {
+  return SHAPE_META_BY_ID.get(shape) ?? MASCOT_SHAPE_OPTIONS[0]
 }
 
-function clampUnit(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
+/** 按形态反查所属系列。 */
+export function getMascotSeries(shape: MascotShapeId): MascotSeriesId {
+  return getMascotShapeMeta(shape).series
 }
 
-function parseHexRgb(hex: string): [number, number, number] | null {
-  const match = /^#([0-9a-fA-F]{6})$/.exec(hex.trim())
-  if (!match) return null
-  const raw = match[1]
-  return [
-    parseInt(raw.slice(0, 2), 16),
-    parseInt(raw.slice(2, 4), 16),
-    parseInt(raw.slice(4, 6), 16),
-  ]
+/** 读取指定系列的元信息。 */
+export function getMascotSeriesMeta(series: MascotSeriesId): MascotSeriesMeta {
+  return SERIES_META_BY_ID.get(series) ?? MASCOT_SERIES_OPTIONS[0]
 }
 
-function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
-  const rn = r / 255
-  const gn = g / 255
-  const bn = b / 255
-  const max = Math.max(rn, gn, bn)
-  const min = Math.min(rn, gn, bn)
-  const l = (max + min) / 2
-  const delta = max - min
-  if (delta === 0) return [0, 0, l]
-  const s = l > 0.5 ? delta / (2 - max - min) : delta / (max + min)
-  let h: number
-  if (max === rn) h = ((gn - bn) / delta + (gn < bn ? 6 : 0)) * 60
-  else if (max === gn) h = ((bn - rn) / delta + 2) * 60
-  else h = ((rn - gn) / delta + 4) * 60
-  return [h, s, l]
+/** 列出指定系列下的全部款型。 */
+export function getMascotShapesBySeries(series: MascotSeriesId): readonly MascotShapeMeta[] {
+  return MASCOT_SHAPE_OPTIONS.filter((item) => item.series === series)
 }
 
-function hslToHex(h: number, s: number, l: number): string {
-  const hue = ((h % 360) + 360) % 360
-  const sat = clampUnit(s, 0, 1)
-  const lig = clampUnit(l, 0, 1)
-  const c = (1 - Math.abs(2 * lig - 1)) * sat
-  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1))
-  const m = lig - c / 2
-  let rn = 0
-  let gn = 0
-  let bn = 0
-  if (hue < 60) {
-    rn = c
-    gn = x
-  } else if (hue < 120) {
-    rn = x
-    gn = c
-  } else if (hue < 180) {
-    gn = c
-    bn = x
-  } else if (hue < 240) {
-    gn = x
-    bn = c
-  } else if (hue < 300) {
-    rn = x
-    bn = c
-  } else {
-    rn = c
-    bn = x
-  }
-  const toHex = (channel: number) => Math.round(clampUnit(channel + m, 0, 1) * 255)
-    .toString(16)
-    .padStart(2, '0')
-    .toUpperCase()
-  return `#${toHex(rn)}${toHex(gn)}${toHex(bn)}`
-}
-
-function relativeLuminance(r: number, g: number, b: number): number {
-  const linear = (channel: number) => {
-    const c = channel / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-}
-
-/**
- * 由主色与眼色自动推导协调的腮红、内耳、机宠屏显柔光与眼神高光色，
- * 保证任意自定义 hex 颜色在深浅主题下都不融底、不刺眼。
- */
-export function deriveMascotColors(
-  body: string,
-  eye: string,
-  isDark = false,
-): DerivedMascotColors {
-  const normalizedBody = body.trim().toUpperCase()
-  const normalizedEye = eye.trim().toUpperCase()
-  const isDefaultInk = normalizedBody === MASCOT_DEFAULT.body && normalizedEye === MASCOT_DEFAULT.eye
-  const effectiveBodyHex = isDefaultInk && isDark ? '#FFFFFF' : normalizedBody
-  const effectiveEyeHex = isDefaultInk && isDark ? '#0B0B0C' : normalizedEye
-
-  const [br, bg, bb] = parseHexRgb(effectiveBodyHex) ?? [11, 11, 12]
-  const [er, eg, eb] = parseHexRgb(effectiveEyeHex) ?? [255, 255, 255]
-  const [bh, bs, bl] = rgbToHsl(br, bg, bb)
-  const [eh, es, el] = rgbToHsl(er, eg, eb)
-
-  let blush = '#F48A8A'
-  if (bs > 0.35 && bh >= 14 && bh <= 40 && bl > 0.3 && bl < 0.78) {
-    blush = '#FDE047'
-  } else if (bs > 0.35 && (bh >= 340 || bh < 14) && bl > 0.3 && bl < 0.78) {
-    blush = '#FBCFE8'
-  } else if (bs > 0.25 && bh >= 248 && bh < 340) {
-    blush = '#F9A8D4'
-  } else if (bs > 0.25 && bh >= 130 && bh < 248) {
-    blush = '#F499A4'
-  } else if (bl >= 0.8) {
-    blush = '#F4978E'
-  }
-
-  let earInner: string
-  if (bs < 0.14) {
-    if (bl >= 0.8) earInner = isDark ? '#E99B92' : '#F6B8AE'
-    else earInner = '#F2A59B'
-  } else if (bl > 0.82) {
-    earInner = hslToHex(bh, clampUnit(bs * 0.85, 0.25, 0.72), clampUnit(bl - 0.18, 0.56, 0.72))
-  } else {
-    const lifted = bl < 0.5 ? clampUnit(bl + 0.28, 0.56, 0.76) : clampUnit(bl + 0.15, 0.68, 0.84)
-    earInner = hslToHex(bh, clampUnit(bs * 0.72, 0.25, 0.78), lifted)
-  }
-
-  let screenGlow: string
-  if (es >= 0.28) {
-    screenGlow = hslToHex(eh, clampUnit(es, 0.58, 0.9), clampUnit(el, 0.68, 0.82))
-  } else if (bs >= 0.14) {
-    screenGlow = hslToHex(bh, clampUnit(bs * 1.15, 0.58, 0.9), 0.74)
-  } else {
-    screenGlow = bl < 0.5 ? '#6CE5C2' : '#38BDF8'
-  }
-
-  const eyeLuminance = relativeLuminance(er, eg, eb)
-  const lightEye = eyeLuminance >= 0.7
-  return {
-    blush,
-    earInner,
-    screenGlow,
-    catchlight: lightEye ? effectiveBodyHex : '#FFFFFF',
-    catchlightOpacity: lightEye ? 0.22 : 0.92,
-  }
+/** 判断指定形态是否支持纸面质感切换（猫猫系列与纸面轻灵支持，光核系列不适用）。 */
+export function mascotSupportsCoat(shape: MascotShapeId): boolean {
+  return getMascotSeriesMeta(getMascotSeries(shape)).supportsCoat
 }
 
 export type MascotAppearancePreset = {
   shape: MascotShapeId
-  topper: MascotTopperId
-  catAccessory: MascotCatAccessoryId
-  deskbotAccessory: MascotDeskbotAccessoryId
+  coat: MascotCoatId
   body: string
   eye: string
 }
@@ -337,111 +238,96 @@ function pickLeastUsed<T extends string>(
   return ordered[0] ?? pool[0]
 }
 
-/** 新建 bot 时自动错开已有（尤其是最后一个）bot 的形态、配色与饰件，避免侧栏撞脸。 */
+const CAT_SHAPE_IDS: readonly MascotShapeId[] = MASCOT_SHAPE_OPTIONS
+  .filter((item) => item.series === 'cats')
+  .map((item) => item.id)
+
+/**
+ * 新建 bot 时自动错开已有（尤其是最后一个）bot 的形态、质感与点缀色，避免侧栏撞脸。
+ * 优先在猫猫系列内轮换不同猫猫，全员出场后再自然扩展到光核与纸面轻灵。
+ */
 export function pickDistinctInitialMascot(
   existing?: ReadonlyArray<{
-    mascot?: Partial<MascotAppearancePreset> | null
+    mascot?: Partial<MascotAppearancePreset> & { catAccessory?: unknown } | null
   }>,
 ): MascotAppearancePreset {
   if (!existing || existing.length === 0) {
     return {
       shape: MASCOT_DEFAULT.shape,
-      topper: MASCOT_DEFAULT.topper,
-      catAccessory: MASCOT_DEFAULT.catAccessory,
-      deskbotAccessory: MASCOT_DEFAULT.deskbotAccessory,
+      coat: MASCOT_DEFAULT.coat,
       body: MASCOT_DEFAULT.body,
       eye: MASCOT_DEFAULT.eye,
     }
   }
   const shapes: MascotShapeId[] = []
-  const toppers: MascotTopperId[] = []
-  const catAccessories: MascotCatAccessoryId[] = []
-  const deskbotAccessories: MascotDeskbotAccessoryId[] = []
+  const coats: MascotCoatId[] = []
   const paletteIds: string[] = []
-
-  const resolvePaletteId = (body?: string, eye?: string): string | null => {
-    if (!body || !eye) return null
-    const upperBody = body.toUpperCase()
-    const upperEye = eye.toUpperCase()
-    const match = MASCOT_PALETTES.find(
-      (item) => item.body.toUpperCase() === upperBody && item.eye.toUpperCase() === upperEye,
-    )
-    return match?.id ?? null
-  }
 
   for (const entry of existing) {
     const m = entry.mascot
     if (!m) continue
-    if (isMascotShape(m.shape)) shapes.push(m.shape)
-    if (isMascotTopper(m.topper)) toppers.push(m.topper)
-    if (isMascotCatAccessory(m.catAccessory)) catAccessories.push(m.catAccessory)
-    if (isMascotDeskbotAccessory(m.deskbotAccessory)) deskbotAccessories.push(m.deskbotAccessory)
-    const pid = resolvePaletteId(m.body, m.eye)
-    if (pid) paletteIds.push(pid)
+    const resolved = resolveMascotShape(m.shape, m)
+    if (resolved) shapes.push(resolved)
+    if (isMascotCoat(m.coat)) coats.push(m.coat)
+    const palette = findMascotPaletteByHex(m.body)
+    if (palette) paletteIds.push(palette.id)
   }
 
   const last = existing[existing.length - 1]?.mascot
-  const lastShape = isMascotShape(last?.shape) ? last.shape : undefined
-  const lastTopper = isMascotTopper(last?.topper) ? last.topper : undefined
-  const lastCat = isMascotCatAccessory(last?.catAccessory) ? last.catAccessory : undefined
-  const lastDesk = isMascotDeskbotAccessory(last?.deskbotAccessory) ? last.deskbotAccessory : undefined
-  const lastPaletteId = resolvePaletteId(last?.body, last?.eye) ?? undefined
+  const lastShape = resolveMascotShape(last?.shape, last) ?? undefined
+  const lastCoat = isMascotCoat(last?.coat) ? last.coat : undefined
+  const lastPaletteId = findMascotPaletteByHex(last?.body)?.id
+
+  const unusedCats = CAT_SHAPE_IDS.filter((id) => !shapes.includes(id))
+  const shapePool = unusedCats.length > 0 ? unusedCats : MASCOT_SHAPES
+  const nextShape = pickLeastUsed(shapePool, shapes, lastShape)
 
   const allPaletteIds = MASCOT_PALETTES.map((p) => p.id)
   const nextPaletteId = pickLeastUsed(allPaletteIds, paletteIds, lastPaletteId)
   const palette = MASCOT_PALETTES.find((p) => p.id === nextPaletteId) ?? MASCOT_PALETTES[0]
 
   return {
-    shape: pickLeastUsed(MASCOT_SHAPES, shapes, lastShape),
-    topper: pickLeastUsed(MASCOT_TOPPERS, toppers, lastTopper),
-    catAccessory: pickLeastUsed(MASCOT_CAT_ACCESSORIES, catAccessories, lastCat),
-    deskbotAccessory: pickLeastUsed(MASCOT_DESKBOT_ACCESSORIES, deskbotAccessories, lastDesk),
+    shape: nextShape,
+    coat: pickLeastUsed(MASCOT_COATS, coats, lastCoat),
     body: palette.body,
     eye: palette.eye,
   }
 }
 
-/** 随机挑选一套形态、饰件与预设配色，并尽量避开与当前完全相同的外观。 */
+/** 随机挑选一套系列款型、纸面质感与点缀色，尽量避开与当前完全相同的外观。 */
 export function pickRandomMascotPreset(
   current?: Partial<MascotAppearancePreset> | null,
   random: () => number = Math.random,
+  seriesFilter?: MascotSeriesId,
 ): MascotAppearancePreset {
   const pickFrom = <T>(items: readonly T[]): T => {
     const idx = Math.floor(Math.max(0, Math.min(0.999999, random())) * items.length)
     return items[idx] ?? items[0]
   }
+  const shapePool = seriesFilter
+    ? getMascotShapesBySeries(seriesFilter).map((item) => item.id)
+    : MASCOT_SHAPES
   const currentBody = current?.body?.toUpperCase()
-  const currentEye = current?.eye?.toUpperCase()
 
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    const shape = pickFrom(MASCOT_SHAPES)
-    const topper = pickFrom(MASCOT_TOPPERS)
-    const catAccessory = pickFrom(MASCOT_CAT_ACCESSORIES)
-    const deskbotAccessory = pickFrom(MASCOT_DESKBOT_ACCESSORIES)
+    const shape = pickFrom(shapePool)
+    const coat = pickFrom(MASCOT_COATS)
     const palette = pickFrom(MASCOT_PALETTES)
     const sameShape = current?.shape === shape
-    const sameColor = currentBody === palette.body.toUpperCase() && currentEye === palette.eye.toUpperCase()
-    if (!sameShape || !sameColor) {
-      return {
-        shape,
-        topper,
-        catAccessory,
-        deskbotAccessory,
-        body: palette.body,
-        eye: palette.eye,
-      }
+    const sameCoat = current?.coat === coat
+    const sameColor = currentBody === palette.body.toUpperCase()
+    if (!sameShape || !sameColor || !sameCoat) {
+      return { shape, coat, body: palette.body, eye: palette.eye }
     }
   }
 
-  const fallbackShape = MASCOT_SHAPES.find((item) => item !== current?.shape) ?? MASCOT_SHAPES[0]
+  const fallbackShape = shapePool.find((item) => item !== current?.shape) ?? shapePool[0]
   const fallbackPalette = MASCOT_PALETTES.find(
-    (item) => item.body.toUpperCase() !== currentBody || item.eye.toUpperCase() !== currentEye,
+    (item) => item.body.toUpperCase() !== currentBody,
   ) ?? MASCOT_PALETTES[0]
   return {
     shape: fallbackShape,
-    topper: pickFrom(MASCOT_TOPPERS),
-    catAccessory: pickFrom(MASCOT_CAT_ACCESSORIES),
-    deskbotAccessory: pickFrom(MASCOT_DESKBOT_ACCESSORIES),
+    coat: pickFrom(MASCOT_COATS),
     body: fallbackPalette.body,
     eye: fallbackPalette.eye,
   }

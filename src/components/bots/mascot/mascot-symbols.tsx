@@ -1,218 +1,159 @@
 import type { ReactElement } from 'react'
-import type { MascotShapeId } from './mascot-geometry'
+import { getMascotSeries, type MascotShapeId } from './mascot-geometry'
 
 export interface MascotSymbolAnchor {
-  leftX: number
-  topY: number
-  sweatX: number
-  sweatY: number
+  x: number
+  y: number
 }
 
-/**
- * 按 4 种宠物形态计算左上方空中浮标与脸颊汗滴的安全锚点，
- * 避免与小猫双耳、机宠双天线、软团子头顶饰件穿模，并贴合各自脸颊轮廓。
- */
+/** 按形态计算右上角杂志单线微记号的安全锚点，避免与长耳或翘尾重叠。 */
 export function getMascotSymbolAnchor(shape: MascotShapeId): MascotSymbolAnchor {
-  return {
-    leftX: shape === 'cat' ? 76 : shape === 'deskbot' ? 84 : 92,
-    topY: shape === 'cat' ? 84 : 78,
-    sweatX: shape === 'classic' ? 360 : shape === 'deskbot' ? 378 : 348,
-    sweatY: shape === 'cat' ? 222 : 210,
-  }
+  if (shape === 'cat_loaf') return { x: 86, y: 34 }
+  if (shape === 'cat_peek') return { x: 92, y: 26 }
+  if (shape === 'cat_siam') return { x: 92, y: 20 }
+  return { x: 91, y: 23 }
+}
+
+/** 按猫咪脸部中心计算左侧哈气气流弧的锚点。 */
+function getCatHissAnchor(shape: MascotShapeId): MascotSymbolAnchor {
+  if (shape === 'cat_loaf') return { x: 13, y: 72 }
+  if (shape === 'cat_siam') return { x: 27, y: 54 }
+  if (shape === 'cat_fold') return { x: 27, y: 68 }
+  if (shape === 'cat_peek') return { x: 27, y: 71 }
+  return { x: 27, y: 61 }
 }
 
 /**
- * 渲染贴合宠物脸颊的干活汗滴（留在 .qf-mascot__tilt 内跟随身体倾斜与跳跃）。
+ * 渲染极简杂志单线微记号（仅用于猫猫与纸面轻灵系列；光核系列纯靠内部光场与光学涟漪表达）。
+ * 定位放在外层 <g transform>，动画作用在里层元素，避免 CSS transform 覆盖坐标。
  */
-export function renderMascotBodySymbols(shape: MascotShapeId): ReactElement {
-  const { sweatX, sweatY } = getMascotSymbolAnchor(shape)
-  return (
-    <g transform={`translate(${sweatX} ${sweatY}) scale(1.28)`} pointerEvents="none">
-      <g className="qf-mascot__sym qf-mascot__sym-sweat">
-        <path
-          d="M 0 -17 C 7 -6 11 1 11 7 A 11 11 0 1 1 -11 7 C -11 1 -7 -6 0 -17 Z"
-          fill="var(--qf-mascot-sweat-fg)"
-          stroke="var(--qf-mascot-sweat-stroke)"
-          strokeWidth={2.5}
-        />
-        <ellipse
-          cx={-3.8}
-          cy={4}
-          rx={2.6}
-          ry={5}
-          fill="#FFFFFF"
-          opacity={0.82}
-          transform="rotate(-14 -3.8 4)"
-        />
-      </g>
-    </g>
-  )
-}
+export function renderMascotAirSymbols(shape: MascotShapeId): ReactElement | null {
+  const series = getMascotSeries(shape)
+  if (series === 'orbs') return null
+  const { x, y } = getMascotSymbolAnchor(shape)
+  const hissAnchor = getCatHissAnchor(shape)
 
-/**
- * 渲染独立悬浮于 .qf-mascot__body 外层的 7 个「轻语微气泡」空中符号，
- * 拥有独立空气浮力且面向左侧聊天区，避免随身体歪头横甩或贴近窗口右边。
- */
-export function renderMascotAirSymbols(shape: MascotShapeId): ReactElement {
-  const { leftX, topY } = getMascotSymbolAnchor(shape)
   return (
     <g className="qf-mascot__air-symbols" pointerEvents="none">
-      <g transform={`translate(${leftX} ${topY})`}>
-        <g className="qf-mascot__sym qf-mascot__sym-dots">
-          <g className="qf-mascot__sym-dots-float">
-            <circle
-              className="qf-mascot__sym-dots-tail-1"
-              cx={56}
-              cy={56}
-              r={6.5}
-              fill="var(--qf-mascot-bubble-bg)"
-              stroke="var(--qf-mascot-bubble-stroke)"
-              strokeWidth={3.2}
-            />
-            <circle
-              className="qf-mascot__sym-dots-tail-2"
-              cx={40}
-              cy={40}
-              r={10}
-              fill="var(--qf-mascot-bubble-bg)"
-              stroke="var(--qf-mascot-bubble-stroke)"
-              strokeWidth={3.2}
-            />
-            <rect
-              className="qf-mascot__sym-dots-pill"
-              x={-56}
-              y={-28}
-              width={112}
-              height={62}
-              rx={31}
-              fill="var(--qf-mascot-bubble-bg)"
-              stroke="var(--qf-mascot-bubble-stroke)"
-              strokeWidth={3.8}
-            />
-            <circle className="qf-mascot__sym-dot qf-mascot__sym-dot-1" cx={-26} cy={3} r={8.2} fill="var(--qf-mascot-sym-think)" />
-            <circle className="qf-mascot__sym-dot qf-mascot__sym-dot-2" cx={0} cy={3} r={8.2} fill="var(--qf-mascot-sym-think)" />
-            <circle className="qf-mascot__sym-dot qf-mascot__sym-dot-3" cx={26} cy={3} r={8.2} fill="var(--qf-mascot-sym-think)" />
+      {/* 思考：三连渐大细线微圆 */}
+      <g transform={`translate(${x} ${y})`}>
+        <g className="qf-mascot__sym qf-mascot__sym-dots" fill="none" stroke="var(--qf-m-stroke)" strokeWidth={1.5}>
+          <circle className="qf-mascot__sym-dot qf-mascot__sym-dot-1" cx={-6} cy={9} r={1.4} fill="var(--qf-m-stroke)" />
+          <circle className="qf-mascot__sym-dot qf-mascot__sym-dot-2" cx={0} cy={4} r={2.2} />
+          <circle className="qf-mascot__sym-dot qf-mascot__sym-dot-3" cx={8} cy={-2} r={3.1} />
+        </g>
+      </g>
+
+      {/* 干活：轻转四向细十字星 */}
+      <g transform={`translate(${x + 1} ${y + 1})`}>
+        <g className="qf-mascot__sym qf-mascot__sym-work" stroke="var(--qf-m-stroke)" strokeWidth={1.65} strokeLinecap="round">
+          <g className="qf-mascot__sym-work-spin">
+            <path d="M 0 -6 V 6 M -6 0 H 6" />
           </g>
         </g>
       </g>
 
-      <g transform={`translate(${leftX + 6} ${topY + 4})`}>
-        <g className="qf-mascot__sym qf-mascot__sym-quest">
-          <circle
-            cx={44}
-            cy={48}
-            r={6}
-            fill="var(--qf-mascot-wait-bg)"
-            stroke="var(--qf-mascot-wait-stroke)"
-            strokeWidth={3}
-          />
-          <rect
-            x={-36}
-            y={-34}
-            width={76}
-            height={72}
-            rx={34}
-            fill="var(--qf-mascot-wait-bg)"
-            stroke="var(--qf-mascot-wait-stroke)"
-            strokeWidth={3.8}
-          />
-          <path
-            d="M -9 -8 C -9 -20 14 -21 14 -8 C 14 -1 2 1 2 9"
-            fill="none"
-            stroke="var(--qf-mascot-wait-fg)"
-            strokeWidth={9}
-            strokeLinecap="round"
-          />
-          <circle cx={2} cy={21} r={5} fill="var(--qf-mascot-wait-fg)" />
+      {/* 开心 / 被夸 / 打招呼：克制菱形星芒 */}
+      <g transform={`translate(${x + 1} ${y})`}>
+        <g className="qf-mascot__sym qf-mascot__sym-spark" fill="var(--qf-m-stroke)">
+          <path className="qf-mascot__sym-spark-inner" d="M 0 -6.8 Q 1 -1 6.8 0 Q 1 1 0 6.8 Q -1 1 -6.8 0 Q -1 -1 0 -6.8 Z" />
         </g>
       </g>
 
-      <g transform={`translate(${leftX + 18} ${topY + 12})`}>
-        <g className="qf-mascot__sym qf-mascot__sym-bang">
-          <rect x={-24} y={-34} width={13} height={40} rx={6.5} fill="var(--qf-mascot-alert-fg)" />
-          <circle cx={-17.5} cy={19} r={7} fill="var(--qf-mascot-alert-fg)" />
-          <rect x={4} y={-40} width={13} height={44} rx={6.5} fill="var(--qf-mascot-alert-hi)" transform="rotate(8 10 -16)" />
-          <circle cx={6.5} cy={18} r={7} fill="var(--qf-mascot-alert-hi)" />
+      {/* 等待确认：暖琥珀虚线环 + 中心点 */}
+      <g transform={`translate(${x + 1} ${y + 1})`}>
+        <g className="qf-mascot__sym qf-mascot__sym-wait">
+          <circle className="qf-mascot__sym-wait-ring" cx={0} cy={0} r={6.4} fill="none" stroke="var(--qf-m-warn)" strokeWidth={1.5} strokeDasharray="3 3" />
+          <circle cx={0} cy={0} r={2.5} fill="var(--qf-m-warn)" />
         </g>
       </g>
 
-      <g transform={`translate(${leftX + 26} ${topY + 26})`}>
-        <g className="qf-mascot__sym qf-mascot__sym-heart">
-          <g className="qf-mascot__sym-heart-1">
-            <path
-              transform="scale(1.22)"
-              fill="var(--qf-mascot-heart-fg)"
-              d="M 0 -5 C -2 -10 -10 -13 -15 -8 C -20 -3 -18 5 0 17 C 18 5 20 -3 15 -8 C 10 -13 2 -10 0 -5 Z"
-            />
+      {/* 告警：珊瑚红细线叹号 */}
+      <g transform={`translate(${x + 2} ${y})`}>
+        <g className="qf-mascot__sym qf-mascot__sym-bang" stroke="var(--qf-m-danger)" strokeWidth={2} strokeLinecap="round">
+          <g className="qf-mascot__sym-bang-inner">
+            <line x1={0} y1={-8} x2={0} y2={1} />
+            <circle cx={0} cy={6} r={1.25} fill="var(--qf-m-danger)" stroke="none" />
           </g>
-          <g transform="translate(26 -16)">
-            <g className="qf-mascot__sym-heart-2">
-              <path
-                transform="scale(0.82)"
-                fill="var(--qf-mascot-heart-soft)"
-                d="M 0 -5 C -2 -10 -10 -13 -15 -8 C -20 -3 -18 5 0 17 C 18 5 20 -3 15 -8 C 10 -13 2 -10 0 -5 Z"
-              />
+        </g>
+      </g>
+
+      {/* 犯困 / 打哈欠：缓缓上飘的单线 z */}
+      <g transform={`translate(${x} ${y + 3})`}>
+        <g className="qf-mascot__sym qf-mascot__sym-zz" stroke="var(--qf-m-ink-soft)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <path className="qf-mascot__sym-z" d="M -3 -4 H 4 L -3 4 H 4" />
+        </g>
+      </g>
+
+      {/* 戳中：3 笔极细线星闪 */}
+      <g transform={`translate(${x + 1} ${y + 1})`}>
+        <g className="qf-mascot__sym qf-mascot__sym-poke" stroke="var(--qf-m-stroke)" strokeWidth={1.6} strokeLinecap="round">
+          <path className="qf-mascot__sym-poke-inner" d="M -6 -2 L -2 0 M 0 -7 L 0 -3 M 6 -2 L 2 0" />
+        </g>
+      </g>
+
+      {/* 东张西望：单线细问号 */}
+      <g transform={`translate(${x + 1} ${y + 1})`}>
+        <g className="qf-mascot__sym qf-mascot__sym-quest" fill="none" stroke="var(--qf-m-ink-soft)" strokeWidth={1.6} strokeLinecap="round">
+          <g className="qf-mascot__sym-quest-inner">
+            <path d="M -2.5 -4.5 C -2.5 -8 3.5 -8 3.5 -4.2 C 3.5 -1.8 0.5 -1 0.5 1.2" />
+            <circle cx={0.5} cy={4.6} r={1} fill="var(--qf-m-ink-soft)" stroke="none" />
+          </g>
+        </g>
+      </g>
+
+      {/* 转晕：头顶细虚线环 + 双微点 */}
+      <g className="qf-mascot__sym qf-mascot__sym-dizzy">
+        <ellipse cx={60} cy={14} rx={18} ry={4.5} fill="none" stroke="var(--qf-m-stroke)" strokeWidth={1.1} strokeDasharray="4 4" opacity={0.55} />
+        <g className="qf-mascot__sym-dizzy-orbit">
+          <circle cx={42} cy={14} r={2} fill="var(--qf-m-stroke)" />
+          <circle cx={78} cy={14} r={1.6} fill="var(--qf-m-ink-soft)" />
+        </g>
+      </g>
+
+      {series === 'cats' ? (
+        <>
+          {/* 第 2 击奶凶先哈气：三笔圆润小喷气弧 */}
+          <g transform={`translate(${hissAnchor.x} ${hissAnchor.y})`}>
+            <g className="qf-mascot__sym qf-mascot__sym-hiss" fill="none" stroke="var(--qf-m-warn)" strokeWidth={1.55} strokeLinecap="round">
+              <g className="qf-mascot__sym-hiss-inner">
+                <path d="M 6 -5 Q 0 -7 -6 -4" />
+                <path d="M 4 0 Q -3 -1 -9 2" />
+                <path d="M 5 5 Q -1 6 -6 8" opacity={0.72} />
+              </g>
             </g>
           </g>
-        </g>
-      </g>
 
-      <g transform={`translate(${leftX + 14} ${topY + 18})`}>
-        <g
-          className="qf-mascot__sym qf-mascot__sym-zz"
-          fill="none"
-          stroke="var(--qf-mascot-zz-fg)"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <g transform="translate(22 24)">
-            <path className="qf-mascot__sym-z qf-mascot__sym-z-1" d="M -11 -11 H 11 L -11 11 H 11" strokeWidth={8.5} />
+          {/* 小巧奶凶十字怒纹 */}
+          <g transform={`translate(${x} ${y - 1})`}>
+            <g className="qf-mascot__sym qf-mascot__sym-anger" fill="none" stroke="var(--qf-m-claw)" strokeWidth={1.6} strokeLinecap="round">
+              <g className="qf-mascot__sym-anger-inner">
+                <path d="M -4.2 -1.6 Q -1.6 -1.6 -1.6 -4.2" />
+                <path d="M 4.2 -1.6 Q 1.6 -1.6 1.6 -4.2" />
+                <path d="M -4.2 1.6 Q -1.6 1.6 -1.6 4.2" />
+                <path d="M 4.2 1.6 Q 1.6 1.6 1.6 4.2" />
+              </g>
+            </g>
           </g>
-          <g transform="translate(-14 -12)">
-            <path className="qf-mascot__sym-z qf-mascot__sym-z-2" d="M -16 -16 H 16 L -16 16 H 16" strokeWidth={9.5} />
+
+          {/* 第 3 击小山竹猫猫拳：3 道赤陶暖笔锋小抓痕 */}
+          <g className="qf-mascot__sym qf-mascot__sym-scratch" fill="var(--qf-m-claw)">
+            <path className="qf-mascot__slash qf-mascot__slash-1" d="M 48 36 Q 31 46 16 64 Q 33 49 48 38.6 Z" opacity={0.82} />
+            <path className="qf-mascot__slash qf-mascot__slash-2" d="M 55 43 Q 36 55 20 74 Q 39 58 55 46.0 Z" opacity={0.92} />
+            <path className="qf-mascot__slash qf-mascot__slash-3" d="M 60 53 Q 45 63 32 78 Q 47 65.4 60 55.4 Z" opacity={0.72} />
           </g>
-        </g>
-      </g>
 
-      <g transform={`translate(${leftX + 18} ${topY + 12})`}>
-        <g className="qf-mascot__sym qf-mascot__sym-poke">
-          <path
-            d="M -26 -2 L -38 -14 M -8 -24 L -12 -40 M 14 -18 L 28 -28"
-            stroke="var(--qf-mascot-poke-fg)"
-            strokeWidth={7.5}
-            strokeLinecap="round"
-          />
-          <rect x={-6} y={-12} width={12} height={32} rx={6} fill="var(--qf-mascot-poke-fg)" transform="rotate(-12 0 4)" />
-          <circle cx={3} cy={31} r={6.2} fill="var(--qf-mascot-poke-fg)" />
-        </g>
-      </g>
-
-      <g className="qf-mascot__sym qf-mascot__sym-dizzy">
-        <ellipse
-          cx={256}
-          cy={56}
-          rx={68}
-          ry={16}
-          fill="none"
-          stroke="var(--qf-mascot-star-soft)"
-          strokeWidth={3.5}
-          strokeDasharray="16 14"
-          opacity={0.65}
-        />
-        <g className="qf-mascot__sym-dizzy-orbit">
-          <path
-            transform="translate(316 56) scale(1.45)"
-            fill="var(--qf-mascot-star-fg)"
-            d="M 0 -13 C 2 -4 4 -2 13 0 C 4 2 2 4 0 13 C -2 4 -4 2 -13 0 C -4 -2 -2 -4 0 -13 Z"
-          />
-          <path
-            transform="translate(196 56) scale(1.15)"
-            fill="var(--qf-mascot-star-soft)"
-            d="M 0 -13 C 2 -4 4 -2 13 0 C 4 2 2 4 0 13 C -2 4 -4 2 -13 0 C -4 -2 -2 -4 0 -13 Z"
-          />
-          <circle cx={256} cy={40} r={5} fill="var(--qf-mascot-star-fg)" opacity={0.85} />
-        </g>
-      </g>
+          {/* 傲娇生闷气：左侧一缕轻气 */}
+          <g transform={`translate(${Math.max(12, hissAnchor.x - 5)} ${hissAnchor.y - 5})`}>
+            <g className="qf-mascot__sym qf-mascot__sym-puff" fill="none" stroke="var(--qf-m-ink-soft)" strokeWidth={1.5} strokeLinecap="round">
+              <g className="qf-mascot__sym-puff-inner">
+                <path d="M 4 0 Q -2 -2 -6 2" />
+                <path d="M 2 5 Q -4 5 -8 8" />
+              </g>
+            </g>
+          </g>
+        </>
+      ) : null}
     </g>
   )
 }

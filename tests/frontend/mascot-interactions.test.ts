@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MASCOT_CAT_HISS_CLICKS,
+  MASCOT_CAT_SCRATCH_CLICKS,
+  MASCOT_CAT_WINDOW_MS,
   MASCOT_DIZZY_CLICKS,
   MASCOT_DIZZY_MS,
   MASCOT_DIZZY_WINDOW_MS,
+  MASCOT_HISS_MS,
   MASCOT_HOVER_EXIT_MS,
   MASCOT_INTERACTIVE_STATES,
   MASCOT_LOOK_GAP_MAX_MS,
@@ -10,11 +14,14 @@ import {
   MASCOT_LOOK_MS,
   MASCOT_LOOK_STATES,
   MASCOT_POKE_MS,
+  MASCOT_SCRATCH_MS,
+  MASCOT_SULKING_MS,
   MASCOT_SURPRISE_CLICKS,
   MASCOT_SURPRISE_MS,
   createMascotInteractController,
   type MascotAmbient,
   type MascotInteract,
+  type MascotInteractMode,
 } from '@/components/bots/mascot/mascot-interactions'
 
 /** 假时钟：schedule/cancel/now 全部注入，advance 时按到期顺序执行回调。 */
@@ -50,7 +57,7 @@ function createEnv() {
   }
 }
 
-function setup(enabled = true, random: () => number = () => 0) {
+function setup(enabled = true, random: () => number = () => 0, mode: MascotInteractMode = 'default') {
   const env = createEnv()
   const values: Array<MascotInteract | null> = []
   const ambients: Array<MascotAmbient | null> = []
@@ -60,6 +67,7 @@ function setup(enabled = true, random: () => number = () => 0) {
     now: env.now,
     random,
     enabled,
+    mode,
     setAmbient: (value) => ambients.push(value),
   })
   return {
@@ -298,3 +306,78 @@ describe('东张西望（data-ambient=look）', () => {
     expect(busy.lastAmbient()).toBeNull()
   })
 })
+
+describe('猫猫系列 3 击节奏（poke → hiss → scratch → sulking）', () => {
+  it('2.8s 窗口内连点 3 下依次触发轻戳、先哈气、猫猫拳，挠完自动进闷气再消气归位', () => {
+    expect(MASCOT_CAT_HISS_CLICKS).toBe(2)
+    expect(MASCOT_CAT_SCRATCH_CLICKS).toBe(3)
+    expect(MASCOT_CAT_WINDOW_MS).toBe(2800)
+
+    const { env, controller, last } = setup(true, () => 0, 'cat')
+    controller.onPointerDown() // 第 1 下 → poke
+    expect(last()).toBe('poke')
+
+    env.advance(250)
+    controller.onPointerDown() // 第 2 下立刻打断 poke → hiss（先哈气）
+    expect(last()).toBe('hiss')
+
+    env.advance(300)
+    controller.onPointerDown() // 第 3 下立刻打断 hiss → scratch（猫猫拳）
+    expect(last()).toBe('scratch')
+
+    // 猫猫拳播放中的额外点击被忽略
+    const beforeIgnored = last()
+    controller.onPointerDown()
+    expect(last()).toBe(beforeIgnored)
+
+    // 挠完 1150ms 后自动转入傲娇生闷气 sulking
+    env.advance(MASCOT_SCRATCH_MS)
+    expect(last()).toBe('sulking')
+
+    // 2400ms 不戳它自动消气回到待机
+    env.advance(MASCOT_SULKING_MS)
+    expect(last()).toBeNull()
+  })
+
+  it('傲娇生闷气期间再戳立刻反手再挠一次，且指针仍悬停时消气后落回 hover', () => {
+    const { env, controller, last } = setup(true, () => 0, 'cat')
+    controller.onPointerEnter()
+    controller.onPointerDown()
+    controller.onPointerDown()
+    controller.onPointerDown()
+    expect(last()).toBe('scratch')
+
+    env.advance(MASCOT_SCRATCH_MS)
+    expect(last()).toBe('sulking')
+
+    env.advance(600)
+    controller.onPointerDown() // 闷气期间手贱再戳 → 反手再挠！
+    expect(last()).toBe('scratch')
+
+    env.advance(MASCOT_SCRATCH_MS)
+    expect(last()).toBe('sulking')
+
+    env.advance(MASCOT_SULKING_MS)
+    expect(last()).toBe('hover')
+  })
+
+  it('慢速点击（超过 2.8s 窗口）不会升级哈气或挠人；切换为 default 模式清空猫猫专属状态', () => {
+    const { env, controller, last } = setup(true, () => 0, 'cat')
+    controller.onPointerDown()
+    expect(last()).toBe('poke')
+    env.advance(MASCOT_POKE_MS)
+    expect(last()).toBeNull()
+
+    env.advance(MASCOT_CAT_WINDOW_MS)
+    controller.onPointerDown()
+    expect(last()).toBe('poke')
+
+    controller.onPointerDown()
+    expect(last()).toBe('hiss')
+    controller.setMode('default')
+    expect(last()).toBeNull()
+    env.advance(MASCOT_HISS_MS)
+    expect(last()).toBeNull()
+  })
+})
+

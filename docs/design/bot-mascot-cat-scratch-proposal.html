@@ -1,0 +1,1339 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuickForge 猫猫互动设计 v3 · 3 击节奏「奶凶先哈气 → 小山竹猫猫拳」</title>
+    <style>
+      :root {
+        --bg: #f6f6f7;
+        --canvas: #ffffff;
+        --surface: #ffffff;
+        --surface-muted: #efeff2;
+        --border: rgba(24, 24, 27, 0.085);
+        --border-divider: rgba(24, 24, 27, 0.075);
+        --border-strong: rgba(24, 24, 27, 0.16);
+        --text: #16161a;
+        --text-muted: #6e6e78;
+        --text-subtle: #9c9ca6;
+        --ink: #1e2027;
+        --ink-soft: rgba(30, 32, 39, 0.42);
+        --paper: #ffffff;
+        --cream: #faf7f0;
+        --accent: #c46d4e;
+        --danger: #df5b6a;
+        --warn: #d9822b;
+        --stage-bg: radial-gradient(circle at 50% 42%, #ffffff 0%, #f1f2f5 100%);
+        --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03), 0 14px 36px -22px rgba(15, 23, 42, 0.14);
+        --shadow-composer: 0 8px 24px -12px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.05);
+      }
+
+      [data-theme='dark'] {
+        --bg: #0e0f13;
+        --canvas: #16171d;
+        --surface: #181920;
+        --surface-muted: #22242d;
+        --border: rgba(255, 255, 255, 0.085);
+        --border-divider: rgba(255, 255, 255, 0.075);
+        --border-strong: rgba(255, 255, 255, 0.18);
+        --text: #f1f2f6;
+        --text-muted: #989ba8;
+        --text-subtle: #666a78;
+        --ink: #eceef5;
+        --ink-soft: rgba(236, 238, 245, 0.42);
+        --paper: #1b1d26;
+        --cream: #23242e;
+        --accent: #e59373;
+        --danger: #f47c8b;
+        --warn: #f59e0b;
+        --stage-bg: radial-gradient(circle at 50% 42%, #222531 0%, #14161d 100%);
+        --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 18px 40px -20px rgba(0, 0, 0, 0.65);
+        --shadow-composer: 0 10px 28px -10px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.35);
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        font-size: 13px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        transition: background-color 180ms cubic-bezier(0.2, 0, 0, 1), color 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: color-mix(in oklab, var(--bg) 86%, transparent);
+        backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .topbar-inner {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 11px 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 14px;
+      }
+
+      .brand { margin-right: auto; }
+      .brand-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+      .pill {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 5px;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+      }
+      .brand-sub { font-size: 11.5px; color: var(--text-muted); }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .segmented {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px;
+        gap: 2px;
+        border-radius: 9px;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+      }
+
+      .seg-btn {
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 4px 9px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 120ms cubic-bezier(0.2, 0, 0, 1);
+        white-space: nowrap;
+      }
+      .seg-btn:hover { color: var(--text); }
+      .seg-btn.active {
+        background: var(--surface);
+        color: var(--text);
+        border-color: var(--border);
+      }
+
+      .page {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 24px 24px 72px;
+      }
+
+      .hero-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.32fr) minmax(320px, 0.98fr);
+        gap: 16px;
+      }
+      @media (max-width: 920px) {
+        .hero-grid { grid-template-columns: 1fr; }
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        box-shadow: var(--shadow-card);
+        overflow: hidden;
+      }
+
+      .card-head {
+        padding: 13px 18px;
+        border-bottom: 1px solid var(--border-divider);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .card-head strong { font-size: 13.5px; font-weight: 600; }
+      .card-head span { font-size: 11.5px; color: var(--text-muted); }
+
+      .play-stage {
+        background: var(--stage-bg);
+        padding: 24px 26px 24px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 390px;
+        position: relative;
+      }
+
+      .stage-top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .meter-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .meter-label { font-size: 11.5px; color: var(--text-muted); }
+      .meter-pips { display: inline-flex; gap: 6px; }
+      .pip {
+        width: 26px;
+        height: 5px;
+        border-radius: 999px;
+        background: var(--border-strong);
+        transition: background-color 140ms ease, transform 140ms ease;
+      }
+      .pip.lit-1 { background: var(--text-muted); }
+      .pip.lit-warn { background: var(--warn); }
+      .pip.lit-danger { background: var(--danger); transform: scaleY(1.25); }
+
+      .status-pill {
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+        transition: all 140ms ease;
+      }
+      .status-pill.is-hiss {
+        color: var(--warn);
+        border-color: color-mix(in oklab, var(--warn) 42%, transparent);
+      }
+      .status-pill.is-scratch,
+      .status-pill.is-sulking {
+        color: var(--danger);
+        border-color: color-mix(in oklab, var(--danger) 42%, transparent);
+      }
+
+      .composer-arena {
+        margin-top: 86px;
+        position: relative;
+      }
+
+      .hero-cat-slot {
+        position: absolute;
+        right: 26px;
+        top: 0;
+        z-index: 8;
+        transform: translateY(-82%);
+        transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      .hero-cat-slot[data-stance='ledge'] {
+        transform: translateY(-76%);
+      }
+
+      .mock-composer {
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        border-radius: 14px;
+        box-shadow: var(--shadow-composer);
+        padding: 13px 15px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--text-subtle);
+        font-size: 12.5px;
+        position: relative;
+        z-index: 5;
+      }
+      .mock-composer.scratched {
+        animation: composer-flinch 320ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .send-dot {
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        background: var(--text);
+        color: var(--canvas);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+      }
+
+      .stage-hint {
+        margin-top: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+
+      .step-btns { display: flex; flex-wrap: wrap; gap: 5px; }
+
+      .step-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-muted);
+        font-size: 11px;
+        padding: 3px 9px;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: all 120ms ease;
+      }
+      .step-btn:hover { color: var(--text); border-color: var(--border-strong); }
+
+      /* 右侧特写 + 时间轴 */
+      .spec-body {
+        padding: 14px 16px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .closeup-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .closeup-box {
+        border-radius: 12px;
+        background: var(--stage-bg);
+        border: 1px solid var(--border-divider);
+        padding: 10px 10px 8px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+      .closeup-box strong { font-size: 11.5px; font-weight: 600; }
+      .closeup-box span { font-size: 10.5px; color: var(--text-muted); text-align: center; }
+
+      .timeline { display: flex; flex-direction: column; gap: 7px; }
+
+      .tl-item {
+        display: grid;
+        grid-template-columns: 58px minmax(0, 1fr);
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        border: 1px solid var(--border-divider);
+        background: color-mix(in oklab, var(--surface-muted) 45%, transparent);
+        transition: border-color 140ms ease, background-color 140ms ease;
+      }
+      .tl-item.active {
+        border-color: var(--border-strong);
+        background: var(--surface-muted);
+      }
+      .tl-step {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text);
+      }
+      .tl-step small {
+        display: block;
+        font-weight: 400;
+        color: var(--text-subtle);
+        margin-top: 1px;
+      }
+      .tl-desc strong { display: block; font-size: 12px; margin-bottom: 1px; }
+      .tl-desc p { margin: 0; font-size: 11.5px; color: var(--text-muted); line-height: 1.48; }
+
+      .section-head {
+        margin: 26px 0 12px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .section-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+      .section-head p { margin: 0; font-size: 12px; color: var(--text-muted); }
+
+      .cats-6 {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 12px;
+      }
+      @media (max-width: 1020px) { .cats-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+      @media (max-width: 600px) { .cats-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+      .mini-cat-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px 10px 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        transition: border-color 140ms ease;
+      }
+      .mini-cat-card.selected { border-color: var(--text); }
+      .mini-cat-stage {
+        height: 104px;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .mini-cat-name { font-size: 12px; font-weight: 600; }
+      .mini-cat-state { font-size: 10.5px; color: var(--text-subtle); min-height: 16px; }
+      .mini-pick {
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 10.5px;
+        padding: 2px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .mini-pick:hover { color: var(--text); border-color: var(--border-strong); }
+
+      /* ================== 纯 SVG 奶凶猫猫动效系统 ================== */
+      .cat-svg {
+        display: inline-block;
+        overflow: visible;
+        user-select: none;
+        --m-fill: var(--paper);
+        --m-line: var(--ink);
+        --m-face: var(--ink);
+        --m-tint: rgba(208, 116, 82, 0.22);
+        --m-tint2: rgba(218, 165, 78, 0.22);
+        --m-pad: rgba(232, 134, 138, 0.56);
+        --m-cheek: rgba(232, 126, 122, 0.28);
+        --m-stroke: #b55b3d;
+        --m-claw-color: var(--accent);
+      }
+      [data-theme='dark'] .cat-svg {
+        --m-tint: rgba(235, 140, 104, 0.28);
+        --m-tint2: rgba(242, 188, 92, 0.26);
+        --m-pad: rgba(244, 152, 156, 0.58);
+        --m-cheek: rgba(244, 142, 140, 0.32);
+        --m-stroke: #fdba74;
+      }
+      .cat-svg[data-coat='cream'] { --m-fill: var(--cream); }
+      .cat-svg[data-coat='ink'] {
+        --m-fill: #20222a;
+        --m-line: #20222a;
+        --m-face: #f5f5f7;
+        --m-pad: rgba(244, 162, 164, 0.68);
+        --m-cheek: rgba(244, 150, 150, 0.34);
+      }
+      [data-theme='dark'] .cat-svg[data-coat='ink'] {
+        --m-fill: #e7e5df;
+        --m-line: #1b1d24;
+        --m-face: #1b1d24;
+      }
+      .cat-svg[data-claw-style='danger'] { --m-claw-color: var(--danger); }
+      .cat-svg[data-claw-style='ink'] { --m-claw-color: var(--ink); }
+
+      .cat-svg .cat-ball { cursor: pointer; }
+      .cat-svg .cat-body {
+        transform-box: view-box;
+        transform-origin: 60px 95px;
+      }
+      .cat-svg .cat-tail {
+        transform-box: view-box;
+        transform-origin: 85px 84px;
+      }
+      .cat-svg .cat-tail--loaf { transform-origin: 95px 86px; }
+      .cat-svg .cat-tail--peek { transform-origin: 90px 88px; }
+      .cat-svg .cat-ear-l { transform-box: view-box; transform-origin: 38px 44px; }
+      .cat-svg .cat-ear-r { transform-box: view-box; transform-origin: 82px 44px; }
+      .cat-svg .cat-eye { transform-box: fill-box; transform-origin: center; }
+
+      .cat-eyes-poke,
+      .cat-eyes-hiss,
+      .cat-eyes-angry,
+      .cat-eyes-sulking,
+      .cat-mouth-hiss,
+      .cat-mouth-sulk,
+      .cat-cheek,
+      .cat-cute-paw,
+      .cat-sym { display: none; }
+
+      /* idle 待机 */
+      .cat-svg[data-interact='idle'] .cat-body { animation: k-idle 4.2s ease-in-out infinite; }
+      .cat-svg[data-interact='idle'] .cat-tail { animation: k-tail-idle 3.8s ease-in-out infinite; }
+      .cat-svg[data-interact='idle'] .cat-eye { animation: k-blink 4.6s linear infinite; }
+
+      /* 第 1 击：轻戳 poke */
+      .cat-svg[data-interact='poke'] .cat-body { animation: k-poke 0.52s cubic-bezier(0.22, 1, 0.36, 1) 1; }
+      .cat-svg[data-interact='poke'] .cat-eyes-default { display: none; }
+      .cat-svg[data-interact='poke'] .cat-eyes-poke { display: block; }
+      .cat-svg[data-interact='poke'] .cat-sym-poke { display: block; }
+      .cat-svg[data-interact='poke'] .cat-sym-poke-in { animation: k-poke-spark 0.5s ease-out 1; }
+
+      /* 第 2 击：奶凶先哈气 hiss（鼓鼓蓬松小身子 + 奶凶圆眼斜眉 + 迷你小尖牙 + 脸侧软萌气流） */
+      .cat-svg[data-interact='hiss'] .cat-body { animation: k-hiss-puffbody 1.05s cubic-bezier(0.22, 1, 0.36, 1) 1; }
+      .cat-svg[data-interact='hiss'] .cat-tail { animation: k-tail-lash 0.34s ease-in-out infinite; }
+      .cat-svg[data-interact='hiss'] .cat-ear-l { animation: k-ear-flat-l 1.05s ease-out 1 forwards; }
+      .cat-svg[data-interact='hiss'] .cat-ear-r { animation: k-ear-flat-r 1.05s ease-out 1 forwards; }
+      .cat-svg[data-interact='hiss'] .cat-eyes-default { display: none; }
+      .cat-svg[data-interact='hiss'] .cat-eyes-hiss { display: block; }
+      .cat-svg[data-interact='hiss'] .cat-mouth-hiss { display: block; }
+      .cat-svg[data-interact='hiss'] .cat-cheek { display: block; }
+      .cat-svg[data-interact='hiss'] .cat-sym-hiss { display: block; }
+      .cat-svg[data-interact='hiss'] .cat-sym-hiss-in { animation: k-hiss-air 1.05s cubic-bezier(0.2, 0, 0, 1) 1; }
+      .cat-svg[data-interact='hiss'] .cat-sym-anger { display: block; }
+      .cat-svg[data-interact='hiss'] .cat-sym-anger-in { animation: k-anger-pop 1.05s ease-in-out 1; }
+
+      /* 第 3 击：奶凶小山竹猫猫拳 scratch（胖乎乎圆爪快速哒哒哒连拍 + 3 道圆润小抓痕） */
+      .cat-svg[data-interact='scratch'] .cat-body { animation: k-scratch-body 1.15s cubic-bezier(0.22, 1, 0.36, 1) 1; }
+      .cat-svg[data-interact='scratch'] .cat-tail { animation: k-tail-lash 0.24s ease-in-out infinite; }
+      .cat-svg[data-interact='scratch'] .cat-ear-l { animation: k-ear-flat-l 1.15s ease-out 1; }
+      .cat-svg[data-interact='scratch'] .cat-ear-r { animation: k-ear-flat-r 1.15s ease-out 1; }
+      .cat-svg[data-interact='scratch'] .cat-eyes-default { display: none; }
+      .cat-svg[data-interact='scratch'] .cat-eyes-angry { display: block; }
+      .cat-svg[data-interact='scratch'] .cat-mouth-hiss { display: block; }
+      .cat-svg[data-interact='scratch'] .cat-cheek { display: block; }
+      .cat-svg[data-interact='scratch'] .cat-sym-anger { display: block; }
+      .cat-svg[data-interact='scratch'] .cat-sym-anger-in { animation: k-anger-throb 0.36s ease-in-out infinite; }
+      .cat-svg[data-interact='scratch'] .cat-cute-paw {
+        display: block;
+        transform-box: view-box;
+        transform-origin: 78px 82px;
+        animation: k-bap-paw 1.15s cubic-bezier(0.22, 1, 0.36, 1) 1;
+      }
+      .cat-svg[data-shape='cat_peek'][data-interact='scratch'] .cat-peek-paw-r {
+        animation: k-peek-paw-lift 1.15s linear 1;
+      }
+      .cat-svg[data-interact='scratch'] .cat-sym-scratch { display: block; }
+      .cat-svg[data-interact='scratch'] .cat-slash-1 {
+        transform-box: view-box;
+        transform-origin: 48px 36px;
+        animation: k-cute-slash 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.12s 1 both;
+      }
+      .cat-svg[data-interact='scratch'] .cat-slash-2 {
+        transform-box: view-box;
+        transform-origin: 55px 43px;
+        animation: k-cute-slash 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.18s 1 both;
+      }
+      .cat-svg[data-interact='scratch'] .cat-slash-3 {
+        transform-box: view-box;
+        transform-origin: 60px 53px;
+        animation: k-cute-slash 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.24s 1 both;
+      }
+
+      /* 挠完后：傲娇小闷气 sulking */
+      .cat-svg[data-interact='sulking'] .cat-body { animation: k-sulking 2.2s ease-in-out infinite; }
+      .cat-svg[data-interact='sulking'] .cat-tail { animation: k-tail-sulk 1.3s ease-in-out infinite; }
+      .cat-svg[data-interact='sulking'] .cat-eyes-default { display: none; }
+      .cat-svg[data-interact='sulking'] .cat-eyes-sulking { display: block; }
+      .cat-svg[data-interact='sulking'] .cat-mouth-sulk { display: block; }
+      .cat-svg[data-interact='sulking'] .cat-cheek { display: block; }
+      .cat-svg[data-interact='sulking'] .cat-sym-puff { display: block; }
+      .cat-svg[data-interact='sulking'] .cat-sym-puff-in { animation: k-puff 1.6s ease-out infinite; }
+
+      /* 静态特写态 */
+      .cat-svg[data-interact='closeup-hiss'] .cat-eyes-default { display: none; }
+      .cat-svg[data-interact='closeup-hiss'] .cat-eyes-hiss { display: block; }
+      .cat-svg[data-interact='closeup-hiss'] .cat-mouth-hiss { display: block; }
+      .cat-svg[data-interact='closeup-hiss'] .cat-cheek { display: block; }
+      .cat-svg[data-interact='closeup-hiss'] .cat-sym-hiss { display: block; }
+      .cat-svg[data-interact='closeup-hiss'] .cat-sym-anger { display: block; }
+      .cat-svg[data-interact='closeup-hiss'] .cat-body { transform: scale(1.05, 0.96); }
+
+      @keyframes k-idle {
+        0%, 100% { transform: translateY(0) scale(1, 1); }
+        50% { transform: translateY(-1.8px) scale(1.01, 0.99); }
+      }
+      @keyframes k-blink {
+        0%, 45%, 50%, 93%, 100% { transform: scaleY(1); }
+        47.5%, 95.5% { transform: scaleY(0.1); }
+      }
+      @keyframes k-tail-idle {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(7deg); }
+      }
+      @keyframes k-tail-lash {
+        0%, 100% { transform: rotate(-14deg); }
+        50% { transform: rotate(22deg); }
+      }
+      @keyframes k-tail-sulk {
+        0%, 70%, 100% { transform: rotate(0deg); }
+        82% { transform: rotate(11deg); }
+      }
+      @keyframes k-poke {
+        0% { transform: scale(1, 1); }
+        24% { transform: scale(1.1, 0.87); }
+        56% { transform: translateY(-4.5px) scale(0.95, 1.06); }
+        82% { transform: scale(1.02, 0.98); }
+        100% { transform: scale(1, 1); }
+      }
+      /* 奶凶哈气：先咻地鼓成毛绒圆团，小颤两下“嘶哈~！”再缓缓放松 */
+      @keyframes k-hiss-puffbody {
+        0% { transform: translate(0, 0) scale(1, 1); }
+        16% { transform: translate(1.5px, -2px) scale(1.08, 1.05) rotate(2deg); }
+        30% { transform: translate(0.5px, 0px) scale(1.05, 0.98) rotate(-1.5deg); }
+        44% { transform: translate(1.8px, -1.5px) scale(1.09, 1.04) rotate(2.2deg); }
+        62% { transform: translate(0.8px, 0px) scale(1.05, 0.99) rotate(1deg); }
+        100% { transform: translate(0, 0) scale(1, 1); }
+      }
+      @keyframes k-hiss-air {
+        0% { opacity: 0; transform: translate(5px, 2px) scale(0.65); }
+        22% { opacity: 0.92; transform: translate(-2px, -1px) scale(1.04); }
+        72% { opacity: 0.72; transform: translate(-7px, -4px) scale(1.08); }
+        100% { opacity: 0; transform: translate(-10px, -6px) scale(1.12); }
+      }
+      @keyframes k-ear-flat-l {
+        0% { transform: rotate(0deg); }
+        16%, 78% { transform: rotate(-22deg) translateY(2px); }
+        100% { transform: rotate(0deg); }
+      }
+      @keyframes k-ear-flat-r {
+        0% { transform: rotate(0deg); }
+        16%, 78% { transform: rotate(22deg) translateY(2px); }
+        100% { transform: rotate(0deg); }
+      }
+      /* 奶凶小猫拳身体：轻巧前扑小蹦两下，一点都不凶残 */
+      @keyframes k-scratch-body {
+        0% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+        12% { transform: translate(2px, 2px) scale(1.08, 0.9) rotate(3deg); }
+        24% { transform: translate(-4px, -4.5px) scale(0.96, 1.06) rotate(-6deg); }
+        38% { transform: translate(-1.5px, -1px) scale(1.03, 0.97) rotate(-2deg); }
+        52% { transform: translate(-4.5px, -4px) scale(0.96, 1.05) rotate(-5.5deg); }
+        74% { transform: translate(1px, 0.5px) scale(1.02, 0.98) rotate(1.5deg); }
+        100% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+      }
+      /* 小山竹猫猫拳：快速俏皮的“哒哒哒”小弧度三连拍！ */
+      @keyframes k-bap-paw {
+        0%, 8% { opacity: 0; transform: rotate(34deg) translate(4px, 6px) scale(0.75); }
+        16% { opacity: 1; transform: rotate(24deg) translate(-5px, -12px) scale(1.04); }
+        26% { opacity: 1; transform: rotate(-32deg) translate(-16px, -2px) scale(1.08); }
+        36% { opacity: 1; transform: rotate(18deg) translate(-5px, -11px) scale(1.02); }
+        47% { opacity: 1; transform: rotate(-36deg) translate(-18px, 1px) scale(1.07); }
+        58% { opacity: 1; transform: rotate(14deg) translate(-6px, -9px) scale(1.0); }
+        68% { opacity: 1; transform: rotate(-28deg) translate(-15px, 2px) scale(1.03); }
+        82% { opacity: 0.65; transform: rotate(-4deg) translate(0px, 6px) scale(0.9); }
+        94%, 100% { opacity: 0; transform: rotate(24deg) translate(6px, 9px) scale(0.75); }
+      }
+      @keyframes k-peek-paw-lift {
+        0%, 10%, 86%, 100% { opacity: 1; }
+        16%, 78% { opacity: 0; }
+      }
+      @keyframes k-cute-slash {
+        0% { opacity: 0; transform: scale(0.18, 0.18); }
+        18% { opacity: 0.95; transform: scale(1.05, 1.05); }
+        58% { opacity: 0.85; transform: scale(1, 1); }
+        100% { opacity: 0; transform: scale(1.02, 1.02) translate(-2px, 2px); }
+      }
+      @keyframes k-sulking {
+        0%, 100% { transform: translate(1.5px, 1px) scale(1.04, 0.97) rotate(2.4deg); }
+        50% { transform: translate(1.5px, 1.8px) scale(1.055, 0.955) rotate(3.2deg); }
+      }
+      @keyframes k-poke-spark {
+        0% { transform: scale(0.5); opacity: 0; }
+        35% { transform: scale(1.1); opacity: 1; }
+        100% { transform: scale(1.25); opacity: 0; }
+      }
+      @keyframes k-anger-pop {
+        0% { transform: scale(0.4); opacity: 0; }
+        22% { transform: scale(1.14); opacity: 1; }
+        80% { transform: scale(1); opacity: 1; }
+        100% { transform: scale(0.85); opacity: 0; }
+      }
+      @keyframes k-anger-throb {
+        0%, 100% { transform: scale(0.92); }
+        50% { transform: scale(1.15); }
+      }
+      @keyframes k-puff {
+        0% { transform: translate(0, 2px) scale(0.7); opacity: 0; }
+        35% { opacity: 0.85; }
+        100% { transform: translate(-7px, -6px) scale(1.15); opacity: 0; }
+      }
+      @keyframes composer-flinch {
+        0%, 100% { transform: translate(0, 0); }
+        30% { transform: translate(-2px, 1px); }
+        62% { transform: translate(1.5px, -0.5px); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .cat-svg *, .mock-composer { animation: none !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-title">
+            猫猫互动设计 v3 · 3 击节奏「奶凶先哈气 → 小山竹猫猫拳」
+            <span class="pill">CUTE-ANGRY · 3 CLICKS</span>
+          </div>
+          <div class="brand-sub">大圆眼奶凶斜眉 + 胖乎乎三瓣小山竹肉垫爪 + 干脆 3 连点：1 轻戳 → 2 先哈气 → 3 奶凶挥爪</div>
+        </div>
+        <div class="controls">
+          <div class="segmented" id="theme-switch">
+            <button class="seg-btn active" data-theme="light">浅色</button>
+            <button class="seg-btn" data-theme="dark">深色</button>
+          </div>
+          <div class="segmented" id="coat-switch">
+            <button class="seg-btn active" data-coat="paper">杂志纸白</button>
+            <button class="seg-btn" data-coat="cream">温润米纸</button>
+            <button class="seg-btn" data-coat="ink">极简黑猫</button>
+          </div>
+          <div class="segmented" id="claw-switch">
+            <button class="seg-btn active" data-claw="accent">赤陶暖抓痕</button>
+            <button class="seg-btn" data-claw="danger">淡玫抓痕</button>
+            <button class="seg-btn" data-claw="ink">纯墨抓痕</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="hero-grid">
+        <div class="card">
+          <div class="card-head">
+            <strong id="hero-cat-name">Kuro · 端坐短毛猫</strong>
+            <span>连点 3 下完整触发：1 轻戳 → 2 先哈气 → 3 小山竹猫猫拳</span>
+          </div>
+          <div class="play-stage">
+            <div class="stage-top-bar">
+              <div class="meter-wrap">
+                <span class="meter-label">奶凶进度（3 格）</span>
+                <div class="meter-pips" id="meter-pips">
+                  <span class="pip"></span>
+                  <span class="pip"></span>
+                  <span class="pip"></span>
+                </div>
+              </div>
+              <span class="status-pill" id="status-pill">待机 · 乖巧</span>
+            </div>
+
+            <div class="composer-arena">
+              <div class="hero-cat-slot" id="hero-cat-slot" data-stance="sit"></div>
+              <div class="mock-composer" id="mock-composer">
+                <span>输入消息…（点 3 下右上角小猫：轻戳 → 哈气 → 奶凶挠你）</span>
+                <span class="send-dot">↑</span>
+              </div>
+            </div>
+
+            <div class="stage-hint">
+              <span>或点按钮单独细看每个阶段：</span>
+              <div class="step-btns">
+                <button class="step-btn" data-force="poke">第 1 下 · 轻戳</button>
+                <button class="step-btn" data-force="hiss">第 2 下 · 奶凶哈气</button>
+                <button class="step-btn" data-force="scratch">第 3 下 · 猫猫拳挠人</button>
+                <button class="step-btn" data-force="sulking">挠完 · 傲娇闷气</button>
+                <button class="step-btn" data-force="idle">重置待机</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <strong>奶凶表情 &amp; 小山竹猫爪特写</strong>
+            <span>软萌但克制 · 绝不低龄</span>
+          </div>
+          <div class="spec-body">
+            <div class="closeup-grid">
+              <div class="closeup-box">
+                <div id="closeup-hiss-slot"></div>
+                <strong>奶凶先哈气（第 2 下）</strong>
+                <span>圆眼配八字小斜眉 + 迷你乳牙小猫嘴 + 淡颊晕</span>
+              </div>
+              <div class="closeup-box">
+                <div id="closeup-paw-slot"></div>
+                <strong>胖乎乎小山竹猫掌（第 3 下）</strong>
+                <span>圆润三趾瓣 + 梅花小肉垫 + 极短俏皮小奶尖</span>
+              </div>
+            </div>
+
+            <div class="timeline" id="timeline">
+              <div class="tl-item" data-stage="poke">
+                <div class="tl-step">第 1 击<small>0.52s</small></div>
+                <div class="tl-desc">
+                  <strong>轻戳 · Poke</strong>
+                  <p><code>&gt; &lt;</code> 眯眼软弹一下，乖乖回应。</p>
+                </div>
+              </div>
+              <div class="tl-item" data-stage="hiss">
+                <div class="tl-step">第 2 击<small>1.05s</small></div>
+                <div class="tl-desc">
+                  <strong>奶凶先哈气 · Hiss</strong>
+                  <p>点第 2 下立刻炸毛鼓起一圈、大圆眼压八字小斜眉、张小嘴露两颗迷你乳牙「嘶哈~！」警告。</p>
+                </div>
+              </div>
+              <div class="tl-item" data-stage="scratch">
+                <div class="tl-step">第 3 击<small>1.15s</small></div>
+                <div class="tl-desc">
+                  <strong>小山竹猫猫拳 · Scratch</strong>
+                  <p>再戳第 3 下立刻出爪！圆滚滚肉垫小猫掌快速「哒哒哒」三连拍，划出 3 道圆润小抓痕。</p>
+                </div>
+              </div>
+              <div class="tl-item" data-stage="sulking">
+                <div class="tl-step">挠完后<small>2.4s 冷却</small></div>
+                <div class="tl-desc">
+                  <strong>傲娇生闷气 · Sulking</strong>
+                  <p>鼓起腮帮撇眼不理你、抿出小 <code>︿</code> 嘴；2.4s 不戳自动消气，闷气时再戳直接反手再来一套猫猫拳！</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="section-head">
+        <h2>6 只猫猫并排 3 击试玩（点「放到上方」看输入框贴边手感）</h2>
+        <p>每只猫只需点 <strong>3 下</strong> 就能体验：轻戳 → 奶凶哈气 → 小山竹猫猫拳 → 傲娇生闷气</p>
+      </div>
+      <section class="cats-6" id="cats-6"></section>
+    </main>
+
+    <script>
+      const CATS = [
+        { id: 'cat_kuro', name: 'Kuro · 端坐短毛猫', short: '端坐短毛', stance: 'sit', face: { cx: 60, cy: 56, spread: 9.5 } },
+        { id: 'cat_fold', name: 'Mochi · 折耳团猫', short: '折耳团猫', stance: 'sit', face: { cx: 60, cy: 63, spread: 11 } },
+        { id: 'cat_calico', name: 'Miken · 拼色花斑猫', short: '拼色花斑', stance: 'sit', face: { cx: 60, cy: 56, spread: 9.5 } },
+        { id: 'cat_siam', name: 'Siam · 暹罗长耳猫', short: '暹罗长耳', stance: 'sit', face: { cx: 60, cy: 49, spread: 9, almond: true } },
+        { id: 'cat_loaf', name: 'Neko · 趴桌面包猫', short: '趴桌面包', stance: 'ledge', face: { cx: 45, cy: 67, spread: 8.2 } },
+        { id: 'cat_peek', name: 'Peeky · 扒边探头猫', short: '扒边探头', stance: 'ledge', face: { cx: 60, cy: 66, spread: 10.5 } },
+      ];
+
+      const BODY_PATHS = {
+        cat_kuro: 'M 33 88 C 32 67 34 45 39 30 C 41 25 47 32 51 36 C 56 35 64 35 69 36 C 73 32 79 25 81 30 C 86 45 88 67 87 88 C 87 93 78 95 60 95 C 42 95 33 93 33 88 Z',
+        cat_fold: 'M 26 71 C 26 48 40 36 60 36 C 80 36 94 48 94 71 C 94 89 81 95 60 95 C 39 95 26 89 26 71 Z',
+        cat_calico: 'M 32 88 C 31 67 34 45 39 30 C 41 25 48 32 52 36 C 56 35 64 35 68 36 C 72 32 79 25 81 30 C 86 45 89 67 88 88 C 88 93 78 95 60 95 C 42 95 32 93 32 88 Z',
+        cat_siam: 'M 38 92 C 39 75 41 64 38 52 C 35 40 34 25 38 19 C 41 15 50 28 54 34 C 57 33.5 63 33.5 66 34 C 70 28 79 15 82 19 C 86 25 85 40 82 52 C 79 64 81 75 82 92 C 82 95 73 96 60 96 C 47 96 38 95 38 92 Z',
+        cat_loaf: 'M 22 86 C 21 67 24 55 28 45 C 30 40 36 46 39 49 C 43 48 48 48 52 49 C 55 46 61 40 63 45 C 66 51 67 54 72 55 C 88 57 98 68 97 86 C 97 92 86 95 60 95 C 34 95 22 92 22 86 Z',
+        cat_peek: 'M 29 91 C 28 74 31 54 37 38 C 39 33 46 40 50 45 C 55 43.8 65 43.8 70 45 C 74 40 81 33 83 38 C 89 54 92 74 91 91 Z',
+      };
+
+      const app = {
+        theme: 'light',
+        coat: 'paper',
+        clawStyle: 'accent',
+        heroCatId: 'cat_kuro',
+      };
+
+      // 干脆 3 击节奏：2.8s 窗口内 第 1 击 poke → 第 2 击 hiss（先哈气）→ 第 3 击 scratch（猫猫拳）→ 2.4s sulking
+      const WINDOW_MS = 2800;
+      const DURATION = { poke: 520, hiss: 1050, scratch: 1150, sulking: 2400 };
+
+      function createCatBrain(onUpdate) {
+        let clicks = [];
+        let stage = 'idle';
+        let timer = 0;
+
+        function setStage(next) {
+          stage = next;
+          onUpdate({ stage, count: clicks.length });
+        }
+
+        function trigger(next) {
+          clearTimeout(timer);
+          setStage(next);
+          if (next === 'idle') return;
+          if (next === 'scratch') {
+            timer = setTimeout(() => {
+              clicks = [];
+              trigger('sulking');
+            }, DURATION.scratch);
+            return;
+          }
+          timer = setTimeout(() => {
+            setStage('idle');
+          }, DURATION[next]);
+        }
+
+        return {
+          getState: () => ({ stage, count: clicks.length }),
+          click() {
+            const now = performance.now();
+            if (stage === 'scratch') return;
+            if (stage === 'sulking') {
+              clicks = [now, now, now];
+              trigger('scratch');
+              return;
+            }
+            clicks = clicks.filter((t) => now - t < WINDOW_MS);
+            clicks.push(now);
+            const n = clicks.length;
+            if (n >= 3) {
+              trigger('scratch');
+            } else if (n === 2) {
+              trigger('hiss');
+            } else {
+              trigger('poke');
+            }
+          },
+          force(target) {
+            clearTimeout(timer);
+            clicks = target === 'idle' ? [] : target === 'poke' ? [1] : target === 'hiss' ? [1, 2] : [1, 2, 3];
+            trigger(target);
+          },
+        };
+      }
+
+      /** 肥嘟嘟圆润「小山竹猫掌」：三瓣圆趾头 + 梅花软肉垫 + 仅微微探出一点点的俏皮小奶尖 */
+      function renderCutePawSvg(sw = 2.05) {
+        return `
+          <g class="cat-cute-paw" pointer-events="none">
+            <!-- 3 枚超迷你圆润奶凶小尖芽（只露出 3~4px，可爱不恐怖） -->
+            <path d="M 60.4 64.6 Q 57.6 62.0 55.6 63.4 Q 58.0 65.0 59.8 66.4 Z" fill="var(--m-claw-color)"/>
+            <path d="M 66.4 59.4 Q 64.6 55.6 62.3 56.6 Q 64.2 58.8 65.5 60.6 Z" fill="var(--m-claw-color)"/>
+            <path d="M 74.0 59.6 Q 73.8 55.6 71.4 55.8 Q 72.4 58.4 72.7 60.6 Z" fill="var(--m-claw-color)"/>
+            <!-- 圆滚滚胖乎乎三瓣小山竹轮廓 -->
+            <path
+              d="M 85 83
+                 C 85 76 83.5 69 81 65.2
+                 C 80.5 61.2 76.5 59.2 73.2 60.8
+                 C 71.4 58.2 66.6 58.2 64.8 61.4
+                 C 61.2 60.8 58.4 64.0 59.8 67.8
+                 C 58.8 71.2 61.2 75.8 65.6 77.6
+                 C 69.2 79.2 71.8 82.0 73.2 86
+                 Z"
+              fill="var(--m-fill)"
+              stroke="var(--m-line)"
+              stroke-width="${sw}"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <!-- 两笔极轻软萌趾缝 -->
+            <path d="M 65.0 61.6 Q 66.2 63.4 66.8 64.6 M 73.0 61.0 Q 72.8 63.0 72.6 64.4" fill="none" stroke="var(--m-line)" stroke-width="1.25" stroke-linecap="round" opacity="0.48"/>
+            <!-- 软软的梅花小肉垫（1 颗圆豆掌心 + 3 颗圆圆小指豆） -->
+            <ellipse cx="72.4" cy="72.8" rx="4.4" ry="3.3" fill="var(--m-pad)"/>
+            <circle cx="64.0" cy="67.2" r="2.1" fill="var(--m-pad)"/>
+            <circle cx="69.1" cy="63.6" r="2.1" fill="var(--m-pad)"/>
+            <circle cx="75.6" cy="64.4" r="2.0" fill="var(--m-pad)"/>
+          </g>
+        `;
+      }
+
+      /** 3 道圆润俏皮的笔锋小抓痕（短而轻快，像小猫在空气里唰唰挠出气势） */
+      function renderCuteSlashSvg() {
+        return `
+          <g class="cat-sym cat-sym-scratch" fill="var(--m-claw-color)" pointer-events="none">
+            <path class="cat-slash-1" d="M 48 36 Q 31 46 16 64 Q 33 49 48 38.6 Z" opacity="0.82"/>
+            <path class="cat-slash-2" d="M 55 43 Q 36 55 20 74 Q 39 58 55 46.0 Z" opacity="0.92"/>
+            <path class="cat-slash-3" d="M 60 53 Q 45 63 32 78 Q 47 65.4 60 55.4 Z" opacity="0.72"/>
+          </g>
+        `;
+      }
+
+      let uid = 1;
+      function renderCatSvg(cat, size, interact, instanceKey, customViewBox = '0 0 120 120') {
+        const id = `c${uid++}`;
+        const sw = 2.05;
+        const { cx, cy, spread, almond } = cat.face;
+        const lx = cx - spread;
+        const rx = cx + spread;
+
+        // 奶凶小哈气嘴：圆润小拱形 + 两颗超迷你小乳牙（绝不大张血盆大口）
+        const cuteHissMouth = `
+          <g class="cat-mouth-hiss">
+            <path
+              d="M ${cx - 4.4} ${cy + 10.0} C ${cx - 3.2} ${cy + 6.4} ${cx + 3.2} ${cy + 6.4} ${cx + 4.4} ${cy + 10.0} Q ${cx} ${cy + 11.4} ${cx - 4.4} ${cy + 10.0} Z"
+              fill="var(--m-face)"
+            />
+            <polygon points="${cx - 2.9},${cy + 8.0} ${cx - 2.0},${cy + 9.9} ${cx - 1.1},${cy + 7.9}" fill="var(--m-fill)"/>
+            <polygon points="${cx + 1.1},${cy + 7.9} ${cx + 2.0},${cy + 9.9} ${cx + 2.9},${cy + 8.0}" fill="var(--m-fill)"/>
+          </g>
+        `;
+
+        const faceSvg = `
+          <g pointer-events="none">
+            <!-- 极淡暖气鼓鼓脸颊（仅哈气/挠人/闷气时显现，克制柔和） -->
+            <g class="cat-cheek">
+              <ellipse cx="${lx - 3.5}" cy="${cy + 5.5}" rx="3.4" ry="1.9" fill="var(--m-cheek)"/>
+              <ellipse cx="${rx + 3.5}" cy="${cy + 5.5}" rx="3.4" ry="1.9" fill="var(--m-cheek)"/>
+            </g>
+
+            <g class="cat-eyes-default">
+              ${almond
+                ? `<ellipse class="cat-eye" cx="${lx}" cy="${cy}" rx="3.2" ry="1.75" transform="rotate(14 ${lx} ${cy})" fill="var(--m-face)"/>
+                   <ellipse class="cat-eye" cx="${rx}" cy="${cy}" rx="3.2" ry="1.75" transform="rotate(-14 ${rx} ${cy})" fill="var(--m-face)"/>`
+                : `<circle class="cat-eye" cx="${lx}" cy="${cy}" r="2.55" fill="var(--m-face)"/>
+                   <circle class="cat-eye" cx="${rx}" cy="${cy}" r="2.55" fill="var(--m-face)"/>`
+              }
+            </g>
+
+            <g class="cat-eyes-poke" fill="none" stroke="var(--m-face)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M ${lx - 3.4} ${cy - 2.6} L ${lx + 2.4} ${cy} L ${lx - 3.4} ${cy + 2.6}"/>
+              <path d="M ${rx + 3.4} ${cy - 2.6} L ${rx - 2.4} ${cy} L ${rx + 3.4} ${cy + 2.6}"/>
+            </g>
+
+            <!-- 奶凶哈气眼：保留圆圆大瞳仁 + 柔和八字小斜眉（软萌奶凶的关键！） -->
+            <g class="cat-eyes-hiss">
+              <circle cx="${lx}" cy="${cy + 0.6}" r="2.7" fill="var(--m-face)"/>
+              <circle cx="${rx}" cy="${cy + 0.6}" r="2.7" fill="var(--m-face)"/>
+              <path d="M ${lx - 3.8} ${cy - 3.6} L ${lx + 3.4} ${cy - 1.4}" stroke="var(--m-face)" stroke-width="1.85" stroke-linecap="round"/>
+              <path d="M ${rx + 3.8} ${cy - 3.6} L ${rx - 3.4} ${cy - 1.4}" stroke="var(--m-face)" stroke-width="1.85" stroke-linecap="round"/>
+            </g>
+
+            <!-- 奶凶猫猫拳眼：更鼓劲儿的小八字眉 + 微微上弯气呼呼大圆眼 -->
+            <g class="cat-eyes-angry">
+              <circle cx="${lx}" cy="${cy + 0.8}" r="2.8" fill="var(--m-face)"/>
+              <circle cx="${rx}" cy="${cy + 0.8}" r="2.8" fill="var(--m-face)"/>
+              <path d="M ${lx - 4.2} ${cy - 4.0} L ${lx + 3.6} ${cy - 1.1}" stroke="var(--m-face)" stroke-width="2.0" stroke-linecap="round"/>
+              <path d="M ${rx + 4.2} ${cy - 4.0} L ${rx - 3.6} ${cy - 1.1}" stroke="var(--m-face)" stroke-width="2.0" stroke-linecap="round"/>
+            </g>
+
+            <!-- 傲娇生闷气：半眯小圆眼撇向一侧 + 委屈傲娇小 ︿ 嘴 -->
+            <g class="cat-eyes-sulking">
+              <line x1="${lx - 3.6}" y1="${cy - 1.6}" x2="${lx + 3.6}" y2="${cy - 1.6}" stroke="var(--m-face)" stroke-width="1.7" stroke-linecap="round"/>
+              <line x1="${rx - 3.6}" y1="${cy - 1.6}" x2="${rx + 3.6}" y2="${cy - 1.6}" stroke="var(--m-face)" stroke-width="1.7" stroke-linecap="round"/>
+              <circle cx="${lx + 2.0}" cy="${cy + 1.1}" r="1.95" fill="var(--m-face)"/>
+              <circle cx="${rx + 2.0}" cy="${cy + 1.1}" r="1.95" fill="var(--m-face)"/>
+            </g>
+
+            <path d="M ${cx - 1.4} ${cy + 4.4} L ${cx} ${cy + 5.8} L ${cx + 1.4} ${cy + 4.4}" fill="none" stroke="var(--m-face)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            ${cuteHissMouth}
+            <path class="cat-mouth-sulk" d="M ${cx - 2.6} ${cy + 9.2} Q ${cx} ${cy + 7.2} ${cx + 2.6} ${cy + 9.2}" fill="none" stroke="var(--m-face)" stroke-width="1.45" stroke-linecap="round"/>
+
+            ${cat.id !== 'cat_siam' ? `
+              <g stroke="var(--m-face)" stroke-width="1.15" stroke-linecap="round">
+                <line x1="${lx - 13}" y1="${cy + 2.5}" x2="${lx - 5.5}" y2="${cy + 3.8}" opacity="0.34"/>
+                <line x1="${lx - 12.5}" y1="${cy + 6.5}" x2="${lx - 5.5}" y2="${cy + 6}" opacity="0.26"/>
+                <line x1="${rx + 5.5}" y1="${cy + 3.8}" x2="${rx + 13}" y2="${cy + 2.5}" opacity="0.34"/>
+                <line x1="${rx + 5.5}" y1="${cy + 6}" x2="${rx + 12.5}" y2="${cy + 6.5}" opacity="0.26"/>
+              </g>
+            ` : ''}
+          </g>
+        `;
+
+        let defs = '';
+        let bodyInner = '';
+        if (cat.id === 'cat_kuro') {
+          bodyInner = `
+            <path d="${BODY_PATHS.cat_kuro}" transform="translate(4 3)" fill="var(--m-tint)" pointer-events="none"/>
+            <g class="cat-tail" pointer-events="none"><path d="M 85 86 C 98 84 103 71 97 61 C 94 56 89 58 90 63" fill="none" stroke="var(--m-line)" stroke-width="${sw}" stroke-linecap="round"/></g>
+            <path class="cat-ball" d="${BODY_PATHS.cat_kuro}" fill="var(--m-fill)" stroke="var(--m-line)" stroke-width="${sw}" stroke-linejoin="round"/>
+          `;
+        } else if (cat.id === 'cat_fold') {
+          const earL = 'M 38 42 C 26 39 20 48 25 58 C 29 56 34 52 38 46 Z';
+          const earR = 'M 82 42 C 94 39 100 48 95 58 C 91 56 86 52 82 46 Z';
+          bodyInner = `
+            <path d="${BODY_PATHS.cat_fold}" transform="translate(3.8 3)" fill="var(--m-tint)" pointer-events="none"/>
+            <path class="cat-ball" d="${BODY_PATHS.cat_fold}" fill="var(--m-fill)" stroke="var(--m-line)" stroke-width="${sw}" stroke-linejoin="round"/>
+            <g class="cat-ear-l" pointer-events="none"><path d="${earL}" fill="var(--m-fill)" stroke="var(--m-line)" stroke-width="${sw}" stroke-linejoin="round"/><path d="${earL}" fill="var(--m-tint)"/></g>
+            <g class="cat-ear-r" pointer-events="none"><path d="${earR}" fill="var(--m-fill)" stroke="var(--m-line)" stroke-width="${sw}" stroke-linejoin="round"/><path d="${earR}" fill="var(--m-tint)"/></g>
+            <path d="M 92 84 C 98 88 94 95 82 95 C 74 95 69 92 68 89" fill="none" stroke="var(--m-line)" stroke-width="${sw}" stroke-linecap="round" pointer-events="none"/>
+          `;
+        } else if (cat.id === 'cat_calico') {
+          defs = `<defs><clipPath id="${id}cp"><path d="${BODY_PATHS.cat_calico}"/></clipPath></defs>`;
+          bodyInner = `
+            <g class="cat-tail" pointer-events="none">
+              <path d="M 86 85 C 99 82 103 70 97 60 C 94 55 89 57 90 62" fill="none" stroke="var(--m-line)" stroke-width="${sw}" stroke-linecap="round"/>
+              <circle cx="94" cy="58" r="3.1" fill="var(--m-stroke)"/>
+            </g>
+            <path class="cat-ball" d="${BODY_PATHS.cat_calico}" fill="var(--m-fill)"/>
+            <g clip-path="url(#${id}cp)" pointer-events="none">
+              <path d="M 28 22 H 58 C 56 42 46 53 28 56 Z" fill="var(--m-stroke)" opacity="0.36"/>
+              <path d="M 70 68 C 82 64 92 70 94 98 H 66 C 63 84 64 74 70 68 Z" fill="var(--m-tint2)"/>
+              <circle cx="80" cy="36" r="9" fill="var(--m-tint2)"/>
+            </g>
+            <path d="${BODY_PATHS.cat_calico}" fill="none" stroke="var(--m-line)" stroke-width="${sw}" stroke-linejoin="round" pointer-events="none"/>
+          `;
+        } else if (cat.id === 'cat_siam') {
+          defs = `<defs><clipPath id="${id}cp"><path d="${BODY_PATHS.cat_siam}"/></clipPath><radialGradient id="${id}mk" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="var(--m-stroke)" stop-opacity="0.28"/><stop offset="100%" stop-color="var(--m-stroke)" stop-opacity="0"/></radialGradient></defs>`;
+          bodyInner = `
+            <path d="${BODY_PATHS.cat_siam}" transform="translate(3.5 2.5)" fill="var(--m-tint)" pointer-events="none"/>
+            <g class="cat-tail" pointer-events="none"><path d="M 80 88 C 95 86 101 73 97 58 C 95 50 99 44 103 45" fill="none" stroke="var(--m-line)" stroke-width="${sw}" stroke-linecap="round"/></g>
+            <path class="cat-ball" d="${BODY_PATHS.cat_siam}" fill="var(--m-fill)"/>
+            <g clip-path="url(#${id}cp)" pointer-events="none">
+              <polygon points="32,14 54,14 44,36 30,36" fill="var(--m-tint)"/>
+              <polygon points="66,14 88,14 90,36 76,36" fill="var(--m-tint)"/>
+              <ellipse cx="60" cy="51" rx="16" ry="11" fill="url(#${id}mk)"/>
+            </g>
+            <path d="${BODY_PATHS.cat_siam}" fill="none" stroke="var(--m-line)" stroke-width="${sw}" stroke-linejoin="round" pointer-events="none"/>
+          `;
+        } else if (cat.id === 'cat_loaf') {
+          bodyInner = `
+            <path d="${BODY_PATHS.cat_loaf}" transform="translate(3.5 2.5)" fill="var(--m-tint)" pointer-events="none"/>
+            <g class="cat-tail cat-tail--loaf" pointer-events="none"><path d="M 95 85 C 106 84 109 73 102 68" fill="none" stroke="var(--m-line)" stroke-width="${sw}" stroke-linecap="round"/></g>
+            <path class="cat-ball" d="${BODY_PATHS.cat_loaf}" fill="var(--m-fill)" stroke="var(--m-line)" stroke-width="${sw}" stroke-linejoin="round"/>
+            <g pointer-events="none">
+              <path d="M 35 94 C 35 88 43 88 43 94" fill="none" stroke="var(--m-line)" stroke-width="1.65" stroke-linecap="round" opacity="0.65"/>
+              <path d="M 48 94 C 48 88 56 88 56 94" fill="none" stroke="var(--m-line)" stroke-width="1.65" stroke-linecap="round" opacity="0.65"/>
+              <path d="M 74 63 Q 78 68 74 73" fill="none" stroke="var(--m-stroke)" stroke-width="1.5" stroke-linecap="round" opacity="0.55"/>
+              <path d="M 81 65 Q 84 70 81 74" fill="none" stroke="var(--m-stroke)" stroke-width="1.5" stroke-linecap="round" opacity="0.4"/>
+            </g>
+          `;
+        } else {
+          bodyInner = `
+            <path d="${BODY_PATHS.cat_peek}" transform="translate(3.8 2.8)" fill="var(--m-tint)" pointer-events="none"/>
+            <g class="cat-tail cat-tail--peek" pointer-events="none"><path d="M 90 88 C 102 84 105 70 100 61" fill="none" stroke="var(--m-line)" stroke-width="${sw}" stroke-linecap="round"/></g>
+            <path class="cat-ball" d="${BODY_PATHS.cat_peek}" fill="var(--m-fill)" stroke="var(--m-line)" stroke-width="${sw}" stroke-linejoin="round"/>
+            <g pointer-events="none">
+              <ellipse cx="40" cy="91" rx="8.5" ry="5.5" fill="var(--m-fill)" stroke="var(--m-line)" stroke-width="${sw}"/>
+              <line x1="38" y1="91.5" x2="38" y2="95.5" stroke="var(--m-line)" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+              <line x1="42" y1="91.5" x2="42" y2="95.5" stroke="var(--m-line)" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+              <g class="cat-peek-paw-r">
+                <ellipse cx="80" cy="91" rx="8.5" ry="5.5" fill="var(--m-fill)" stroke="var(--m-line)" stroke-width="${sw}"/>
+                <line x1="78" y1="91.5" x2="78" y2="95.5" stroke="var(--m-line)" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+                <line x1="82" y1="91.5" x2="82" y2="95.5" stroke="var(--m-line)" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+              </g>
+            </g>
+          `;
+        }
+
+        const airSvg = `
+          <g pointer-events="none">
+            <g transform="translate(92 24)">
+              <g class="cat-sym cat-sym-poke" stroke="var(--m-stroke)" stroke-width="1.6" stroke-linecap="round">
+                <path class="cat-sym-poke-in" d="M -6 -2 L -2 0 M 0 -7 L 0 -3 M 6 -2 L 2 0"/>
+              </g>
+            </g>
+
+            <!-- 第 2 下哈气：圆润俏皮的三笔小喷气弧 -->
+            <g transform="translate(${cx - 33} ${cy + 5})">
+              <g class="cat-sym cat-sym-hiss" fill="none" stroke="var(--warn)" stroke-width="1.55" stroke-linecap="round">
+                <g class="cat-sym-hiss-in">
+                  <path d="M 6 -5 Q 0 -7 -6 -4"/>
+                  <path d="M 4 0 Q -3 -1 -9 2"/>
+                  <path d="M 5 5 Q -1 6 -6 8" opacity="0.72"/>
+                </g>
+              </g>
+            </g>
+
+            <!-- 小巧奶凶十字怒纹 -->
+            <g transform="translate(91 22)">
+              <g class="cat-sym cat-sym-anger" fill="none" stroke="var(--danger)" stroke-width="1.6" stroke-linecap="round">
+                <g class="cat-sym-anger-in">
+                  <path d="M -4.2 -1.6 Q -1.6 -1.6 -1.6 -4.2"/>
+                  <path d="M 4.2 -1.6 Q 1.6 -1.6 1.6 -4.2"/>
+                  <path d="M -4.2 1.6 Q -1.6 1.6 -1.6 4.2"/>
+                  <path d="M 4.2 1.6 Q 1.6 1.6 1.6 4.2"/>
+                </g>
+              </g>
+            </g>
+
+            ${renderCuteSlashSvg()}
+
+            <!-- 傲娇生闷气小呼气 -->
+            <g transform="translate(22 54)">
+              <g class="cat-sym cat-sym-puff" fill="none" stroke="var(--ink-soft)" stroke-width="1.5" stroke-linecap="round">
+                <g class="cat-sym-puff-in">
+                  <path d="M 4 0 Q -2 -2 -6 2"/>
+                  <path d="M 2 5 Q -4 5 -8 8"/>
+                </g>
+              </g>
+            </g>
+          </g>
+        `;
+
+        return `
+          <svg
+            class="cat-svg"
+            data-instance="${instanceKey}"
+            data-shape="${cat.id}"
+            data-coat="${app.coat}"
+            data-claw-style="${app.clawStyle}"
+            data-interact="${interact}"
+            width="${size}"
+            height="${size}"
+            viewBox="${customViewBox}"
+          >
+            ${defs}
+            <g class="cat-body">
+              ${bodyInner}
+              ${faceSvg}
+              ${renderCutePawSvg(sw)}
+            </g>
+            ${airSvg}
+          </svg>
+        `;
+      }
+
+      /** 右侧小山竹猫掌 + 俏皮抓痕放大特写 */
+      function renderPawCloseup() {
+        return `
+          <svg
+            class="cat-svg"
+            data-coat="${app.coat}"
+            data-claw-style="${app.clawStyle}"
+            width="92"
+            height="92"
+            viewBox="12 28 84 66"
+          >
+            <g fill="var(--m-claw-color)">
+              <path d="M 48 36 Q 31 46 16 64 Q 33 49 48 38.6 Z" opacity="0.82"/>
+              <path d="M 55 43 Q 36 55 20 74 Q 39 58 55 46.0 Z" opacity="0.92"/>
+              <path d="M 60 53 Q 45 63 32 78 Q 47 65.4 60 55.4 Z" opacity="0.72"/>
+            </g>
+            <g transform="translate(2 2) rotate(-14 74 78)">
+              <path d="M 60.4 64.6 Q 57.6 62.0 55.6 63.4 Q 58.0 65.0 59.8 66.4 Z" fill="var(--m-claw-color)"/>
+              <path d="M 66.4 59.4 Q 64.6 55.6 62.3 56.6 Q 64.2 58.8 65.5 60.6 Z" fill="var(--m-claw-color)"/>
+              <path d="M 74.0 59.6 Q 73.8 55.6 71.4 55.8 Q 72.4 58.4 72.7 60.6 Z" fill="var(--m-claw-color)"/>
+              <path
+                d="M 85 83 C 85 76 83.5 69 81 65.2 C 80.5 61.2 76.5 59.2 73.2 60.8 C 71.4 58.2 66.6 58.2 64.8 61.4 C 61.2 60.8 58.4 64.0 59.8 67.8 C 58.8 71.2 61.2 75.8 65.6 77.6 C 69.2 79.2 71.8 82.0 73.2 86 Z"
+                fill="var(--m-fill)"
+                stroke="var(--m-line)"
+                stroke-width="2.05"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path d="M 65.0 61.6 Q 66.2 63.4 66.8 64.6 M 73.0 61.0 Q 72.8 63.0 72.6 64.4" fill="none" stroke="var(--m-line)" stroke-width="1.25" stroke-linecap="round" opacity="0.48"/>
+              <ellipse cx="72.4" cy="72.8" rx="4.4" ry="3.3" fill="var(--m-pad)"/>
+              <circle cx="64.0" cy="67.2" r="2.1" fill="var(--m-pad)"/>
+              <circle cx="69.1" cy="63.6" r="2.1" fill="var(--m-pad)"/>
+              <circle cx="75.6" cy="64.4" r="2.0" fill="var(--m-pad)"/>
+            </g>
+          </svg>
+        `;
+      }
+
+      const STAGE_LABELS = {
+        idle: '待机 · 乖巧',
+        poke: '第 1 下 · 轻戳软弹',
+        hiss: '第 2 下 · 奶凶哈气！',
+        scratch: '第 3 下 · 小山竹猫猫拳！',
+        sulking: '余怒 · 傲娇生闷气（再点反手挠）',
+      };
+
+      const heroBrain = createCatBrain(({ stage, count }) => {
+        renderHeroCat(stage);
+        updateHeroHud(stage, count);
+        if (stage === 'scratch') {
+          const box = document.getElementById('mock-composer');
+          box.classList.remove('scratched');
+          void box.offsetWidth;
+          box.classList.add('scratched');
+        }
+      });
+
+      function updateHeroHud(stage, count) {
+        const pips = document.querySelectorAll('#meter-pips .pip');
+        pips.forEach((pip, idx) => {
+          pip.className = 'pip';
+          if (idx < count) {
+            pip.classList.add(count >= 3 ? 'lit-danger' : count === 2 ? 'lit-warn' : 'lit-1');
+          }
+        });
+        const pill = document.getElementById('status-pill');
+        pill.textContent = STAGE_LABELS[stage];
+        pill.className = `status-pill ${stage !== 'idle' && stage !== 'poke' ? 'is-' + stage : ''}`;
+
+        document.querySelectorAll('#timeline .tl-item').forEach((el) => {
+          el.classList.toggle('active', el.dataset.stage === stage);
+        });
+      }
+
+      function renderHeroCat(stage = heroBrain.getState().stage) {
+        const cat = CATS.find((c) => c.id === app.heroCatId) || CATS[0];
+        document.getElementById('hero-cat-name').textContent = cat.name;
+        const slot = document.getElementById('hero-cat-slot');
+        slot.dataset.stance = cat.stance;
+        slot.innerHTML = renderCatSvg(cat, 110, stage, 'hero');
+      }
+
+      function renderCloseups() {
+        const cat = CATS.find((c) => c.id === app.heroCatId) || CATS[0];
+        document.getElementById('closeup-hiss-slot').innerHTML = renderCatSvg(cat, 92, 'closeup-hiss', 'closeup', '14 14 96 86');
+        document.getElementById('closeup-paw-slot').innerHTML = renderPawCloseup();
+      }
+
+      const miniBrains = new Map();
+      for (const cat of CATS) {
+        miniBrains.set(
+          cat.id,
+          createCatBrain(({ stage }) => {
+            const box = document.querySelector(`[data-mini-stage="${cat.id}"]`);
+            const label = document.querySelector(`[data-mini-label="${cat.id}"]`);
+            if (box) box.innerHTML = renderCatSvg(cat, 84, stage, `mini:${cat.id}`);
+            if (label) label.textContent = stage === 'idle' ? '点 3 下试试' : STAGE_LABELS[stage].split(' · ')[1];
+          }),
+        );
+      }
+
+      function renderMiniCats() {
+        const grid = document.getElementById('cats-6');
+        grid.innerHTML = CATS.map((cat) => {
+          const st = miniBrains.get(cat.id).getState().stage;
+          return `
+            <article class="mini-cat-card ${cat.id === app.heroCatId ? 'selected' : ''}">
+              <div class="mini-cat-stage" data-mini-stage="${cat.id}">
+                ${renderCatSvg(cat, 84, st, `mini:${cat.id}`)}
+              </div>
+              <div class="mini-cat-name">${cat.short}</div>
+              <div class="mini-cat-state" data-mini-label="${cat.id}">${st === 'idle' ? '点 3 下试试' : STAGE_LABELS[st].split(' · ')[1]}</div>
+              <button class="mini-pick" data-pick-hero="${cat.id}">${cat.id === app.heroCatId ? '上方展示中' : '放到上方'}</button>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderAll() {
+        renderHeroCat();
+        renderCloseups();
+        renderMiniCats();
+      }
+
+      document.addEventListener('pointerdown', (e) => {
+        const ball = e.target.closest('.cat-ball');
+        if (!ball) return;
+        const svg = ball.closest('.cat-svg');
+        const key = svg?.dataset.instance;
+        if (!key || key === 'closeup') return;
+        if (key === 'hero') {
+          heroBrain.click();
+        } else if (key.startsWith('mini:')) {
+          miniBrains.get(key.slice(5))?.click();
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        const forceBtn = e.target.closest('[data-force]');
+        if (forceBtn) {
+          heroBrain.force(forceBtn.dataset.force);
+          return;
+        }
+        const pickBtn = e.target.closest('[data-pick-hero]');
+        if (pickBtn) {
+          app.heroCatId = pickBtn.dataset.pickHero;
+          heroBrain.force('idle');
+          renderAll();
+          return;
+        }
+        const themeBtn = e.target.closest('[data-theme]');
+        if (themeBtn && themeBtn.closest('#theme-switch')) {
+          app.theme = themeBtn.dataset.theme;
+          document.documentElement.setAttribute('data-theme', app.theme);
+          document.querySelectorAll('#theme-switch .seg-btn').forEach((b) => b.classList.toggle('active', b === themeBtn));
+          return;
+        }
+        const coatBtn = e.target.closest('[data-coat]');
+        if (coatBtn) {
+          app.coat = coatBtn.dataset.coat;
+          document.querySelectorAll('#coat-switch .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.coat === app.coat));
+          renderAll();
+          return;
+        }
+        const clawBtn = e.target.closest('[data-claw]');
+        if (clawBtn) {
+          app.clawStyle = clawBtn.dataset.claw;
+          document.querySelectorAll('#claw-switch .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.claw === app.clawStyle));
+          renderAll();
+        }
+      });
+
+      renderAll();
+      updateHeroHud('idle', 0);
+    </script>
+  </body>
+</html>

@@ -14,16 +14,21 @@ import {
 import type { BotMascot as BotMascotSettings, BotSummary, CreateBotOptions } from './bots-data'
 import { BotMascot } from './mascot/BotMascot'
 import {
-  MASCOT_SHAPE_OPTIONS,
+  MASCOT_SERIES_OPTIONS,
+  getMascotSeries,
+  getMascotSeriesMeta,
+  getMascotShapeMeta,
+  getMascotShapesBySeries,
   pickDistinctInitialMascot,
   pickRandomMascotPreset,
   type MascotAppearancePreset,
+  type MascotSeriesId,
 } from './mascot/mascot-geometry'
 import { SwitchRow } from './BotSettingsSections'
 
 export type NewBotExtraOptions = Pick<CreateBotOptions, 'goal' | 'heartbeat'>
 
-/** 新建 bot：问名字、可选职责与心跳初态、可选初始形态与随机外观（自动错开已有 bot）。 */
+/** 新建 bot：问名字、可选职责与心跳初态、按系列挑选初始形象与随机外观（自动错开已有 bot）。 */
 export function NewBotDialog({
   open,
   existingBots,
@@ -45,6 +50,9 @@ export function NewBotDialog({
   const [mascotDraft, setMascotDraft] = useState<MascotAppearancePreset>(() =>
     pickDistinctInitialMascot(existingBots),
   )
+  const [activeSeries, setActiveSeries] = useState<MascotSeriesId>(() =>
+    getMascotSeries(mascotDraft.shape),
+  )
   const panelRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
 
@@ -57,7 +65,9 @@ export function NewBotDialog({
 
   if (!open) return null
 
-  const activeShapeMeta = MASCOT_SHAPE_OPTIONS.find((item) => item.id === mascotDraft.shape) ?? MASCOT_SHAPE_OPTIONS[0]
+  const activeShapeMeta = getMascotShapeMeta(mascotDraft.shape)
+  const activeSeriesMeta = getMascotSeriesMeta(activeShapeMeta.series)
+  const seriesShapes = getMascotShapesBySeries(activeSeries)
 
   const submitCreate = () => {
     if (!trimmed || pending) return
@@ -114,11 +124,15 @@ export function NewBotDialog({
               className="shrink-0"
             />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-medium text-foreground">{t(activeShapeMeta.labelKey)}</div>
+              <div className="truncate text-xs font-medium text-foreground">
+                {t(activeShapeMeta.labelKey)}
+              </div>
               <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
+                <span>{t(activeSeriesMeta.labelKey)}</span>
+                <span>·</span>
                 <span
-                  className="inline-block size-3 rounded-full border border-border"
-                  style={{ backgroundColor: mascotDraft.body, boxShadow: `inset 0 0 0 2px ${mascotDraft.eye}` }}
+                  className="inline-block size-2.5 rounded-full border border-border"
+                  style={{ backgroundColor: mascotDraft.body }}
                 />
                 <span className="font-mono">{mascotDraft.body}</span>
               </div>
@@ -127,14 +141,45 @@ export function NewBotDialog({
               type="button"
               data-mascot-randomize
               className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-              onClick={() => setMascotDraft((prev) => pickRandomMascotPreset(prev))}
+              onClick={() => {
+                const next = pickRandomMascotPreset(mascotDraft)
+                setMascotDraft(next)
+                setActiveSeries(getMascotSeries(next.shape))
+              }}
             >
               <Shuffle className="size-3" />
               <span>{t('botMascotRandomize')}</span>
             </button>
           </div>
-          <div className="grid grid-cols-4 gap-2" role="group" aria-label={t('botMascotShape')}>
-            {MASCOT_SHAPE_OPTIONS.map((option) => {
+          <div
+            className="inline-flex w-fit items-center gap-0.5 rounded-lg bg-muted p-1"
+            role="tablist"
+            aria-label={t('botMascotSeries')}
+          >
+            {MASCOT_SERIES_OPTIONS.map((series) => {
+              const selected = activeSeries === series.id
+              return (
+                <button
+                  key={series.id}
+                  type="button"
+                  role="tab"
+                  data-mascot-series={series.id}
+                  aria-selected={selected}
+                  className={cn(
+                    'rounded-md border px-2.5 py-0.5 text-[11px] leading-5 transition-[background-color,border-color,color]',
+                    selected
+                      ? 'border-border bg-background font-medium text-foreground'
+                      : 'border-transparent bg-transparent text-muted-foreground hover:text-foreground',
+                  )}
+                  onClick={() => setActiveSeries(series.id)}
+                >
+                  {t(series.labelKey)}
+                </button>
+              )
+            })}
+          </div>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('botMascotShape')}>
+            {seriesShapes.map((option) => {
               const active = mascotDraft.shape === option.id
               return (
                 <button
@@ -152,7 +197,7 @@ export function NewBotDialog({
                 >
                   <BotMascot
                     state="idle"
-                    size={32}
+                    size={28}
                     look={{ ...mascotDraft, shape: option.id, animated: false }}
                     className="shrink-0"
                   />

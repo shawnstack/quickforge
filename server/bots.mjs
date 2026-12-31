@@ -42,21 +42,23 @@ export function isBotOwnedSessionId(sessionId) {
   return typeof sessionId === 'string' && sessionId.startsWith(BOT_SESSION_ID_PREFIX)
 }
 
-export const MASCOT_SHAPES = ['mochi', 'deskbot', 'cat', 'classic']
-export const MASCOT_TOPPERS = ['ahoge', 'sprout', 'orb']
-export const MASCOT_CAT_ACCESSORIES = ['classic', 'bell', 'floppy']
-export const MASCOT_DESKBOT_ACCESSORIES = ['antenna', 'dual', 'retro']
-export const DEFAULT_MASCOT = {
-  shape: 'mochi',
-  topper: 'ahoge',
-  catAccessory: 'classic',
-  deskbotAccessory: 'antenna',
-  body: '#0B0B0C',
-  eye: '#FFFFFF',
-  animated: true,
-  showOnComposer: true,
-}
+export const MASCOT_SERIES = ['cats', 'orbs', 'editorial']
+export const MASCOT_SHAPES = [
+  'cat_kuro', 'cat_fold', 'cat_calico', 'cat_siam', 'cat_loaf', 'cat_peek',
+  'orb_aura', 'orb_astrolabe', 'orb_enso', 'ed_sora', 'ed_quill',
+]
+export const MASCOT_COATS = ['paper', 'cream', 'ink']
+export const DEFAULT_MASCOT = { shape: 'cat_kuro', coat: 'paper', body: '#C46D4E', eye: '#1E2027', animated: true, showOnComposer: true }
 const MASCOT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
+const LEGACY_MASCOT_SHAPES = { mochi: 'cat_kuro', deskbot: 'orb_astrolabe', classic: 'orb_aura' }
+
+/** 将旧版四形态（mochi/deskbot/cat/classic）平滑映射到系列化新形态。 */
+export function resolveMascotShape(candidate, context = null) {
+  if (typeof candidate !== 'string') return null
+  if (MASCOT_SHAPES.includes(candidate)) return candidate
+  if (candidate === 'cat') return context?.catAccessory === 'floppy' ? 'cat_fold' : 'cat_kuro'
+  return LEGACY_MASCOT_SHAPES[candidate] ?? null
+}
 
 const INVALID_NAME_CHARS = /[\\/:*?"<>|]/
 const MAX_NAME_LENGTH = 40
@@ -185,42 +187,23 @@ MEMORY.md 是我的记忆，不是别人的模板——结构不好用就重组�
 }
 
 /**
- * 吉祥物外观：身体色 + 眼睛色 + 动画开关 + 「在输入框上方显示」开关。
- * 非法颜色退回上一次的值，再退回默认值 —— 坏数据不该把形象变成透明。
+ * 吉祥物外观：系列款型（shape）+ 纸面质感（coat）+ 点缀色（body）+ 兼容色（eye）+ 动效/输入框开关。
+ * 非法枚举或颜色退回上一次的值，再退回默认值 —— 坏数据不该把形象变成透明。
  */
 export function normalizeMascot(input, previous = null) {
   const source = input && typeof input === 'object' ? input : {}
-  const pickEnum = (key, allowed) => {
-    const candidate = source[key]
-    if (typeof candidate === 'string' && allowed.includes(candidate)) {
-      return candidate
-    }
-    const fallback = previous?.[key]
-    if (typeof fallback === 'string' && allowed.includes(fallback)) {
-      return fallback
-    }
-    return DEFAULT_MASCOT[key]
-  }
+  const shape = resolveMascotShape(source.shape, source) ?? resolveMascotShape(previous?.shape, previous) ?? DEFAULT_MASCOT.shape
+  const coat = typeof source.coat === 'string' && MASCOT_COATS.includes(source.coat)
+    ? source.coat
+    : (typeof previous?.coat === 'string' && MASCOT_COATS.includes(previous.coat) ? previous.coat : DEFAULT_MASCOT.coat)
   const pick = (key) => {
     const candidate = source[key]
-    if (typeof candidate === 'string' && MASCOT_COLOR_PATTERN.test(candidate)) {
-      return candidate.toUpperCase()
-    }
-    return previous?.[key] ?? DEFAULT_MASCOT[key]
+    if (typeof candidate === 'string' && MASCOT_COLOR_PATTERN.test(candidate)) return candidate.toUpperCase()
+    const fallback = previous?.[key]
+    return typeof fallback === 'string' && MASCOT_COLOR_PATTERN.test(fallback) ? fallback.toUpperCase() : DEFAULT_MASCOT[key]
   }
-  const flag = (key) => (
-    source[key] === undefined ? (previous?.[key] ?? DEFAULT_MASCOT[key]) : source[key] === true
-  )
-  return {
-    shape: pickEnum('shape', MASCOT_SHAPES),
-    topper: pickEnum('topper', MASCOT_TOPPERS),
-    catAccessory: pickEnum('catAccessory', MASCOT_CAT_ACCESSORIES),
-    deskbotAccessory: pickEnum('deskbotAccessory', MASCOT_DESKBOT_ACCESSORIES),
-    body: pick('body'),
-    eye: pick('eye'),
-    animated: flag('animated'),
-    showOnComposer: flag('showOnComposer'),
-  }
+  const flag = (key) => (source[key] === undefined ? (previous?.[key] ?? DEFAULT_MASCOT[key]) : source[key] === true)
+  return { shape, coat, body: pick('body'), eye: pick('eye'), animated: flag('animated'), showOnComposer: flag('showOnComposer') }
 }
 
 function normalizeHeartbeat(input, previous = null) {

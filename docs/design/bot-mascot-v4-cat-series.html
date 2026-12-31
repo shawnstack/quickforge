@@ -1,0 +1,2266 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuickForge Bot 形象探索 v4 · 系列化架构 &amp; 高定猫猫系列（6 款纯 SVG）</title>
+    <style>
+      :root {
+        --bg: #f6f6f7;
+        --canvas: #ffffff;
+        --sidebar: #f3f3f5;
+        --sidebar-active: #ffffff;
+        --surface: #ffffff;
+        --surface-muted: #efeff2;
+        --border: rgba(24, 24, 27, 0.085);
+        --border-divider: rgba(24, 24, 27, 0.075);
+        --border-strong: rgba(24, 24, 27, 0.16);
+        --text: #16161a;
+        --text-muted: #6e6e78;
+        --text-subtle: #9c9ca6;
+        --ink: #1e2027;
+        --ink-soft: rgba(30, 32, 39, 0.42);
+        --paper: #ffffff;
+        --cream: #faf7f0;
+        --stage-bg: radial-gradient(circle at 50% 36%, #ffffff 0%, #f1f2f5 100%);
+        --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03), 0 14px 36px -22px rgba(15, 23, 42, 0.14);
+        --shadow-composer: 0 8px 24px -12px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.05);
+        --warn: #d97706;
+        --danger: #e11d48;
+      }
+
+      [data-theme='dark'] {
+        --bg: #0e0f13;
+        --canvas: #16171d;
+        --sidebar: #111217;
+        --sidebar-active: #1f212a;
+        --surface: #181920;
+        --surface-muted: #22242d;
+        --border: rgba(255, 255, 255, 0.085);
+        --border-divider: rgba(255, 255, 255, 0.075);
+        --border-strong: rgba(255, 255, 255, 0.18);
+        --text: #f1f2f6;
+        --text-muted: #989ba8;
+        --text-subtle: #666a78;
+        --ink: #eceef5;
+        --ink-soft: rgba(236, 238, 245, 0.42);
+        --paper: #1b1d26;
+        --cream: #22232c;
+        --stage-bg: radial-gradient(circle at 50% 36%, #222531 0%, #14161d 100%);
+        --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 18px 40px -20px rgba(0, 0, 0, 0.65);
+        --shadow-composer: 0 10px 28px -10px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.35);
+        --warn: #f59e0b;
+        --danger: #fb7185;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        font-size: 13px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        transition: background-color 180ms cubic-bezier(0.2, 0, 0, 1), color 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      /* 吸顶顶栏 */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background: color-mix(in oklab, var(--bg) 86%, transparent);
+        backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .topbar-inner {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 11px 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 14px;
+      }
+
+      .brand {
+        margin-right: auto;
+      }
+
+      .brand-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+
+      .pill-tag {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 5px;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+      }
+
+      .brand-sub {
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .segmented {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px;
+        gap: 2px;
+        border-radius: 9px;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+      }
+
+      .seg-btn {
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 4px 9px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 120ms cubic-bezier(0.2, 0, 0, 1);
+        white-space: nowrap;
+      }
+
+      .seg-btn:hover {
+        color: var(--text);
+      }
+
+      .seg-btn.active {
+        background: var(--surface);
+        color: var(--text);
+        border-color: var(--border);
+      }
+
+      .accent-bar {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 8px;
+        border-radius: 9px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+      }
+
+      .accent-dot {
+        width: 17px;
+        height: 17px;
+        border-radius: 999px;
+        border: 1px solid rgba(128, 128, 128, 0.28);
+        cursor: pointer;
+        padding: 0;
+        transition: transform 120ms ease, box-shadow 120ms ease;
+      }
+
+      .accent-dot:hover {
+        transform: scale(1.12);
+      }
+
+      .accent-dot.active {
+        box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text);
+      }
+
+      /* 主容器 */
+      .page {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 26px 24px 88px;
+      }
+
+      .intro {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 14px;
+        margin-bottom: 20px;
+      }
+
+      .intro h1 {
+        margin: 0;
+        font-size: 21px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .intro p {
+        margin: 6px 0 0;
+        color: var(--text-muted);
+        max-width: 780px;
+        font-size: 13px;
+      }
+
+      /* 系列架构条 */
+      .series-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        margin-bottom: 24px;
+      }
+
+      .series-tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .series-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--text-muted);
+        padding: 6px 12px;
+        border-radius: 10px;
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 140ms ease;
+      }
+
+      .series-tab:hover {
+        color: var(--text);
+        background: var(--surface-muted);
+      }
+
+      .series-tab.active {
+        background: var(--text);
+        color: var(--canvas);
+        border-color: transparent;
+      }
+
+      .series-count {
+        font-size: 10.5px;
+        opacity: 0.72;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .coat-cluster {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .coat-label {
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+
+      /* 分组标题 */
+      .section-block {
+        margin-top: 28px;
+      }
+
+      .section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+
+      .section-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .tag {
+        font-size: 11px;
+        font-weight: 500;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+      }
+
+      .tag.primary {
+        background: var(--text);
+        color: var(--canvas);
+        border-color: transparent;
+      }
+
+      .section-desc {
+        margin: 0;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      /* 3 列卡片 */
+      .cards-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      @media (max-width: 980px) {
+        .cards-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 640px) {
+        .cards-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .m-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        box-shadow: var(--shadow-card);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        transition: border-color 140ms ease;
+      }
+
+      .m-card.active-live {
+        border-color: var(--border-strong);
+      }
+
+      .m-card-head {
+        padding: 13px 15px 11px;
+        border-bottom: 1px solid var(--border-divider);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .m-card-name {
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+
+      .m-card-role {
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .m-stage {
+        height: 176px;
+        background: var(--stage-bg);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+      }
+
+      /* 模拟输入框顶边基准线（仅在趴桌/探头等贴边款显现，直观看贴边美感） */
+      .stage-ledge {
+        position: absolute;
+        left: 26px;
+        right: 26px;
+        bottom: 24px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent 0%, var(--border-strong) 18%, var(--border-strong) 82%, transparent 100%);
+        pointer-events: none;
+      }
+
+      .stage-badge {
+        position: absolute;
+        left: 12px;
+        top: 10px;
+        font-size: 10px;
+        color: var(--text-subtle);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .m-card-body {
+        padding: 13px 15px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        flex: 1;
+      }
+
+      .lod-strip {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        align-items: end;
+        background: var(--surface-muted);
+        border-radius: 10px;
+        padding: 9px 10px 7px;
+        gap: 6px;
+      }
+
+      .lod-cell {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .lod-cell span {
+        font-size: 10px;
+        color: var(--text-subtle);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .m-note {
+        margin: 0;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.55;
+      }
+
+      .m-card-foot {
+        margin-top: auto;
+        padding-top: 10px;
+        border-top: 1px solid var(--border-divider);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .stance-chip {
+        font-size: 11px;
+        color: var(--text-muted);
+        background: var(--surface-muted);
+        padding: 2px 8px;
+        border-radius: 6px;
+      }
+
+      .select-live-btn {
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 11px;
+        font-weight: 500;
+        padding: 3px 9px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 120ms ease;
+      }
+
+      .select-live-btn:hover {
+        background: var(--surface-muted);
+      }
+
+      .select-live-btn.active {
+        background: var(--text);
+        color: var(--canvas);
+        border-color: transparent;
+      }
+
+      /* 工作区实测 + 系列化设置面板 */
+      .workspace-grid {
+        margin-top: 14px;
+        display: grid;
+        grid-template-columns: minmax(0, 1.58fr) minmax(320px, 0.92fr);
+        gap: 16px;
+      }
+
+      @media (max-width: 1020px) {
+        .workspace-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .qf-window {
+        border-radius: 18px;
+        border: 1px solid var(--border);
+        background: var(--sidebar);
+        box-shadow: var(--shadow-card);
+        overflow: hidden;
+        display: grid;
+        grid-template-columns: 226px minmax(0, 1fr);
+        min-height: 455px;
+      }
+
+      @media (max-width: 700px) {
+        .qf-window {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .qf-sidebar {
+        padding: 12px 9px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .qf-dots {
+        display: flex;
+        gap: 6px;
+        padding: 2px 8px 10px;
+      }
+
+      .qf-dots i {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: var(--border-strong);
+        display: block;
+      }
+
+      .qf-sec {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-subtle);
+        padding: 8px 8px 4px;
+      }
+
+      .qf-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5.5px 8px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        color: var(--text-muted);
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: background-color 120ms ease, color 120ms ease;
+      }
+
+      .qf-row:hover {
+        background: color-mix(in oklab, var(--sidebar-active) 55%, transparent);
+        color: var(--text);
+      }
+
+      .qf-row.active {
+        background: var(--sidebar-active);
+        color: var(--text);
+        font-weight: 500;
+        border-color: var(--border-divider);
+      }
+
+      .qf-row-name {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .qf-row-meta {
+        font-size: 10.5px;
+        color: var(--text-subtle);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .qf-main {
+        background: var(--canvas);
+        border-top-left-radius: 16px;
+        border-left: 1px solid var(--border-divider);
+        border-top: 1px solid var(--border-divider);
+        margin-top: 8px;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .qf-main-head {
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--border-divider);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .qf-main-head strong {
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .qf-main-head span {
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+
+      .qf-chat {
+        flex: 1;
+        padding: 20px 24px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .qf-user-msg {
+        align-self: flex-end;
+        background: var(--surface-muted);
+        color: var(--text);
+        padding: 7px 12px;
+        border-radius: 11px;
+        font-size: 12.5px;
+      }
+
+      .qf-tool-line {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .qf-ai-msg {
+        font-size: 12.5px;
+        color: var(--text);
+        line-height: 1.65;
+      }
+
+      .qf-composer-area {
+        padding: 56px 24px 20px;
+        position: relative;
+      }
+
+      /* 精细站位：按形态贴合输入框上沿 */
+      .qf-composer-mascot {
+        position: absolute;
+        right: 34px;
+        top: 56px;
+        z-index: 6;
+        transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .qf-composer-mascot.stance-sit {
+        transform: translateY(-82%);
+      }
+
+      /* 趴桌猫 & 扒边猫：底边/小爪精准落到输入框上边线上 */
+      .qf-composer-mascot.stance-ledge {
+        transform: translateY(-76%);
+      }
+
+      .qf-composer-mascot.stance-float {
+        transform: translateY(calc(-100% - 7px));
+      }
+
+      .qf-composer-box {
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        border-radius: 14px;
+        box-shadow: var(--shadow-composer);
+        padding: 11px 13px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        position: relative;
+        z-index: 4;
+      }
+
+      .qf-composer-input {
+        flex: 1;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: var(--text);
+        font-family: inherit;
+        font-size: 12.5px;
+      }
+
+      .qf-composer-input::placeholder {
+        color: var(--text-subtle);
+      }
+
+      .qf-send {
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        background: var(--text);
+        color: var(--canvas);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+      }
+
+      /* 右侧：系列化外观设置面板 */
+      .settings-mock {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        box-shadow: var(--shadow-card);
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 13px;
+      }
+
+      .settings-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .settings-head strong {
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+
+      .settings-head span {
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .settings-preview {
+        border-radius: 12px;
+        background: var(--stage-bg);
+        border: 1px solid var(--border-divider);
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .settings-preview-meta strong {
+        display: block;
+        font-size: 13px;
+      }
+
+      .settings-preview-meta span {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-top: 2px;
+      }
+
+      .settings-label {
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--text-muted);
+        margin-bottom: 6px;
+      }
+
+      .settings-series-seg {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        padding: 3px;
+        gap: 3px;
+        border-radius: 9px;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+      }
+
+      .settings-series-btn {
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 5px 6px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 120ms ease;
+      }
+
+      .settings-series-btn.active {
+        background: var(--surface);
+        color: var(--text);
+        border-color: var(--border);
+      }
+
+      .picker-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 7px;
+      }
+
+      .pick-btn {
+        border: 1px solid var(--border);
+        background: transparent;
+        border-radius: 10px;
+        padding: 7px 6px 6px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        color: var(--text-muted);
+        font-size: 11px;
+        transition: all 120ms ease;
+      }
+
+      .pick-btn:hover {
+        background: var(--surface-muted);
+        color: var(--text);
+      }
+
+      .pick-btn.active {
+        border-color: var(--text);
+        background: var(--surface-muted);
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      .accent-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+      }
+
+      .accent-chip {
+        border: 1px solid var(--border);
+        background: transparent;
+        border-radius: 8px;
+        padding: 5px 7px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+        color: var(--text-muted);
+        font-size: 11px;
+        transition: all 120ms ease;
+      }
+
+      .accent-chip:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+
+      .accent-chip.active {
+        border-color: var(--text);
+        background: var(--surface-muted);
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      .accent-chip i {
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+        flex-shrink: 0;
+      }
+
+      .arch-note {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        background: var(--surface-muted);
+        border-radius: 9px;
+        padding: 9px 11px;
+        line-height: 1.55;
+      }
+
+      /* ================== 纯 SVG 猫猫与光核动效系统 ================== */
+      .cat-wrap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+        position: relative;
+      }
+
+      .cat-wrap.interactive {
+        cursor: pointer;
+      }
+
+      .cat-svg {
+        display: block;
+        overflow: visible;
+      }
+
+      .cat-body {
+        transform-box: view-box;
+        transform-origin: 60px 94px;
+        transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .cat-tail {
+        transform-box: view-box;
+        transform-origin: 85px 84px;
+      }
+
+      .cat-ear-l {
+        transform-box: view-box;
+        transform-origin: 42px 38px;
+      }
+
+      .cat-ear-r {
+        transform-box: view-box;
+        transform-origin: 78px 38px;
+      }
+
+      .cat-gaze {
+        transform: translate(var(--gx, 0px), var(--gy, 0px));
+        transition: transform 150ms ease-out;
+      }
+
+      .cat-eye {
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+
+      .cat-wrap.interactive:hover .cat-body {
+        transform: translateY(-2.5px) scale(1.02);
+      }
+
+      .cat-wrap.poked .cat-body.is-cat {
+        animation: cat-poke 520ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+      }
+
+      .cat-wrap.poked .cat-body.is-orb {
+        animation: orb-poke 520ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+      }
+
+      .cat-ripple {
+        opacity: 0;
+        transform-box: view-box;
+        transform-origin: 60px 60px;
+      }
+
+      .cat-wrap.poked .cat-ripple {
+        animation: ripple-out 600ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
+      /* 8 种业务状态动效 */
+      .cat-svg[data-state='idle'] .cat-body {
+        animation: cat-idle 4.2s ease-in-out infinite;
+      }
+      .cat-svg[data-state='idle'] .cat-tail {
+        animation: tail-sway 3.6s ease-in-out infinite;
+      }
+      .cat-svg[data-state='idle'] .cat-ear-l {
+        animation: ear-twitch 6.4s ease-in-out infinite;
+      }
+      .cat-svg[data-state='idle'] .cat-blink {
+        animation: cat-blink 4.8s linear infinite;
+      }
+
+      .cat-svg[data-state='thinking'] .cat-body {
+        animation: cat-think 2.4s ease-in-out infinite;
+      }
+      .cat-svg[data-state='thinking'] .cat-tail {
+        animation: tail-sway 2.0s ease-in-out infinite;
+      }
+
+      .cat-svg[data-state='working'] .cat-body {
+        animation: cat-work 0.9s ease-in-out infinite;
+      }
+      .cat-svg[data-state='working'] .cat-tail {
+        animation: tail-fast 0.85s ease-in-out infinite;
+      }
+
+      .cat-svg[data-state='happy'] .cat-body {
+        animation: cat-happy 1.0s cubic-bezier(0.28, 0, 0.2, 1) infinite;
+      }
+      .cat-svg[data-state='happy'] .cat-tail {
+        animation: tail-fast 0.65s ease-in-out infinite;
+      }
+
+      .cat-svg[data-state='waiting'] .cat-body {
+        animation: cat-wait 2.2s ease-in-out infinite;
+      }
+
+      .cat-svg[data-state='alert'] .cat-body {
+        animation: cat-alert 1.1s cubic-bezier(0.2, 0, 0.3, 1) infinite;
+      }
+
+      .cat-svg[data-state='sleepy'] .cat-body {
+        animation: cat-sleepy 4.8s ease-in-out infinite;
+      }
+
+      .cat-svg[data-state='peek'] .cat-body {
+        animation: cat-peek 2.2s ease-in-out infinite;
+      }
+
+      /* 光核轨道 */
+      .aura-b1 { transform-box: view-box; transform-origin: 60px 60px; animation: spin-cw 9.5s linear infinite; }
+      .aura-b2 { transform-box: view-box; transform-origin: 60px 60px; animation: spin-ccw 12.5s linear infinite; }
+      .aura-b3 { transform-box: view-box; transform-origin: 60px 60px; animation: spin-cw 16s linear infinite; }
+      .orb-cw { transform-box: view-box; transform-origin: 60px 60px; animation: spin-cw 14s linear infinite; }
+      .orb-ccw { transform-box: view-box; transform-origin: 60px 60px; animation: spin-ccw 10.5s linear infinite; }
+      .orb-slow { transform-box: view-box; transform-origin: 60px 60px; animation: spin-cw 22s linear infinite; }
+
+      .cat-svg[data-state='thinking'] .aura-b1,
+      .cat-svg[data-state='thinking'] .orb-cw { animation-duration: 4.5s; }
+      .cat-svg[data-state='working'] .aura-b1,
+      .cat-svg[data-state='working'] .orb-cw { animation-duration: 2.2s; }
+      .cat-svg[data-state='working'] .aura-b2,
+      .cat-svg[data-state='working'] .orb-ccw { animation-duration: 1.8s; }
+
+      .c-pulse { animation: op-pulse 2.0s ease-in-out infinite; }
+      .c-pulse-fast { animation: op-pulse 0.65s ease-in-out infinite; }
+      .c-dot-1 { animation: op-pulse 1.3s ease-in-out infinite 0s; }
+      .c-dot-2 { animation: op-pulse 1.3s ease-in-out infinite 0.2s; }
+      .c-dot-3 { animation: op-pulse 1.3s ease-in-out infinite 0.4s; }
+      .c-z { animation: z-drift 2.8s ease-in-out infinite; }
+
+      .cat-svg.is-static *,
+      .cat-svg.is-static .cat-body {
+        animation: none !important;
+      }
+
+      @keyframes cat-idle {
+        0%, 100% { transform: scale(1, 1); }
+        50% { transform: scale(1.012, 0.985); }
+      }
+      @keyframes tail-sway {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(7deg); }
+      }
+      @keyframes tail-fast {
+        0%, 100% { transform: rotate(-6deg); }
+        50% { transform: rotate(12deg); }
+      }
+      @keyframes ear-twitch {
+        0%, 84%, 92%, 100% { transform: rotate(0deg); }
+        87% { transform: rotate(-9deg); }
+        90% { transform: rotate(2deg); }
+      }
+      @keyframes cat-blink {
+        0%, 45%, 50%, 93%, 100% { transform: scaleY(1); }
+        47.5% { transform: scaleY(0.1); }
+        95.5% { transform: scaleY(0.1); }
+      }
+      @keyframes cat-think {
+        0%, 100% { transform: rotate(0deg); }
+        40% { transform: rotate(-3.5deg); }
+        75% { transform: rotate(2.5deg); }
+      }
+      @keyframes cat-work {
+        0%, 100% { transform: translateY(0px) scale(1.015, 0.985); }
+        50% { transform: translateY(-3.5px) scale(0.985, 1.02); }
+      }
+      @keyframes cat-happy {
+        0%, 100% { transform: translateY(0px) scale(1.04, 0.95); }
+        42% { transform: translateY(-7.5px) scale(0.97, 1.04); }
+        72% { transform: translateY(0px) scale(1.02, 0.98); }
+      }
+      @keyframes cat-wait {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(-2.5deg); }
+      }
+      @keyframes cat-alert {
+        0%, 100% { transform: translateX(0) translateY(0); }
+        18% { transform: translateY(-5px); }
+        32% { transform: translateX(-2.5px); }
+        46% { transform: translateX(2.5px); }
+        60% { transform: translateX(-1px); }
+        72% { transform: translateX(0); }
+      }
+      @keyframes cat-sleepy {
+        0%, 100% { transform: scale(1.02, 0.97); }
+        50% { transform: scale(1.045, 0.945); }
+      }
+      @keyframes cat-peek {
+        0%, 100% { transform: translateY(0px) rotate(-2deg); }
+        50% { transform: translateY(2px) rotate(-4deg); }
+      }
+      @keyframes cat-poke {
+        0% { transform: scale(1, 1); }
+        24% { transform: scale(1.1, 0.87); }
+        56% { transform: translateY(-5px) scale(0.95, 1.06); }
+        82% { transform: scale(1.02, 0.98); }
+        100% { transform: scale(1, 1); }
+      }
+      @keyframes orb-poke {
+        0% { transform: scale(1); }
+        28% { transform: scale(0.92); }
+        64% { transform: scale(1.06); }
+        100% { transform: scale(1); }
+      }
+      @keyframes ripple-out {
+        0% { transform: scale(0.88); opacity: 0.72; }
+        100% { transform: scale(1.36); opacity: 0; }
+      }
+      @keyframes spin-cw {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes spin-ccw {
+        from { transform: rotate(360deg); }
+        to { transform: rotate(0deg); }
+      }
+      @keyframes op-pulse {
+        0%, 100% { opacity: 0.28; }
+        50% { opacity: 1; }
+      }
+      @keyframes z-drift {
+        0% { transform: translate(0, 3px); opacity: 0; }
+        30% { opacity: 0.78; }
+        100% { transform: translate(5px, -8px); opacity: 0; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .cat-svg * {
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-title">
+            QuickForge Bot · 系列化形象架构 &amp; 高定猫猫系列
+            <span class="pill-tag">SERIES ARCHITECTURE · 100% SVG</span>
+          </div>
+          <div class="brand-sub">按「系列」组织（猫猫系列 6 款 / 光核系列 3 款 / 纸面轻灵 2 款）· 后续可无限扩展新系列</div>
+        </div>
+
+        <div class="controls">
+          <div class="segmented" id="theme-switch" role="group" aria-label="主题切换">
+            <button class="seg-btn active" data-theme="light">浅色</button>
+            <button class="seg-btn" data-theme="dark">深色</button>
+          </div>
+
+          <div class="segmented" id="state-switch" role="group" aria-label="状态切换">
+            <button class="seg-btn active" data-state="idle">待机</button>
+            <button class="seg-btn" data-state="thinking">思考</button>
+            <button class="seg-btn" data-state="working">干活</button>
+            <button class="seg-btn" data-state="happy">开心</button>
+            <button class="seg-btn" data-state="waiting">等待确认</button>
+            <button class="seg-btn" data-state="alert">告警</button>
+            <button class="seg-btn" data-state="sleepy">犯困</button>
+            <button class="seg-btn" data-state="peek">偷看打字</button>
+          </div>
+
+          <div class="accent-bar" id="accent-bar" role="group" aria-label="点缀色"></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <div class="intro">
+        <div>
+          <h1>高定猫猫系列（6 只不同姿态与气质）+ 可扩展系列架构</h1>
+          <p>
+            每一只猫都坚持 <strong>杂志级纸面留白 + 精致细墨线 + Risograph 轻套色</strong>，彻底告别贴纸感；不再是“换个铃铛凑数”，而是 6 种截然不同的姿态与品种剪影——包括<strong>趴在输入框上的面包猫</strong>和<strong>双爪扒边偷看你打字的探头猫</strong>。
+          </p>
+        </div>
+      </div>
+
+      <!-- 系列切换 + 猫猫毛色质感 -->
+      <div class="series-bar">
+        <div class="series-tabs" id="series-tabs" role="tablist" aria-label="形象系列"></div>
+        <div class="coat-cluster" id="coat-cluster">
+          <span class="coat-label">纸面质感：</span>
+          <div class="segmented" id="coat-switch" role="group" aria-label="纸面质感">
+            <button class="seg-btn active" data-coat="paper">杂志纸白</button>
+            <button class="seg-btn" data-coat="cream">温润米纸</button>
+            <button class="seg-btn" data-coat="ink">极简黑猫</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 当前选中系列的完整图鉴 -->
+      <section class="section-block" style="margin-top: 0">
+        <div class="section-head">
+          <h2 class="section-title" id="gallery-title"></h2>
+          <p class="section-desc" id="gallery-desc"></p>
+        </div>
+        <div class="cards-grid" id="cards-grid"></div>
+      </section>
+
+      <!-- 真实工作区实测（全员猫猫战队 / 跨系列混排）+ 系列化设置面板 -->
+      <section class="section-block">
+        <div class="section-head">
+          <h2 class="section-title">
+            真实工作区实测 &amp; 系列化设置面板
+            <span class="tag primary">推荐架构</span>
+            <span class="tag">侧栏一键切换看不同站位</span>
+          </h2>
+          <p class="section-desc">
+            重点试试点击左侧栏里的 <strong>「趴桌面包猫」</strong> 和 <strong>「扒边探头猫」</strong>，看它们落到输入框上沿的真实效果，并在输入框里打字测试偷看反馈
+          </p>
+        </div>
+
+        <div class="workspace-grid">
+          <div class="qf-window" id="qf-window"></div>
+          <aside class="settings-mock" id="settings-mock"></aside>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      // ================== 防呆点缀色盘（8 套低饱和高级色） ==================
+      const ACCENTS = [
+        { id: 'terracotta', name: '赤陶橘', hex: '#C46D4E', a: '#FB923C', b: '#F472B6', c: '#FBBF24', tintL: 'rgba(208,116,82,0.23)', tintD: 'rgba(235,140,104,0.28)', tint2L: 'rgba(218,165,78,0.22)', tint2D: 'rgba(242,188,92,0.26)', strokeL: '#B55B3D', strokeD: '#FDBA74' },
+        { id: 'teal', name: '青瓷', hex: '#2AA694', a: '#2DD4BF', b: '#38BDF8', c: '#818CF8', tintL: 'rgba(45,212,191,0.22)', tintD: 'rgba(45,212,191,0.26)', tint2L: 'rgba(96,165,250,0.20)', tint2D: 'rgba(96,165,250,0.24)', strokeL: '#1F8A7B', strokeD: '#5EEAD4' },
+        { id: 'glacier', name: '冰川蓝', hex: '#4A82B8', a: '#60A5FA', b: '#38BDF8', c: '#A78BFA', tintL: 'rgba(96,165,250,0.22)', tintD: 'rgba(96,165,250,0.26)', tint2L: 'rgba(167,139,250,0.20)', tint2D: 'rgba(167,139,250,0.24)', strokeL: '#3B6FA0', strokeD: '#93C5FD' },
+        { id: 'sage', name: '鼠尾草', hex: '#578772', a: '#34D399', b: '#2DD4BF', c: '#A3E635', tintL: 'rgba(87,135,114,0.22)', tintD: 'rgba(110,175,145,0.26)', tint2L: 'rgba(163,230,53,0.18)', tint2D: 'rgba(163,230,53,0.22)', strokeL: '#46735F', strokeD: '#86EFAC' },
+        { id: 'amber', name: '暖砂金', hex: '#C8923C', a: '#FBBF24', b: '#FB923C', c: '#FDE047', tintL: 'rgba(217,160,68,0.22)', tintD: 'rgba(245,185,75,0.26)', tint2L: 'rgba(214,118,84,0.20)', tint2D: 'rgba(235,138,102,0.24)', strokeL: '#A87526', strokeD: '#FCD34D' },
+        { id: 'iris', name: '雾紫', hex: '#7C6BB2', a: '#A78BFA', b: '#60A5FA', c: '#F472B6', tintL: 'rgba(147,125,214,0.22)', tintD: 'rgba(167,139,250,0.26)', tint2L: 'rgba(244,114,182,0.18)', tint2D: 'rgba(244,114,182,0.22)', strokeL: '#6756A0', strokeD: '#C4B5FD' },
+        { id: 'rose', name: '暮玫', hex: '#C46C84', a: '#FB7185', b: '#C084FC', c: '#FDA4AF', tintL: 'rgba(214,116,142,0.22)', tintD: 'rgba(244,132,160,0.26)', tint2L: 'rgba(192,132,252,0.18)', tint2D: 'rgba(192,132,252,0.22)', strokeL: '#AA526B', strokeD: '#FDA4AF' },
+        { id: 'graphite', name: '银灰', hex: '#647082', a: '#94A3B8', b: '#64748B', c: '#CBD5E1', tintL: 'rgba(115,125,142,0.20)', tintD: 'rgba(160,172,192,0.25)', tint2L: 'rgba(148,163,184,0.16)', tint2D: 'rgba(148,163,184,0.22)', strokeL: '#525C6B', strokeD: '#CBD5E1' },
+      ];
+
+      // ================== 系列（Series）架构定义 ==================
+      const SERIES = [
+        {
+          id: 'cats',
+          name: '猫猫系列',
+          en: 'Cat Collection',
+          badge: '6 只不同猫猫 · 本次主角',
+          desc: '杂志级纸面细墨线 + Risograph 轻套色：6 种不同姿态与品种剪影，支持纸白 / 温润米纸 / 极简黑猫三种质感',
+          supportsCoat: true,
+        },
+        {
+          id: 'orbs',
+          name: '光核系列',
+          en: 'Luminous Core',
+          badge: '3 款无拟人光核',
+          desc: '极致克制的无拟人理性系：纯 SVG 液态丝绸光球、瑞士精密星轨与禅意单线环，适合巡检与值守类 Bot',
+          supportsCoat: false,
+        },
+        {
+          id: 'editorial',
+          name: '纸面轻灵',
+          en: 'Editorial Paper',
+          badge: '2 款非猫轻插画',
+          desc: '与猫猫系列同源的杂志插画宇宙，留给偏好非动物形象的写作、文档或创作助手',
+          supportsCoat: true,
+        },
+      ];
+
+      const ITEMS = [
+        // ---- 系列 1：高定猫猫系列（6 款）----
+        {
+          id: 'cat_kuro',
+          series: 'cats',
+          name: 'Kuro · 端坐短毛猫',
+          shortName: '端坐短毛',
+          role: '经典百搭 · 翘尾立耳',
+          stance: 'sit',
+          stanceLabel: '端坐顶边',
+          ledge: false,
+          note: 'Noritake 杂志风格最耐看的经典款：端正坐姿、极细单线胡须与轻摇翘尾，在 24px 侧栏中轮廓一目了然。',
+        },
+        {
+          id: 'cat_fold',
+          series: 'cats',
+          name: 'Mochi · 折耳团猫',
+          shortName: '折耳团猫',
+          role: '温吞治愈 · 下折软耳',
+          stance: 'sit',
+          stanceLabel: '圆团轻落',
+          ledge: false,
+          note: '更矮胖圆润的卧团比例 + 两侧柔顺下折的垂耳 + 乖巧绕在身前的尾巴，温顺松弛却绝不低龄幼稚。',
+        },
+        {
+          id: 'cat_calico',
+          series: 'cats',
+          name: 'Miken · 拼色花斑猫',
+          shortName: '拼色花斑',
+          role: '三花 / 奶牛 · 几何斑块',
+          stance: 'sit',
+          stanceLabel: '端坐顶边',
+          ledge: false,
+          note: '用两块精准裁切的几何不对称色块表达三花/奶牛意象（左耳额角 + 右侧身 + 尾尖），24px 下辨识度第一。',
+        },
+        {
+          id: 'cat_siam',
+          series: 'cats',
+          name: 'Siam · 暹罗长耳猫',
+          shortName: '暹罗长耳',
+          role: '清冷高贵 · 细眸长耳',
+          stance: 'sit',
+          stanceLabel: '优雅立姿',
+          ledge: false,
+          note: '修长优雅的大尖耳与收腰轮廓，搭配暹罗特色的淡雾重点色晕和细长微挑双眸，高级冷感与众不同。',
+        },
+        {
+          id: 'cat_loaf',
+          series: 'cats',
+          name: 'Neko · 趴桌面包猫',
+          shortName: '趴桌面包',
+          role: '揣手伏案 · 贴边陪伴',
+          stance: 'ledge',
+          stanceLabel: '趴伏输入框边',
+          ledge: true,
+          note: '打破全员正面坐姿！揣着爪子慵懒趴伏在输入框上边线上，尾巴轻绕身侧，像真猫卧在书桌边陪你写代码。',
+        },
+        {
+          id: 'cat_peek',
+          series: 'cats',
+          name: 'Peeky · 扒边探头猫',
+          shortName: '扒边探头',
+          role: '双爪搭边 · 偷看打字',
+          stance: 'ledge',
+          stanceLabel: '双爪扒输入框',
+          ledge: true,
+          note: '两只圆润小猫爪一左一右搭在输入框上边缘，只探出半颗脑袋和竖起的耳朵偷偷看你敲字，交互灵气绝杀。',
+        },
+
+        // ---- 系列 2：无拟人光核系列（3 款）----
+        {
+          id: 'orb_aura',
+          series: 'orbs',
+          name: 'Aura · 液态光球',
+          shortName: '液态光球',
+          role: '冷静理性 · 丝绸光场',
+          stance: 'float',
+          stanceLabel: '悬空 7px',
+          ledge: false,
+          note: '100% 纯 SVG 多层丝绸光团 + 水晶弯月高光，零拟人、零违和，点击泛起柔和光学涟漪。',
+        },
+        {
+          id: 'orb_astrolabe',
+          series: 'orbs',
+          name: 'Astrolabe · 精密星轨',
+          shortName: '精密星轨',
+          role: '巡检值守 · 钟表刻度',
+          stance: 'float',
+          stanceLabel: '悬空 7px',
+          ledge: false,
+          note: '双倾斜细线星轨与发光微核，思考与干活时自动加速运转，极简极客感天花板。',
+        },
+        {
+          id: 'orb_enso',
+          series: 'orbs',
+          name: 'Enso · 禅意单线环',
+          shortName: '禅意线环',
+          role: '墨线 × 光核融合',
+          stance: 'float',
+          stanceLabel: '悬空 7px',
+          ledge: false,
+          note: '把纸面墨线和抽象光核融为一体，开放禅环叠轻透色晕，与猫猫系列并排在侧栏无缝呼应。',
+        },
+
+        // ---- 系列 3：纸面轻灵（2 款）----
+        {
+          id: 'ed_sora',
+          series: 'editorial',
+          name: 'Sora · 纸面轻灵',
+          shortName: '纸面轻灵',
+          role: '浮云斗篷 · 温和通透',
+          stance: 'sit',
+          stanceLabel: '轻落顶边',
+          ledge: false,
+          note: '与猫猫同源的杂志细墨线语言，浮云衣摆配错位轻套色，给喜欢非动物陪伴感的用户。',
+        },
+        {
+          id: 'ed_quill',
+          series: 'editorial',
+          name: 'Quill · 折纸灵',
+          shortName: '折纸灵',
+          role: '几何折面 · 写作锻造',
+          stance: 'sit',
+          stanceLabel: '轻落顶边',
+          ledge: false,
+          note: '折纸双翼与中心细折痕，知性且极具产品辨识度。',
+        },
+      ];
+
+      const app = {
+        theme: 'light',
+        state: 'idle',
+        accentId: 'terracotta',
+        activeSeries: 'cats',
+        coat: 'paper', // 'paper' | 'cream' | 'ink'
+        liveItemId: 'cat_peek',
+        settingsSeries: 'cats',
+        liveTyping: false,
+      };
+
+      let uidCounter = 1;
+      const uid = (p) => `${p}_${uidCounter++}`;
+
+      function getAccent(id = app.accentId) {
+        return ACCENTS.find((a) => a.id === id) || ACCENTS[0];
+      }
+
+      function resolveColors(st, accent, isDark, coat) {
+        const sem =
+          st === 'waiting'
+            ? { a: '#F59E0B', b: '#FBBF24', c: '#FDE68A', stroke: isDark ? '#FBBF24' : '#D97706', tint: isDark ? 'rgba(245,158,11,0.28)' : 'rgba(245,158,11,0.22)', tint2: 'rgba(251,191,36,0.22)' }
+            : st === 'alert'
+              ? { a: '#FB7185', b: '#F43F5E', c: '#FDA4AF', stroke: isDark ? '#FB7185' : '#E11D48', tint: isDark ? 'rgba(251,113,133,0.30)' : 'rgba(225,29,72,0.20)', tint2: 'rgba(251,113,133,0.22)' }
+              : {
+                  a: accent.a,
+                  b: accent.b,
+                  c: accent.c,
+                  stroke: isDark ? accent.strokeD : accent.strokeL,
+                  tint: isDark ? accent.tintD : accent.tintL,
+                  tint2: isDark ? accent.tint2D : accent.tint2L,
+                };
+
+        // 纸面质感：杂志纸白 / 温润米纸 / 极简黑猫（暗色模式下黑猫自动转为柔和暖瓷白，绝不融底）
+        let fill = 'var(--paper)';
+        let line = 'var(--ink)';
+        let faceInk = 'var(--ink)';
+        let innerTint = sem.tint;
+
+        if (coat === 'cream') {
+          fill = 'var(--cream)';
+        } else if (coat === 'ink') {
+          if (isDark) {
+            fill = '#E7E5DF';
+            line = '#1B1D24';
+            faceInk = '#1B1D24';
+            innerTint = sem.tint;
+          } else {
+            fill = '#20222A';
+            line = '#20222A';
+            faceInk = '#F5F5F7';
+            innerTint = sem.a + '44';
+          }
+        }
+
+        return { ...sem, fill, line, faceInk, innerTint };
+      }
+
+      // ================== 纸面猫猫通用表情与单线记号 ==================
+      function renderCatFace({ cx = 60, cy = 56, spread = 9.5, st, faceInk, sw, compact, almond = false, showNose = true, showWhiskers = true }) {
+        const shiftX = st === 'peek' ? -2.8 : st === 'thinking' ? 2.4 : 0;
+        const shiftY = st === 'peek' ? 2.4 : st === 'thinking' ? -1.8 : 0;
+        let eyes = '';
+
+        if (st === 'happy') {
+          eyes = `
+            <path d="M ${cx - spread - 4.4} ${cy + 1} Q ${cx - spread} ${cy - 4.6} ${cx - spread + 4.4} ${cy + 1}" fill="none" stroke="${faceInk}" stroke-width="${sw}" stroke-linecap="round"/>
+            <path d="M ${cx + spread - 4.4} ${cy + 1} Q ${cx + spread} ${cy - 4.6} ${cx + spread + 4.4} ${cy + 1}" fill="none" stroke="${faceInk}" stroke-width="${sw}" stroke-linecap="round"/>
+          `;
+        } else if (st === 'sleepy') {
+          eyes = `
+            <path d="M ${cx - spread - 4.2} ${cy} Q ${cx - spread} ${cy + 3.4} ${cx - spread + 4.2} ${cy}" fill="none" stroke="${faceInk}" stroke-width="${sw}" stroke-linecap="round"/>
+            <path d="M ${cx + spread - 4.2} ${cy} Q ${cx + spread} ${cy + 3.4} ${cx + spread + 4.2} ${cy}" fill="none" stroke="${faceInk}" stroke-width="${sw}" stroke-linecap="round"/>
+          `;
+        } else if (st === 'working') {
+          eyes = `
+            <line x1="${cx - spread - 3.8}" y1="${cy - 0.8}" x2="${cx - spread + 3.8}" y2="${cy + 0.9}" stroke="${faceInk}" stroke-width="${sw}" stroke-linecap="round"/>
+            <line x1="${cx + spread - 3.8}" y1="${cy + 0.9}" x2="${cx + spread + 3.8}" y2="${cy - 0.8}" stroke="${faceInk}" stroke-width="${sw}" stroke-linecap="round"/>
+          `;
+        } else if (st === 'alert') {
+          eyes = `
+            <circle cx="${cx - spread}" cy="${cy}" r="3.3" fill="none" stroke="${faceInk}" stroke-width="${sw}"/>
+            <circle cx="${cx + spread}" cy="${cy}" r="3.3" fill="none" stroke="${faceInk}" stroke-width="${sw}"/>
+          `;
+        } else if (almond) {
+          // 暹罗专属微挑细长杏仁眸
+          const rx = compact ? 3.5 : 3.2;
+          const ry = compact ? 2.1 : 1.75;
+          eyes = `
+            <ellipse class="cat-eye cat-blink" cx="${cx - spread + shiftX}" cy="${cy + shiftY}" rx="${rx}" ry="${ry}" transform="rotate(14 ${cx - spread + shiftX} ${cy + shiftY})" fill="${faceInk}"/>
+            <ellipse class="cat-eye cat-blink" cx="${cx + spread + shiftX}" cy="${cy + shiftY}" rx="${rx}" ry="${ry}" transform="rotate(-14 ${cx + spread + shiftX} ${cy + shiftY})" fill="${faceInk}"/>
+          `;
+        } else {
+          const r = compact ? 3.2 : 2.55;
+          eyes = `
+            <circle class="cat-eye cat-blink" cx="${cx - spread + shiftX}" cy="${cy + shiftY}" r="${r}" fill="${faceInk}"/>
+            <circle class="cat-eye cat-blink" cx="${cx + spread + shiftX}" cy="${cy + shiftY}" r="${r}" fill="${faceInk}"/>
+          `;
+        }
+
+        const nose = showNose
+          ? `<path d="M ${cx - 1.5 + shiftX * 0.4} ${cy + 5.2} L ${cx + shiftX * 0.4} ${cy + 6.8} L ${cx + 1.5 + shiftX * 0.4} ${cy + 5.2}" fill="none" stroke="${faceInk}" stroke-width="${compact ? 1.8 : 1.45}" stroke-linecap="round" stroke-linejoin="round"/>`
+          : '';
+
+        const whiskers =
+          showWhiskers && !compact
+            ? `
+              <line x1="${cx - spread - 13}" y1="${cy + 2.5}" x2="${cx - spread - 5.5}" y2="${cy + 3.8}" stroke="${faceInk}" stroke-width="1.15" stroke-linecap="round" opacity="0.34"/>
+              <line x1="${cx - spread - 12.5}" y1="${cy + 6.5}" x2="${cx - spread - 5.5}" y2="${cy + 6}" stroke="${faceInk}" stroke-width="1.15" stroke-linecap="round" opacity="0.26"/>
+              <line x1="${cx + spread + 5.5}" y1="${cy + 3.8}" x2="${cx + spread + 13}" y2="${cy + 2.5}" stroke="${faceInk}" stroke-width="1.15" stroke-linecap="round" opacity="0.34"/>
+              <line x1="${cx + spread + 5.5}" y1="${cy + 6}" x2="${cx + spread + 12.5}" y2="${cy + 6.5}" stroke="${faceInk}" stroke-width="1.15" stroke-linecap="round" opacity="0.26"/>
+            `
+            : '';
+
+        return eyes + nose + whiskers;
+      }
+
+      function renderEditorialMotif(st, sem, compact, posX = 91, posY = 24) {
+        if (compact) return '';
+        if (st === 'thinking') {
+          return `
+            <g transform="translate(${posX} ${posY})" fill="none" stroke="${sem.stroke}" stroke-width="1.5">
+              <circle class="c-dot-1" cx="-6" cy="9" r="1.4" fill="${sem.stroke}"/>
+              <circle class="c-dot-2" cx="0" cy="4" r="2.2"/>
+              <circle class="c-dot-3" cx="8" cy="-2" r="3.2"/>
+            </g>
+          `;
+        }
+        if (st === 'working') {
+          return `
+            <g transform="translate(${posX + 2} ${posY + 1})" stroke="${sem.stroke}" stroke-width="1.65" stroke-linecap="round">
+              <g class="orb-cw" style="transform-origin:0px 0px">
+                <path d="M 0 -6.2 V 6.2 M -6.2 0 H 6.2"/>
+              </g>
+            </g>
+          `;
+        }
+        if (st === 'happy') {
+          return `
+            <g transform="translate(${posX + 1} ${posY})" fill="${sem.stroke}">
+              <path class="c-pulse" d="M 0 -6.8 Q 1 -1 6.8 0 Q 1 1 0 6.8 Q -1 1 -6.8 0 Q -1 -1 0 -6.8 Z"/>
+            </g>
+          `;
+        }
+        if (st === 'waiting') {
+          return `
+            <g transform="translate(${posX + 1} ${posY + 1})">
+              <circle class="c-pulse" cx="0" cy="0" r="6.4" fill="none" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="3 3"/>
+              <circle cx="0" cy="0" r="2.5" fill="var(--warn)"/>
+            </g>
+          `;
+        }
+        if (st === 'alert') {
+          return `
+            <g transform="translate(${posX + 2} ${posY})" stroke="var(--danger)" stroke-width="2" stroke-linecap="round">
+              <line x1="0" y1="-8" x2="0" y2="1"/>
+              <circle cx="0" cy="6" r="1.25" fill="var(--danger)"/>
+            </g>
+          `;
+        }
+        if (st === 'sleepy') {
+          return `
+            <g transform="translate(${posX} ${posY + 3})" stroke="var(--ink-soft)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+              <path class="c-z" d="M -3 -4 H 4 L -3 4 H 4"/>
+            </g>
+          `;
+        }
+        return '';
+      }
+
+      // ================== 核心纯 SVG 渲染器（11 款） ==================
+      function renderMascot({ itemId, size = 79, st = app.state, accentId = app.accentId, coat = app.coat, compact = false, interactive = false }) {
+        const isDark = app.theme === 'dark';
+        const acc = getAccent(accentId);
+        const c = resolveColors(st, acc, isDark, coat);
+        const id = uid(itemId);
+        const wrapCls = `cat-wrap ${interactive ? 'interactive' : ''}`;
+        const svgCls = `cat-svg ${compact ? 'is-static' : ''}`;
+        const sw = compact ? 3.1 : 2.05;
+
+        // ==================== 猫猫系列（6 款） ====================
+
+        // 1. Kuro · 端坐短毛猫
+        if (itemId === 'cat_kuro') {
+          const vb = compact ? '16 14 90 88' : '0 0 120 120';
+          const bodyD = 'M 33 88 C 32 67 34 45 39 30 C 41 25 47 32 51 36 C 56 35 64 35 69 36 C 73 32 79 25 81 30 C 86 45 88 67 87 88 C 87 93 78 95 60 95 C 42 95 33 93 33 88 Z';
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                <g class="cat-body is-cat">
+                  <path d="${bodyD}" transform="translate(4 3)" fill="${c.tint}"/>
+                  <g class="cat-tail">
+                    <path d="M 85 86 C 98 84 103 71 97 61 C 94 56 89 58 90 63" fill="none" stroke="${c.line}" stroke-width="${sw}" stroke-linecap="round"/>
+                  </g>
+                  <path d="${bodyD}" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                  <g class="cat-gaze">
+                    ${renderCatFace({ cx: 60, cy: 56, spread: 9.5, st, faceInk: c.faceInk, sw, compact })}
+                  </g>
+                </g>
+                ${renderEditorialMotif(st, c, compact, 90, 24)}
+              </svg>
+            </span>
+          `;
+        }
+
+        // 2. Mochi · 折耳团猫（扁圆治愈 + 垂耳 + 绕前软尾）
+        if (itemId === 'cat_fold') {
+          const vb = compact ? '14 18 92 86' : '0 0 120 120';
+          const bodyD = 'M 26 71 C 26 48 40 36 60 36 C 80 36 94 48 94 71 C 94 89 81 95 60 95 C 39 95 26 89 26 71 Z';
+          const earL = 'M 38 42 C 26 39 20 48 25 58 C 29 56 34 52 38 46 Z';
+          const earR = 'M 82 42 C 94 39 100 48 95 58 C 91 56 86 52 82 46 Z';
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                <g class="cat-body is-cat">
+                  <path d="${bodyD}" transform="translate(3.8 3)" fill="${c.tint}"/>
+                  <path d="${bodyD}" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                  <!-- 两侧温柔下折耳翼 -->
+                  <g class="cat-ear-l">
+                    <path d="${earL}" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                    <path d="${earL}" fill="${c.tint}"/>
+                  </g>
+                  <g class="cat-ear-r">
+                    <path d="${earR}" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                    <path d="${earR}" fill="${c.tint}"/>
+                  </g>
+                  <!-- 乖巧卷到右下身前的短软尾 -->
+                  <path d="M 92 84 C 98 88 94 95 82 95 C 74 95 69 92 68 89" fill="none" stroke="${c.line}" stroke-width="${sw}" stroke-linecap="round"/>
+                  <g class="cat-gaze">
+                    ${renderCatFace({ cx: 60, cy: 63, spread: 11, st, faceInk: c.faceInk, sw, compact, showWhiskers: !compact })}
+                  </g>
+                </g>
+                ${renderEditorialMotif(st, c, compact, 90, 26)}
+              </svg>
+            </span>
+          `;
+        }
+
+        // 3. Miken · 拼色花斑猫（极简三花 / 奶牛几何色块）
+        if (itemId === 'cat_calico') {
+          const vb = compact ? '16 14 90 88' : '0 0 120 120';
+          const bodyD = 'M 32 88 C 31 67 34 45 39 30 C 41 25 48 32 52 36 C 56 35 64 35 68 36 C 72 32 79 25 81 30 C 86 45 89 67 88 88 C 88 93 78 95 60 95 C 42 95 32 93 32 88 Z';
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                <defs>
+                  <clipPath id="${id}cp"><path d="${bodyD}"/></clipPath>
+                </defs>
+                <g class="cat-body is-cat">
+                  <g class="cat-tail">
+                    <path d="M 86 85 C 99 82 103 70 97 60 C 94 55 89 57 90 62" fill="none" stroke="${c.line}" stroke-width="${sw}" stroke-linecap="round"/>
+                    <circle cx="94" cy="58" r="${compact ? 3.8 : 3.1}" fill="${c.stroke}"/>
+                  </g>
+                  <path d="${bodyD}" fill="${c.fill}"/>
+                  <!-- 精准裁切在轮廓内的双色几何花斑（三花 / 奶牛艺术平面化） -->
+                  <g clip-path="url(#${id}cp)">
+                    <path d="M 28 22 H 58 C 56 42 46 53 28 56 Z" fill="${c.stroke}" opacity="${coat === 'ink' && !isDark ? 0.55 : 0.34}"/>
+                    <path d="M 70 68 C 82 64 92 70 94 98 H 66 C 63 84 64 74 70 68 Z" fill="${c.tint2}"/>
+                    <circle cx="80" cy="36" r="9" fill="${c.tint2}"/>
+                  </g>
+                  <path d="${bodyD}" fill="none" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                  <g class="cat-gaze">
+                    ${renderCatFace({ cx: 60, cy: 56, spread: 9.5, st, faceInk: c.faceInk, sw, compact })}
+                  </g>
+                </g>
+                ${renderEditorialMotif(st, c, compact, 90, 24)}
+              </svg>
+            </span>
+          `;
+        }
+
+        // 4. Siam · 暹罗长耳猫（高挑大尖耳 + 重点色晕 + 细长杏仁眸）
+        if (itemId === 'cat_siam') {
+          const vb = compact ? '16 12 90 90' : '0 0 120 120';
+          const bodyD = 'M 38 92 C 39 75 41 64 38 52 C 35 40 34 25 38 19 C 41 15 50 28 54 34 C 57 33.5 63 33.5 66 34 C 70 28 79 15 82 19 C 86 25 85 40 82 52 C 79 64 81 75 82 92 C 82 95 73 96 60 96 C 47 96 38 95 38 92 Z';
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                <defs>
+                  <clipPath id="${id}cp"><path d="${bodyD}"/></clipPath>
+                  <radialGradient id="${id}mask" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="${c.stroke}" stop-opacity="${isDark ? 0.34 : 0.26}"/>
+                    <stop offset="100%" stop-color="${c.stroke}" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <g class="cat-body is-cat">
+                  <path d="${bodyD}" transform="translate(3.5 2.5)" fill="${c.tint}"/>
+                  <!-- 修长优雅的 S 形长尾 -->
+                  <g class="cat-tail">
+                    <path d="M 80 88 C 95 86 101 73 97 58 C 95 50 99 44 103 45" fill="none" stroke="${c.line}" stroke-width="${sw}" stroke-linecap="round"/>
+                  </g>
+                  <path d="${bodyD}" fill="${c.fill}"/>
+                  <!-- 暹罗耳尖与面部重点色晕 -->
+                  <g clip-path="url(#${id}cp)">
+                    <polygon points="32,14 54,14 44,36 30,36" fill="${c.tint}"/>
+                    <polygon points="66,14 88,14 90,36 76,36" fill="${c.tint}"/>
+                    <ellipse cx="60" cy="51" rx="16" ry="11" fill="url(#${id}mask)"/>
+                  </g>
+                  <path d="${bodyD}" fill="none" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                  <g class="cat-gaze">
+                    ${renderCatFace({ cx: 60, cy: 49, spread: 9, st, faceInk: c.faceInk, sw, compact, almond: true, showWhiskers: false })}
+                  </g>
+                </g>
+                ${renderEditorialMotif(st, c, compact, 90, 22)}
+              </svg>
+            </span>
+          `;
+        }
+
+        // 5. Neko · 趴桌面包猫（揣手横卧，完美趴在输入框上边缘）
+        if (itemId === 'cat_loaf') {
+          const vb = compact ? '12 24 96 82' : '0 0 120 120';
+          const loafD = 'M 22 86 C 21 67 24 55 28 45 C 30 40 36 46 39 49 C 43 48 48 48 52 49 C 55 46 61 40 63 45 C 66 51 67 54 72 55 C 88 57 98 68 97 86 C 97 92 86 95 60 95 C 34 95 22 92 22 86 Z';
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                <g class="cat-body is-cat">
+                  <path d="${loafD}" transform="translate(3.5 2.5)" fill="${c.tint}"/>
+                  <!-- 沿着臀部绕出的优雅尾巴 -->
+                  <g class="cat-tail" style="transform-origin:95px 86px">
+                    <path d="M 95 85 C 106 84 109 73 102 68" fill="none" stroke="${c.line}" stroke-width="${sw}" stroke-linecap="round"/>
+                  </g>
+                  <path d="${loafD}" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                  <!-- 揣在胸前的两只小团爪（单线极简表达） -->
+                  ${!compact ? `
+                    <path d="M 35 94 C 35 88 43 88 43 94" fill="none" stroke="${c.line}" stroke-width="1.65" stroke-linecap="round" opacity="0.65"/>
+                    <path d="M 48 94 C 48 88 56 88 56 94" fill="none" stroke="${c.line}" stroke-width="1.65" stroke-linecap="round" opacity="0.65"/>
+                    <!-- 背部 2 笔极轻呼吸纹理 -->
+                    <path d="M 74 63 Q 78 68 74 73" fill="none" stroke="${c.stroke}" stroke-width="1.5" stroke-linecap="round" opacity="0.55"/>
+                    <path d="M 81 65 Q 84 70 81 74" fill="none" stroke="${c.stroke}" stroke-width="1.5" stroke-linecap="round" opacity="0.4"/>
+                  ` : ''}
+                  <g class="cat-gaze">
+                    ${renderCatFace({ cx: 45, cy: 67, spread: 8.2, st, faceInk: c.faceInk, sw, compact, showWhiskers: !compact })}
+                  </g>
+                </g>
+                ${renderEditorialMotif(st, c, compact, 86, 36)}
+              </svg>
+            </span>
+          `;
+        }
+
+        // 6. Peeky · 扒边探头猫（双爪搭在输入框上边缘，探出半个脑袋偷看打字）
+        if (itemId === 'cat_peek') {
+          const vb = compact ? '14 22 92 84' : '0 0 120 120';
+          const headD = 'M 29 91 C 28 74 31 54 37 38 C 39 33 46 40 50 45 C 55 43.8 65 43.8 70 45 C 74 40 81 33 83 38 C 89 54 92 74 91 91 Z';
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                <g class="cat-body is-cat">
+                  <path d="${headD}" transform="translate(3.8 2.8)" fill="${c.tint}"/>
+                  <!-- 背后悄悄翘起的一截尾巴尖 -->
+                  <g class="cat-tail" style="transform-origin:90px 88px">
+                    <path d="M 90 88 C 102 84 105 70 100 61" fill="none" stroke="${c.line}" stroke-width="${sw}" stroke-linecap="round"/>
+                  </g>
+                  <path d="${headD}" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                  <g class="cat-gaze">
+                    ${renderCatFace({ cx: 60, cy: 66, spread: 10.5, st, faceInk: c.faceInk, sw, compact, showWhiskers: !compact })}
+                  </g>
+                  <!-- 搭在输入框边线上的两只小圆爪（落在最顶层，制造趴边立体感） -->
+                  <ellipse cx="40" cy="91" rx="8.5" ry="5.5" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}"/>
+                  <ellipse cx="80" cy="91" rx="8.5" ry="5.5" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}"/>
+                  ${!compact ? `
+                    <line x1="38" y1="91.5" x2="38" y2="95.5" stroke="${c.line}" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+                    <line x1="42" y1="91.5" x2="42" y2="95.5" stroke="${c.line}" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+                    <line x1="78" y1="91.5" x2="78" y2="95.5" stroke="${c.line}" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+                    <line x1="82" y1="91.5" x2="82" y2="95.5" stroke="${c.line}" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+                  ` : ''}
+                </g>
+                ${renderEditorialMotif(st, c, compact, 90, 28)}
+              </svg>
+            </span>
+          `;
+        }
+
+        // ==================== 光核系列（3 款） ====================
+
+        if (itemId === 'orb_aura') {
+          const vb = compact ? '14 14 92 92' : '0 0 120 120';
+          const r = compact ? 37 : 34;
+          const blend = isDark ? 'screen' : 'multiply';
+          const op = st === 'sleepy' ? 0.58 : 1;
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                <defs>
+                  <clipPath id="${id}cp"><circle cx="60" cy="60" r="${r}"/></clipPath>
+                  <radialGradient id="${id}base" cx="36%" cy="30%" r="72%">
+                    <stop offset="0%" stop-color="${isDark ? '#2A3042' : '#FFFFFF'}"/>
+                    <stop offset="68%" stop-color="${isDark ? '#171B26' : '#ECF0F7'}"/>
+                    <stop offset="100%" stop-color="${isDark ? '#0D1018' : '#D5DDE9'}"/>
+                  </radialGradient>
+                  <radialGradient id="${id}g1" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="${c.a}" stop-opacity="${isDark ? 0.92 : 0.85}"/>
+                    <stop offset="62%" stop-color="${c.a}" stop-opacity="0.34"/>
+                    <stop offset="100%" stop-color="${c.a}" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="${id}g2" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="${c.b}" stop-opacity="${isDark ? 0.88 : 0.78}"/>
+                    <stop offset="60%" stop-color="${c.b}" stop-opacity="0.28"/>
+                    <stop offset="100%" stop-color="${c.b}" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="${id}g3" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="${c.c}" stop-opacity="${isDark ? 0.78 : 0.68}"/>
+                    <stop offset="65%" stop-color="${c.c}" stop-opacity="0.22"/>
+                    <stop offset="100%" stop-color="${c.c}" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="${id}spec" cx="45%" cy="42%" r="55%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="${isDark ? 0.56 : 0.82}"/>
+                    <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+                    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+                  </radialGradient>
+                  ${!compact ? `<filter id="${id}blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4.5"/></filter>` : ''}
+                </defs>
+                ${!compact ? `<circle class="cat-ripple" cx="60" cy="60" r="${r + 2}" fill="none" stroke="${c.a}" stroke-width="1.6"/>` : ''}
+                <g class="cat-body is-orb" style="transform-origin:60px 60px">
+                  <g clip-path="url(#${id}cp)" opacity="${op}">
+                    <circle cx="60" cy="60" r="${r}" fill="url(#${id}base)"/>
+                    <g class="cat-gaze" ${!compact ? `filter="url(#${id}blur)"` : ''}>
+                      <g class="aura-b1" style="mix-blend-mode:${blend}"><ellipse cx="47" cy="49" rx="27" ry="23" fill="url(#${id}g1)"/></g>
+                      <g class="aura-b2" style="mix-blend-mode:${blend}"><ellipse cx="73" cy="67" rx="26" ry="22" fill="url(#${id}g2)"/></g>
+                      <g class="aura-b3" style="mix-blend-mode:${blend}"><circle cx="58" cy="74" r="23" fill="url(#${id}g3)"/></g>
+                    </g>
+                    <g class="cat-gaze"><circle cx="52" cy="50" r="${r * 0.56}" fill="url(#${id}spec)"/></g>
+                    ${!compact ? `<path d="M 38 44 A 28 28 0 0 1 67 32" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="${isDark ? 0.36 : 0.72}"/>` : ''}
+                  </g>
+                  <circle cx="60" cy="60" r="${r}" fill="none" stroke="${isDark ? 'rgba(255,255,255,0.22)' : 'rgba(15,23,42,0.12)'}" stroke-width="${compact ? 1.8 : 1.15}"/>
+                </g>
+              </svg>
+            </span>
+          `;
+        }
+
+        if (itemId === 'orb_astrolabe') {
+          const vb = compact ? '14 14 92 92' : '0 0 120 120';
+          const ringInk = isDark ? 'rgba(236,238,245,0.22)' : 'rgba(24,24,27,0.18)';
+          const rSw = compact ? 2.4 : 1.25;
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                <defs>
+                  <radialGradient id="${id}c" cx="36%" cy="32%" r="70%">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="44%" stop-color="${c.a}"/>
+                    <stop offset="100%" stop-color="${c.b}"/>
+                  </radialGradient>
+                </defs>
+                ${!compact ? `<circle class="cat-ripple" cx="60" cy="60" r="39" fill="none" stroke="${c.a}" stroke-width="1.4"/>` : ''}
+                <g class="cat-body is-orb" style="transform-origin:60px 60px">
+                  <circle class="orb-slow" cx="60" cy="60" r="40" fill="none" stroke="${ringInk}" stroke-width="${compact ? 2.0 : 1.05}" stroke-dasharray="${compact ? '5 7' : '2 6'}"/>
+                  <g class="orb-cw">
+                    <ellipse cx="60" cy="60" rx="34.5" ry="14.5" transform="rotate(-28 60 60)" fill="none" stroke="${c.stroke}" stroke-width="${rSw}" opacity="0.78"/>
+                    <circle cx="90" cy="44" r="${compact ? 4.2 : 3.2}" fill="${c.a}"/>
+                  </g>
+                  <g class="orb-ccw">
+                    <ellipse cx="60" cy="60" rx="34.5" ry="14.5" transform="rotate(34 60 60)" fill="none" stroke="${ringInk}" stroke-width="${rSw}"/>
+                    <circle cx="32" cy="40.5" r="${compact ? 3.4 : 2.3}" fill="var(--ink)" opacity="0.72"/>
+                  </g>
+                  <g class="cat-gaze">
+                    <circle cx="60" cy="60" r="${compact ? 13 : 10.5}" fill="url(#${id}c)"/>
+                    ${!compact ? `<circle cx="56.8" cy="56.5" r="2.8" fill="#FFFFFF" opacity="0.85"/>` : ''}
+                  </g>
+                </g>
+              </svg>
+            </span>
+          `;
+        }
+
+        if (itemId === 'orb_enso') {
+          const vb = compact ? '14 14 92 92' : '0 0 120 120';
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                ${!compact ? `<circle class="cat-ripple" cx="60" cy="60" r="37" fill="none" stroke="${c.stroke}" stroke-width="1.3"/>` : ''}
+                <g class="cat-body is-orb" style="transform-origin:60px 60px">
+                  <circle cx="63.5" cy="62.5" r="${compact ? 31 : 29}" fill="${c.tint}"/>
+                  <g class="orb-slow">
+                    <path d="M 60 27 A 33 33 0 1 1 31.5 43.5" fill="none" stroke="var(--ink)" stroke-width="${compact ? 3.1 : 1.9}" stroke-linecap="round"/>
+                  </g>
+                  <g class="orb-ccw">
+                    <ellipse cx="59" cy="61" rx="25" ry="27" transform="rotate(-18 60 60)" fill="none" stroke="${c.stroke}" stroke-width="${compact ? 1.8 : 1.15}" opacity="0.8"/>
+                    <circle cx="82" cy="52" r="${compact ? 4.4 : 3.4}" fill="${c.stroke}"/>
+                  </g>
+                  <g class="cat-gaze">
+                    <circle class="${st === 'working' || st === 'alert' ? 'c-pulse-fast' : 'c-pulse'}" cx="60" cy="60" r="${compact ? 6.2 : 4.8}" fill="${st === 'waiting' || st === 'alert' ? c.stroke : 'var(--ink)'}"/>
+                  </g>
+                </g>
+              </svg>
+            </span>
+          `;
+        }
+
+        // ==================== 纸面轻灵（2 款） ====================
+        if (itemId === 'ed_sora') {
+          const vb = compact ? '16 14 88 88' : '0 0 120 120';
+          const cloakD = 'M 33 85 V 53 C 33 34 45 23 60 23 C 75 23 87 34 87 53 V 85 Q 80 80 73 85 Q 66.5 90 60 85 Q 53.5 80 47 85 Q 40 90 33 85 Z';
+          return `
+            <span class="${wrapCls}">
+              <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+                <g class="cat-body is-cat">
+                  <path d="${cloakD}" transform="translate(4.2 3.2)" fill="${c.tint}"/>
+                  <path d="${cloakD}" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                  <g class="cat-gaze">
+                    ${renderCatFace({ cx: 60, cy: 52, spread: 9.5, st, faceInk: c.faceInk, sw, compact, showNose: false, showWhiskers: false })}
+                  </g>
+                </g>
+                ${renderEditorialMotif(st, c, compact, 90, 24)}
+              </svg>
+            </span>
+          `;
+        }
+
+        // ed_quill
+        const vb = compact ? '16 14 88 88' : '0 0 120 120';
+        return `
+          <span class="${wrapCls}">
+            <svg class="${svgCls}" data-state="${st}" width="${size}" height="${size}" viewBox="${vb}">
+              <g class="cat-body is-cat">
+                <polygon points="60,20 95,52 78,88 60,76" fill="${c.fill}"/>
+                <polygon points="60,20 95,52 78,88 60,76" fill="${c.tint}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                <polygon points="60,20 25,52 42,88 60,76" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                <polygon points="42,88 60,76 78,88 60,95" fill="${c.fill}" stroke="${c.line}" stroke-width="${sw}" stroke-linejoin="round"/>
+                <line x1="60" y1="20" x2="60" y2="76" stroke="${c.line}" stroke-width="1.3" opacity="0.45"/>
+                <g class="cat-gaze">
+                  ${renderCatFace({ cx: 60, cy: 54, spread: 10, st, faceInk: c.faceInk, sw, compact, showNose: false, showWhiskers: false })}
+                </g>
+              </g>
+              ${renderEditorialMotif(st, c, compact, 90, 24)}
+            </svg>
+          </span>
+        `;
+      }
+
+      // ================== 页面渲染 ==================
+      function renderAccentBar() {
+        document.getElementById('accent-bar').innerHTML = ACCENTS.map(
+          (a) => `<button class="accent-dot ${a.id === app.accentId ? 'active' : ''}" data-accent="${a.id}" title="${a.name} (${a.hex})" style="background:${a.hex}"></button>`,
+        ).join('');
+      }
+
+      function renderSeriesBar() {
+        const tabs = document.getElementById('series-tabs');
+        tabs.innerHTML = SERIES.map((s) => {
+          const count = ITEMS.filter((i) => i.series === s.id).length;
+          return `
+            <button class="series-tab ${s.id === app.activeSeries ? 'active' : ''}" data-series="${s.id}" role="tab" aria-selected="${s.id === app.activeSeries}">
+              <span>${s.name}</span>
+              <span class="series-count">${count}</span>
+            </button>
+          `;
+        }).join('');
+
+        const cur = SERIES.find((s) => s.id === app.activeSeries) || SERIES[0];
+        document.getElementById('coat-cluster').style.display = cur.supportsCoat ? 'flex' : 'none';
+      }
+
+      function renderGallery() {
+        const curSeries = SERIES.find((s) => s.id === app.activeSeries) || SERIES[0];
+        const list = ITEMS.filter((i) => i.series === app.activeSeries);
+
+        document.getElementById('gallery-title').innerHTML = `
+          ${curSeries.name} · ${curSeries.en}
+          <span class="tag primary">${curSeries.badge}</span>
+        `;
+        document.getElementById('gallery-desc').textContent = curSeries.desc;
+
+        document.getElementById('cards-grid').innerHTML = list
+          .map((item) => {
+            const isLive = app.liveItemId === item.id;
+            return `
+              <article class="m-card ${isLive ? 'active-live' : ''}">
+                <div class="m-card-head">
+                  <span class="m-card-name">${item.name}</span>
+                  <span class="m-card-role">${item.role}</span>
+                </div>
+                <div class="m-stage">
+                  <span class="stage-badge">${curSeries.en.toUpperCase()}</span>
+                  ${item.ledge ? '<div class="stage-ledge"></div>' : ''}
+                  ${renderMascot({ itemId: item.id, size: 146, interactive: true })}
+                </div>
+                <div class="m-card-body">
+                  <div class="lod-strip" title="真实三档尺寸：79px 输入框 / 44px 预览 / 24px 侧栏 LOD">
+                    <div class="lod-cell">
+                      ${renderMascot({ itemId: item.id, size: 50 })}
+                      <span>79px 比例</span>
+                    </div>
+                    <div class="lod-cell">
+                      ${renderMascot({ itemId: item.id, size: 36 })}
+                      <span>44px</span>
+                    </div>
+                    <div class="lod-cell">
+                      ${renderMascot({ itemId: item.id, size: 22, st: 'idle', compact: true })}
+                      <span>24px LOD</span>
+                    </div>
+                  </div>
+                  <p class="m-note">${item.note}</p>
+                  <div class="m-card-foot">
+                    <span class="stance-chip">${item.stanceLabel}</span>
+                    <button class="select-live-btn ${isLive ? 'active' : ''}" data-pick-live="${item.id}">
+                      ${isLive ? '工作区实测中' : '放入工作区'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+      }
+
+      function renderLiveWorkspace() {
+        const activeMeta = ITEMS.find((i) => i.id === app.liveItemId) || ITEMS[0];
+        const liveState = app.liveTyping ? 'peek' : app.state;
+
+        // 左侧栏展示 6 只不同的猫猫 + 1 颗光核，体现「猫猫战队」和「跨系列并存」的真实质感
+        const roster = [
+          { name: '扒边代码猫', itemId: 'cat_peek', accent: 'terracotta', coat: 'paper', meta: '在线' },
+          { name: '趴桌文档猫', itemId: 'cat_loaf', accent: 'amber', coat: 'cream', meta: '3m 前' },
+          { name: '端坐助理猫', itemId: 'cat_kuro', accent: 'teal', coat: 'ink', meta: '待机' },
+          { name: '折耳审阅猫', itemId: 'cat_fold', accent: 'sage', coat: 'paper', meta: '在线' },
+          { name: '三花测试猫', itemId: 'cat_calico', accent: 'terracotta', coat: 'paper', meta: '14m 前' },
+          { name: '暹罗架构猫', itemId: 'cat_siam', accent: 'glacier', coat: 'cream', meta: '休眠' },
+          { name: '值守光核', itemId: 'orb_aura', accent: 'iris', coat: 'paper', meta: '值班中' },
+        ];
+
+        const activeBot = roster.find((r) => r.itemId === app.liveItemId) || { name: activeMeta.shortName };
+
+        document.getElementById('qf-window').innerHTML = `
+          <aside class="qf-sidebar">
+            <div class="qf-dots"><i></i><i></i><i></i></div>
+            <div class="qf-sec">Bots · 猫猫战队 &amp; 光核</div>
+            ${roster
+              .map((b) => {
+                const isAct = b.itemId === app.liveItemId;
+                return `
+                  <div class="qf-row ${isAct ? 'active' : ''}" data-pick-live="${b.itemId}">
+                    ${renderMascot({
+                      itemId: b.itemId,
+                      size: 22,
+                      st: isAct ? liveState : 'idle',
+                      accentId: isAct ? app.accentId : b.accent,
+                      coat: isAct ? app.coat : b.coat,
+                      compact: true,
+                    })}
+                    <span class="qf-row-name">${b.name}</span>
+                    <span class="qf-row-meta">${isAct && liveState === 'working' ? '干活中' : b.meta}</span>
+                  </div>
+                `;
+              })
+              .join('')}
+            <div class="qf-sec" style="margin-top:8px">Projects</div>
+            <div class="qf-row"><span class="qf-row-name">quickforge</span></div>
+          </aside>
+
+          <div class="qf-main">
+            <div class="qf-main-head">
+              <strong>${activeBot.name}</strong>
+              <span>${activeMeta.name} · ${activeMeta.stanceLabel}</span>
+            </div>
+            <div class="qf-chat">
+              <div class="qf-user-msg">把不同猫猫放进左侧栏和输入框上沿，看看会不会撞脸？</div>
+              <div class="qf-tool-line">▸ 已加载 6 款差异化猫猫剪影（端坐 / 折耳 / 拼色花斑 / 暹罗长耳 / 趴桌 / 扒边）</div>
+              <div class="qf-ai-msg">
+                侧栏 22~24px 下，6 只猫通过<strong>耳朵形态、姿态轮廓与色块分布</strong>一眼就能区分，绝不会糊成一团。特别推荐点左侧栏切到 <strong>「扒边代码猫」</strong> 或 <strong>「趴桌文档猫」</strong>，看它们搭在下方输入框边框上的细腻互动感。
+              </div>
+            </div>
+            <div class="qf-composer-area">
+              <div class="qf-composer-mascot stance-${activeMeta.stance}" id="live-mascot-slot">
+                ${renderMascot({ itemId: app.liveItemId, size: 79, st: liveState, interactive: true })}
+              </div>
+              <div class="qf-composer-box">
+                <input class="qf-composer-input" id="live-input" type="text" placeholder="在这里输入文字，看猫猫低头偷看你打字…" />
+                <span class="qf-send">↑</span>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const input = document.getElementById('live-input');
+        let timer = 0;
+        input.addEventListener('input', () => {
+          const has = input.value.trim().length > 0;
+          clearTimeout(timer);
+          if (has !== app.liveTyping) {
+            app.liveTyping = has;
+            refreshLiveSlot();
+          }
+          timer = setTimeout(() => {
+            if (app.liveTyping) {
+              app.liveTyping = false;
+              refreshLiveSlot();
+            }
+          }, 1800);
+        });
+      }
+
+      function refreshLiveSlot() {
+        const slot = document.getElementById('live-mascot-slot');
+        if (!slot) return;
+        const liveState = app.liveTyping ? 'peek' : app.state;
+        slot.innerHTML = renderMascot({ itemId: app.liveItemId, size: 79, st: liveState, interactive: true });
+      }
+
+      function renderSettingsMock() {
+        const activeMeta = ITEMS.find((i) => i.id === app.liveItemId) || ITEMS[0];
+        const acc = getAccent(app.accentId);
+        const seriesItems = ITEMS.filter((i) => i.series === app.settingsSeries);
+        const activeSeriesMeta = SERIES.find((s) => s.id === app.settingsSeries) || SERIES[0];
+
+        document.getElementById('settings-mock').innerHTML = `
+          <div class="settings-head">
+            <strong>外观设置 · 系列化选择器</strong>
+            <span>后续可随时新增系列</span>
+          </div>
+
+          <div class="settings-preview">
+            ${renderMascot({ itemId: app.liveItemId, size: 58, st: app.state, interactive: true })}
+            <div class="settings-preview-meta">
+              <strong>${activeMeta.name}</strong>
+              <span>系列：${SERIES.find((s) => s.id === activeMeta.series)?.name} · 点缀色：${acc.name}</span>
+              <span>姿态站位：${activeMeta.stanceLabel}</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="settings-label">1. 选择系列（Series）</div>
+            <div class="settings-series-seg" role="tablist">
+              ${SERIES.map(
+                (s) => `
+                <button class="settings-series-btn ${s.id === app.settingsSeries ? 'active' : ''}" data-settings-series="${s.id}">
+                  ${s.name}
+                </button>`,
+              ).join('')}
+            </div>
+          </div>
+
+          <div>
+            <div class="settings-label">2. 选择「${activeSeriesMeta.name}」具体款型</div>
+            <div class="picker-grid">
+              ${seriesItems
+                .map(
+                  (item) => `
+                <button class="pick-btn ${item.id === app.liveItemId ? 'active' : ''}" data-pick-live="${item.id}">
+                  ${renderMascot({ itemId: item.id, size: 30, st: 'idle', compact: true })}
+                  <span>${item.shortName}</span>
+                </button>`,
+                )
+                .join('')}
+            </div>
+          </div>
+
+          ${activeSeriesMeta.supportsCoat ? `
+            <div>
+              <div class="settings-label">3. 纸面质感（自动适配深浅主题）</div>
+              <div class="settings-series-seg">
+                ${[
+                  { id: 'paper', label: '杂志纸白' },
+                  { id: 'cream', label: '温润米纸' },
+                  { id: 'ink', label: '极简黑猫' },
+                ]
+                  .map(
+                    (ct) => `
+                  <button class="settings-series-btn ${ct.id === app.coat ? 'active' : ''}" data-coat="${ct.id}">
+                    ${ct.label}
+                  </button>`,
+                  )
+                  .join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div>
+            <div class="settings-label">${activeSeriesMeta.supportsCoat ? '4' : '3'}. 点缀色（斑纹 / 轻套色 / 光场色相）</div>
+            <div class="accent-grid">
+              ${ACCENTS.map(
+                (a) => `
+                <button class="accent-chip ${a.id === app.accentId ? 'active' : ''}" data-accent="${a.id}">
+                  <i style="background:${a.hex}"></i>
+                  <span>${a.name}</span>
+                </button>`,
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="arch-note">
+            <strong>系列化扩展模型：</strong>数据结构采用 <code>series + variant</code>（如 <code>cats/peek</code>、<code>cats/loaf</code>、<code>orbs/aura</code>），兼容旧版 bot 自动平滑映射；未来想加「小狗系列」「海洋系列」「像素系列」，只需新增一个系列模块即可零破坏接入。
+          </div>
+        `;
+      }
+
+      function renderAll() {
+        renderAccentBar();
+        renderSeriesBar();
+        renderGallery();
+        renderLiveWorkspace();
+        renderSettingsMock();
+      }
+
+      // ================== 事件绑定 ==================
+      document.getElementById('theme-switch').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-theme]');
+        if (!btn) return;
+        app.theme = btn.dataset.theme;
+        document.documentElement.setAttribute('data-theme', app.theme);
+        document.querySelectorAll('#theme-switch .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderAll();
+      });
+
+      document.getElementById('state-switch').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-state]');
+        if (!btn) return;
+        app.state = btn.dataset.state;
+        app.liveTyping = false;
+        document.querySelectorAll('#state-switch .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderAll();
+      });
+
+      document.addEventListener('click', (e) => {
+        const seriesTab = e.target.closest('[data-series]');
+        if (seriesTab) {
+          app.activeSeries = seriesTab.dataset.series;
+          app.settingsSeries = app.activeSeries;
+          renderAll();
+          return;
+        }
+
+        const sSeriesBtn = e.target.closest('[data-settings-series]');
+        if (sSeriesBtn) {
+          app.settingsSeries = sSeriesBtn.dataset.settingsSeries;
+          renderSettingsMock();
+          return;
+        }
+
+        const coatBtn = e.target.closest('[data-coat]');
+        if (coatBtn) {
+          app.coat = coatBtn.dataset.coat;
+          document.querySelectorAll('#coat-switch .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.coat === app.coat));
+          renderAll();
+          return;
+        }
+
+        const accentBtn = e.target.closest('[data-accent]');
+        if (accentBtn) {
+          app.accentId = accentBtn.dataset.accent;
+          renderAll();
+          return;
+        }
+
+        const pickBtn = e.target.closest('[data-pick-live]');
+        if (pickBtn) {
+          app.liveItemId = pickBtn.dataset.pickLive;
+          const item = ITEMS.find((i) => i.id === app.liveItemId);
+          if (item) app.settingsSeries = item.series;
+          renderAll();
+          return;
+        }
+
+        const wrap = e.target.closest('.cat-wrap.interactive');
+        if (wrap) {
+          wrap.classList.remove('poked');
+          void wrap.offsetWidth;
+          wrap.classList.add('poked');
+          setTimeout(() => wrap.classList.remove('poked'), 620);
+        }
+      });
+
+      // 待机态视线跟随
+      let rafId = 0;
+      window.addEventListener('pointermove', (e) => {
+        if (app.state !== 'idle' || rafId) return;
+        const { clientX, clientY } = e;
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          document.querySelectorAll('.cat-wrap.interactive .cat-svg').forEach((svg) => {
+            const rect = svg.getBoundingClientRect();
+            const dx = clientX - (rect.left + rect.width / 2);
+            const dy = clientY - (rect.top + rect.height / 2);
+            const dist = Math.hypot(dx, dy);
+            if (dist > 360 || dist < 1) {
+              svg.style.setProperty('--gx', '0px');
+              svg.style.setProperty('--gy', '0px');
+              return;
+            }
+            const factor = Math.min(1, dist / 150);
+            svg.style.setProperty('--gx', ((dx / dist) * 3.2 * factor).toFixed(2) + 'px');
+            svg.style.setProperty('--gy', ((dy / dist) * 2.2 * factor).toFixed(2) + 'px');
+          });
+        });
+      });
+
+      renderAll();
+    </script>
+  </body>
+</html>

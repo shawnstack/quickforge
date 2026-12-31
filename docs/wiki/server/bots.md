@@ -39,7 +39,7 @@
     consecutiveFailures, // 连续失败次数（≥3 次按 2x 指数退避，封顶 360 分钟；成功或切换开关归零）
     alwaysWake,          // 到点必醒（默认 false）：跳过「有没有活」的判定、每跳都真醒，见 §4
   },
-  mascot: { shape, topper, catAccessory, deskbotAccessory, body, eye, animated, showOnComposer },   // 吉祥物外观：shape 四形态（mochi/deskbot/cat/classic），topper 软团子头顶饰件（ahoge/sprout/orb），catAccessory 小猫样式（classic/bell/floppy），deskbotAccessory 机宠款式（antenna/dual/retro），showOnComposer 控制输入框上方那只（默认 true），见 §7.2
+  mascot: { shape, coat, body, eye, animated, showOnComposer },   // 系列化吉祥物外观：shape 共 3 系列 11 款（猫猫系列 cat_kuro/cat_fold/cat_calico/cat_siam/cat_loaf/cat_peek、光核系列 orb_aura/orb_astrolabe/orb_enso、纸面轻灵 ed_sora/ed_quill；旧版 mochi/deskbot/cat/classic 自动平滑迁移），coat 纸面质感（paper/cream/ink），body 防呆点缀色，showOnComposer 控制输入框上方那只（默认 true），见 §7.2
   createdAt, updatedAt,
 }
 ```
@@ -159,7 +159,7 @@
   - **文件变更类界面在 bot 模式下一律不显示（`fileChanges: false`）**：`BOT_CHAT_CAPABILITIES` 关掉 `fileChanges`，`surface-props.ts` 把它映射成 `MessageActionsConfig.fileChanges`，`AssistantArtifactCards` 据此跳过「N 个文件已更改」聚合卡（`+N -M`、逐文件行、每文件「审查」与卡片头部「撤销本轮」全部随之消失）；`present_files` 单文件卡**保留**（它是「给你的文件」，不是变更摘要）。同一能力位经 `composer-controllers.ts` 的 `hideFileChanges` 传进 DOM 兜底路径（`resolveArtifactCardInputs` 把 `changed` 清空，只留 `presented`），防止 React 不画时兜底路径把变更卡插回来。右侧 `WorkspaceInspector` 由 `useAppViewProps` 的 `hideFileChanges`（`botMode || isBotProject(currentToolProject)`）隐藏 `files` / `review` 两个页签（`availablePanelTabItems`、落地页与持久化恢复一并过滤；`request.kind` 为 `review` / `files` 的请求直接消费不打开），`bot-process` 页签保留。边缘：`hideFileChanges` 时 `WindowToolbar` 不拿 `titleGitStatus`（置顶摘要不出 git 分组）、`ChatPanelHost` 不拉 composer 下沿的分支徽标、`useArtifactPreviewActions.openLivePresentedArtifacts` 对 bot 项目直接返回（bot 写文件不再自动弹右侧预览）。
 - **「项目被删除」的恢复逻辑必须跳过 bot 项目**：`getDeletedProjectRecoveryDecision` 的判据是「当前项目不在 `projects` 列表里」，而 bot 项目按设计永远不在（`project-store` 过滤 `kind: 'bot'`）。不跳过的话，每次点开 bot 都会被判成「项目已删除」，随即新建一条空会话顶掉 bot 的对话——表现就是「bot 的历史对话不见了」。所以判据收整个 `currentToolProject`、先看 `kind`，而不是只收 id。
 - **它的会话不能 fork、也不能回滚对话**：能力矩阵 `src/lib/chat-capabilities.ts` 的 `BOT_CHAT_CAPABILITIES` 关掉 `forkFromMessage` / `rollback` / `retry`（`compaction` 保留，它自己要压上下文），`App.tsx` 在 bot 语境把它注入 `ChatPanelHost`，消息行因此**不渲染**这些图标；服务端 `rollbackSessionMessages` 另有一道无条件闸门——会话落在 `kind: 'bot'` 的项目里就 403 `BOT_SESSION_IMMUTABLE`，绕过 UI 直接打 API 同样拒。理由：会话就是它的记忆，压缩后的摘要本身是数组里的一条消息，剪短会让 `contextCompaction.summaryMessage` 悬空，之后每轮喂给模型的都是幻象。**文件回滚（`/rollback-turn`）不碰 messages，服务端照常可用**；界面入口（产物卡「撤销本轮」）随变更卡在 bot 模式下不显示（见上一条 `fileChanges`）。
-- 设置弹窗（`BotSettingsDialog`）：header 是「44px 吉祥物预览 + bot 名」的身份行（预览跟形象草稿联动）；正文顺序 形象（调色盘、身体/眼睛色、显示动作、在输入框上方显示）→ 心跳 → `MEMORY.md` 编辑 → 工作空间路径（只读信息放最后）；三处开关共用 `SwitchRow`；footer 左下删除、右上关闭。名字就地改名：点名字（或旁边的铅笔）进入编辑，Enter 提交、Esc/失焦取消，走 PATCH 的 `name`；重名 409 时保留草稿就地报错，服务端同步项目名与会话标题（见 §6）。
+- 设置弹窗（`BotSettingsDialog`）：header 是「44px 吉祥物预览 + bot 名」的身份行（预览跟形象草稿联动）；正文顺序 形象（试玩橱窗、系列切换、款型网格、纸面质感、防呆点缀色盘、显示动作、在输入框上方显示）→ 心跳 → `MEMORY.md` 编辑 → 工作空间路径（只读信息放最后）；四处开关共用 `SwitchRow`；footer 左下删除、右上关闭。名字就地改名：点名字（或旁边的铅笔）进入编辑，Enter 提交、Esc/失焦取消，走 PATCH 的 `name`；重名 409 时保留草稿就地报错，服务端同步项目名与会话标题（见 §6）。
 
 **技能不归 bot 管。** 会话能激活哪些技能由全局技能与项目技能决定（和普通会话一致），bot 记录里没有 `skills` 字段——早先有过一个 per-bot 开关，但它从来没传给会话，等于装饰品，已删除。
 
@@ -174,27 +174,16 @@
 
 第一次发言之后会话落盘，之后两条都退化成普通路径。
 
-### 7.2 吉祥物：界面里的动作与设计稿 mascot-v3 逐字一致
+### 7.2 吉祥物：系列化纯 SVG 体系（猫猫 / 光核 / 纸面轻灵）
 
-两处：**输入框右上角**（bot 模式下有当前 bot 时，`size={79}`，约 46px 球径，贴在输入框上边缘，闲着时偶尔走一小段）和**侧栏 bot 行首**（24px，替换原来的状态圆点），都在 `src/components/bots/mascot/`。设置弹窗的 header 里另有 44px 的预览（跟形象草稿联动，拖色盘时它跟着变色）。
+两处：**输入框右上角**（bot 模式下有当前 bot 时，`size={79}`，按形态差异化站位 `sit` 落边 / `ledge` 趴边 / `float` 悬空，闲着时偶尔走一小段）和**侧栏 bot 行首**（24px / 收起态 22px），都在 `src/components/bots/mascot/`。设置弹窗 header 里另有 44px 预览与 68px 可交互试玩橱窗。
 
-- 输入框那只可以整体关掉：bot 设置 → 形象 → 「在输入框上方显示」（`mascot.showOnComposer`，默认 `true`）。**只管输入框上那只**，侧栏行首的小吉祥物不受影响。前端判据是 `activeBot.mascot.showOnComposer !== false`——拿不到 `activeBot`（列表没加载完）时保持显示，和「拿不到就用默认外观」同一语义；存量记录没有这个字段（老服务端进程写出来的）也照样显示，字段只在 PATCH 归一化时补上。
-
-> **尺寸不是随便给的**：画布 512 里球只占 300（余量留给跳跃），所以只要 `size` 的 58.6% 才是球径。设计稿 `mascot-v3.html` 用 `width=220` → 球径 129px；产品里给过 64（球径 37px）嫌「没在动」，104（球径 61px）又被否「太大了」，因为球会往上压住消息区，84（球径 49px）之后用户又两次要求再小，最终落在 **79（球径 46.3px，即测试锁的 46px 球径下限之上能取到的最小整数）**。三处尺寸都不变，动作统一照搬设计稿、按 `size/220` 等比缩放；已去掉原先 `size <= 64` 时的 `-small` 增强关键帧。
-
-
-- `mascot-anim.css` 与 `mascot-geometry.ts` 是**生成文件**，来自 `docs/design/bot-mascot/generate-bot-gif.py` 的 `emit_web()`（`--emit-web`）。关键帧和缓动**逐字照搬设计稿 `mascot-v3.html`**（脚本里的 `V3_WEB`）：变换原点在球心 `(256,258)`，用设计稿原样的 `ease-in-out` / `cubic-bezier`，左右眼共用一套。眼型是唯一按验收稿（`expressions-preview.html`）偏离的一处：豆豆眼 `18×32`、中心上移到 `y=262`。同文件还输出互动（`V3_INTERACT_*`）、张望（`V3_LOOK_*`）与状态小符号（`V3_SYMBOL_*`）三段。GIF 仍由 `pose_*` 采样，是旧动作，两者暂不一致。
-- 换色只改两个 CSS 变量（`--qf-mascot-body` / `--qf-mascot-eye`），不重新生成任何素材；这就是没用 GIF 当界面素材的原因。用的是默认墨黑配色（`#0B0B0C` / `#FFFFFF`）时组件不写内联颜色、只标 `data-look='default'`，由 CSS 按主题取色：深色主题下换成白身黑眼，否则黑球和背景几乎同色。代价是深色主题下特意选了墨黑也会显示成白色。
-- 动作由 `resolveMascotState()`（纯函数，`mascot-state.ts`）从现有信号推导，优先级：出错 → `alert`，等审批/提问 → `waiting`，工具执行 → `working`，流式 → `thinking`，刚完成 → `happy`（`useMascotState` 只对这一种保持 1.8s），心跳关掉 → `sleepy`，其余 `idle`；`waiting` / `alert` 态点击大宠物走 `onActionClick` 直达待处理卡片、错误提示或设置弹窗。
-- 侧栏行没有当前会话的细粒度状态，只用 bot 自身字段拼：`heartbeat.lastError`（心跳关着时不算，见下）→ `alert`、`busy` → `working`、心跳关 → `sleepy`。原来那个 1.5px 状态圆点已被吉祥物取代。
-- 「出错」是现状不是历史：`lastError` 靠下一跳真醒成功才清，心跳关掉后这条清除路径不存在了。所以**读取方一律按 `lastError && heartbeat.enabled !== false` 判**（`enabled` 缺失的旧记录仍算出错）——侧栏 `botStatusSummary()` / 吉祥物如此，工作台 NOTAM 报警条、POWER 灯和「最近完成」也走同一口径（`WorkbenchAnalog.tsx` 的 `botHeartbeatError()`）。列表出口 `GET /api/bots` 另做了一道兜底：心跳关着的 bot 不再把 `lastError` 发出去（`presentHeartbeat()`，`routes/bots.mjs`），落盘记录和单 bot 接口原样不动，设置抽屉的「最近错误」仍读得到原文。存量记录里这类旧错误不少——开关的「切换即清错」是后来才加的，在那之前就关掉心跳的 bot 没有任何路径会清它，工作台的报警条曾因此永远不退。
-- 侧栏 24px 的尺寸（球径 14px）只够看出「在动」，眼睛动作演不出来，所以**状态靠文字讲**：行右侧那截小字由 `botStatusSummary()`（`bots-data.ts`）算，优先级 出错 > 在忙 > 睡了 > 上次醒来多久前 > 还没醒过，隔一分钟重算一次；`hover` 时让位给设置按钮。设计规范里「运行状态应保留文字」说的就是这件事。
-- 关掉动画（设置里的开关）或系统 `prefers-reduced-motion: reduce` 时，动画整体停住、停在初始姿态。
-- 输入框那只**默认安静**：只有 `mascotState === 'idle'` 时才可能散步，由 `useMascotStroll` 控制节奏（隔 20 秒走一轮 9 秒，其余时间站定），横向路线在 `mascot-stroll.css`（手写，播 1 次不是无限循环，末帧回到原点所以不会跳）。有状态（思考/干活/提醒/完成）时**不走路**，站定演那个状态。
-- 输入框那只还有**互动彩蛋**（`BotMascot` 的 `interactive`，其余调用点不传）：悬停抬眼看人、点一下被戳瘪再弹起、1.6s 内点满 5 下转晕。CSS 同样由生成脚本输出（`V3_INTERACT_RULES`），时机逻辑在 `mascot-interactions.ts`（纯控制器，可注入假时钟）+ `use-mascot-interactions.ts`。规则：只在待机 / 犯困时响应，走路和忙状态不理人；事件只挂在球本体（`pointer-events: auto`），空白处穿透到输入框；纯装饰彩蛋，不进 Tab 序列。
-- 同一只还有**表情增强**：① 眼型改为豆豆眼 `18×32`、中心上移到 `y=262`，三个尺寸全局生效；② 待机时每隔 5~9s 随机来一段 3.3s 的**东张西望**（`data-ambient='look'`）：眼睛拉长左上斜看 → 甩到右上（冒个「?」）→ 眨眼收尾，头反向微歪、呼吸照常，由 `__tilt` / `__gaze` 两个附加图层演，不碰身体动画；只在待机来（犯困在打瞌睡不张望），悬停 / 点击立即打断；③ **状态小符号**八个：思考「…」（逐颗累积，像「正在输入…」）、犯困「zZ」、提醒「!!」、开心「♡」、干活汗滴、被戳「!」、转晕星星、张望「?」，跟随 `data-state` / `data-interact` / `data-ambient` 由 CSS 显隐。配色规则：球外符号用球身色、球上符号（汗滴）用眼色，深浅主题都与底色拉开；跟着球跳的符号画在球体图层里随球动（球外的同色符号会被蹦上来的球吞掉）。符号与张望只给输入框那只——侧栏 24px / 设置预览 44px 上符号认不出来。
-- 同一只还有**动作组**：偷看打字（输入框有输入就探头看，2.5s 无输入收回）、打招呼（切换 bot 时播一次，挂载首次不算）、伸懒腰（idle 35s 后每 35~55s 随机）、打哈欠（idle 满 180s 来一次）、被夸（消息带夸奖词 → 回答完成的 happy 窗口替换成得意 pleased，也冒 ♡）、惊讶（**连点 3 下**彩蛋；点击梯度 1 击被戳 / 3 击惊讶 / 5 击转晕）。实现：`V3_ACTIONS` 与状态走同一生成管道（`use-mascot-actions.ts` 触发，两层保险只在 idle 演且渲染层再 gate；散步优先级最高 walk > action > mascotState）；被夸的发送文本经 `ChatPanelHost.onComposerSend` 回调穿透到 `useBotWorkspace` 的夸奖计数。
-- 挂载点走 React 属性而不是 DOM 注入：`App.tsx` → `ChatPanelHost` 的 `composerMascot` → `ChatSurface` 把它排在输入框卡片的右上角（`-translate-y-[80%]`；`(cy+r)/512 = 79.7%`，所以不管 `size` 多大，球底边都正好落在输入框上边缘，看起来像站在框上）。球站的其实是「composer 栈最顶上那行」：Goal 控制条占着编辑器正上方一行时（非终态 goal；占行判据与 `GoalControlStrip` 同用 `buildGoalControlStripView`），wrapper 的 `top` 上移 2.375rem（条高 2rem + 条下边距 0.375rem，`goal-workflow.css`），球改站在条顶，不压条上的主操作/「⋯」按钮（2026-11-12 反馈「助手形象会遮挡 goal 命令的执行」的修复）；球顶对消息区的探出量与无条时一致。
+- **系列化组织与平滑迁移**：`mascot-geometry.ts` 注册 3 个可扩展系列共 11 款纯 SVG 造型——**猫猫系列**（`cat_kuro` 端坐短毛、`cat_fold` 折耳团猫、`cat_calico` 拼色花斑、`cat_siam` 暹罗长耳、`cat_loaf` 趴桌面包、`cat_peek` 扒边探头）、**光核系列**（`orb_aura` 液态光球、`orb_astrolabe` 精密星轨、`orb_enso` 禅意线环）与**纸面轻灵**（`ed_sora` 纸面轻灵、`ed_quill` 折纸灵）。前后端 `resolveMascotShape()` 自动把历史 4 形态（`mochi`/`cat`+`floppy`/`deskbot`/`classic`）无损映射到新系列。
+- **24px 光学尺寸分级（LOD）**：常规尺寸采用 `120×120` viewBox；当 `size <= 28`（侧栏与设置缩略图）时自动进入 `compact` 模式，收紧至每款专属 `compactViewBox`（主体占比拉升至 ~82%）、加粗关键墨线、隐藏细胡须与外部微记号，保证小尺寸利落清晰。
+- **明暗自适配与防呆点缀色**：主体纸白、细墨线与光核玻璃框均由 CSS 变量随 `.dark` 自动适配（其中 `coat='ink'` 极简黑猫在暗色下自动转为温润瓷白防融底）；`mascot.body` 作为点缀色经 `deriveMascotAccentTokens()` 推导和谐亮暗描边、Risograph 轻套色与光核三色，`waiting`/`alert` 态自动切入暖琥珀/珊瑚红语义色温。
+- **输入框那只可整体关掉**：bot 设置 → 形象 → 「在输入框上方显示」（`mascot.showOnComposer`，默认 `true`），只管输入框上那只，侧栏小头像不受影响。
+- **状态机与互动彩蛋完整保留**：`resolveMascotState()` 维持 14 态优先级（出错 `alert` > 等待确认 `waiting` > 工具执行 `working` > 流式 `thinking` > 刚完成 `happy` > 心跳关闭 `sleepy` > `idle`）；`waiting`/`alert` 点击直达待处理项；待机态支持鼠标微追随（`use-mascot-gaze-follow.ts`）、偷看打字（`peek`）、切换挥手（`wave`）、伸懒腰/打哈欠/被夸与偶尔散步（`use-mascot-stroll.ts`）。点击互动分系列定制：**猫猫系列**采用 3 击奶凶节奏（1 击轻戳 `poke` → 2 击炸毛先哈气 `hiss` → 3 击胖乎乎小山竹猫猫拳与赤陶暖抓痕 `scratch` → 2.4s 傲娇生闷气 `sulking`，期间再戳立刻反手再挠），**光核与纸面轻灵**保留原有 1 击轻戳 / 3 击惊讶 / 5 击转晕（光核点击泛起光学涟漪 `.qf-mascot__ripple`）。
+- **挂载点与 Goal 条避让**：经 `App.tsx` → `ChatPanelHost` → `ChatSurface` 排在输入框右上角；Goal 条占行时自动上移 `2.375rem` 让位，静态开关与 `prefers-reduced-motion: reduce` 下全部动效与外部记号停止。
 
 ### 7.3 `/clear` 不清 bot 的标题
 

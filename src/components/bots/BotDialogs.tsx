@@ -14,10 +14,9 @@ import {
 } from './bots-data'
 import { BotMascot } from './mascot/BotMascot'
 import {
-  isMascotCatAccessory,
-  isMascotDeskbotAccessory,
-  isMascotShape,
-  isMascotTopper,
+  MASCOT_DEFAULT,
+  isMascotCoat,
+  resolveMascotShape,
   type MascotStateId,
 } from './mascot/mascot-geometry'
 import { resolveMascotTitle } from './mascot/mascot-state'
@@ -57,21 +56,17 @@ const PREVIEW_STATE_OPTIONS: ReadonlyArray<{
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 
 const DEFAULT_MASCOT_DRAFT: BotMascotSettings = {
-  shape: 'mochi',
-  topper: 'ahoge',
-  catAccessory: 'classic',
-  deskbotAccessory: 'antenna',
-  body: '#0B0B0C',
-  eye: '#FFFFFF',
+  shape: MASCOT_DEFAULT.shape,
+  coat: MASCOT_DEFAULT.coat,
+  body: MASCOT_DEFAULT.body,
+  eye: MASCOT_DEFAULT.eye,
   animated: true, showOnComposer: true,
 }
 
-function normalizeDraftMascot(input?: Partial<BotMascotSettings> | null): BotMascotSettings {
+function normalizeDraftMascot(input?: (Partial<BotMascotSettings> & { catAccessory?: unknown }) | null): BotMascotSettings {
   return {
-    shape: isMascotShape(input?.shape) ? input.shape : DEFAULT_MASCOT_DRAFT.shape,
-    topper: isMascotTopper(input?.topper) ? input.topper : DEFAULT_MASCOT_DRAFT.topper,
-    catAccessory: isMascotCatAccessory(input?.catAccessory) ? input.catAccessory : DEFAULT_MASCOT_DRAFT.catAccessory,
-    deskbotAccessory: isMascotDeskbotAccessory(input?.deskbotAccessory) ? input.deskbotAccessory : DEFAULT_MASCOT_DRAFT.deskbotAccessory,
+    shape: resolveMascotShape(input?.shape, input) ?? DEFAULT_MASCOT_DRAFT.shape,
+    coat: isMascotCoat(input?.coat) ? input.coat : DEFAULT_MASCOT_DRAFT.coat,
     body: typeof input?.body === 'string' && HEX_COLOR_PATTERN.test(input.body) ? input.body : DEFAULT_MASCOT_DRAFT.body,
     eye: typeof input?.eye === 'string' && HEX_COLOR_PATTERN.test(input.eye) ? input.eye : DEFAULT_MASCOT_DRAFT.eye,
     animated: typeof input?.animated === 'boolean' ? input.animated : DEFAULT_MASCOT_DRAFT.animated,
@@ -188,9 +183,12 @@ export function BotSettingsDialog({
     void update({ heartbeat: { intervalMinutes: minutes } })
   }, [update])
 
-  const scheduleMascotSave = useCallback((next: BotMascotSettings) => {
-    setMascotDraft(next)
-    pendingMascotRef.current = next
+  const scheduleMascotSave = useCallback((nextOrUpdater: BotMascotSettings | ((prev: BotMascotSettings) => BotMascotSettings)) => {
+    setMascotDraft((prev) => {
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater
+      pendingMascotRef.current = next
+      return next
+    })
     if (mascotTimer.current !== null) window.clearTimeout(mascotTimer.current)
     mascotTimer.current = window.setTimeout(() => {
       mascotTimer.current = null

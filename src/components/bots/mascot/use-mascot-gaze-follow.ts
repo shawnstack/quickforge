@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 
-export const MASCOT_GAZE_MAX_X = 14
-export const MASCOT_GAZE_MAX_Y = 9
+export const MASCOT_GAZE_MAX_X = 3.4
+export const MASCOT_GAZE_MAX_Y = 2.4
 const MASCOT_GAZE_MIN_RADIUS = 160
 
 export type MascotGazeRect = {

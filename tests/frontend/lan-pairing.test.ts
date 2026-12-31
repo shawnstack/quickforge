@@ -249,6 +249,93 @@ describe('useLanPairingStore race protection & minimize state', () => {
     useLanPairingStore.getState().restoreIncoming('req-1')
     expect(useLanPairingStore.getState().minimizedRequestIds).toEqual([])
   })
+
+  it('keeps HTTP-reachable hosts online when peers_changed arrives with empty UDP discoveredPeers', async () => {
+    const listeners = new Map<string, (event: MessageEvent) => void>()
+    class MockEventSource {
+      onerror: (() => void) | null = null
+      addEventListener(type: string, fn: (event: MessageEvent) => void) {
+        listeners.set(type, fn)
+      }
+      close() {}
+    }
+    vi.stubGlobal('EventSource', MockEventSource)
+    vi.stubGlobal('window', {
+      location: { origin: 'http://127.0.0.1:5176', host: '127.0.0.1:5176', protocol: 'http:', port: '5176', reload: vi.fn() },
+      sessionStorage: createMemoryStorage(),
+      localStorage: createMemoryStorage(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })
+
+    const { useLanPairingStore } = await import('@/stores/lan-pairing-store')
+    useLanPairingStore.getState().reset()
+
+    const stop = useLanPairingStore.getState().startEventStream()
+    try {
+      const baseHost = {
+        id: 'host-corp',
+        peerInstanceId: 'peer-corp',
+        name: 'Corp-PC',
+        platform: 'Windows',
+        baseUrl: 'http://10.20.31.88:5176',
+        grantedAt: '2026-12-30T00:00:00.000Z',
+        expiresAt: null,
+        status: 'active' as const,
+        online: true,
+      }
+      listeners.get('snapshot')?.({
+        data: JSON.stringify({
+          config: {
+            instanceId: 'inst-local',
+            deviceName: 'Local-PC',
+            discoverable: false,
+            allowRequests: true,
+            updatedAt: '2026-12-31T00:00:00.000Z',
+            platform: 'Windows',
+            version: 'v2.9.0',
+            port: 5176,
+            lanUrls: [],
+          },
+          discoveredPeers: [],
+          connectedHosts: [baseHost],
+          authorizedClients: [],
+          incomingRequests: [],
+          outgoingRequests: [],
+          mutedPeers: [],
+        }),
+      } as MessageEvent)
+      expect(useLanPairingStore.getState().connectedHosts[0]?.online).toBe(true)
+
+      // 1) 新版 peers_changed 携带服务端权威 connectedHosts（UDP 空但 HTTP 探活在线）
+      listeners.get('peers_changed')?.({
+        data: JSON.stringify({
+          discoveredPeers: [],
+          connectedHosts: [{ ...baseHost, online: true }],
+        }),
+      } as MessageEvent)
+      expect(useLanPairingStore.getState().connectedHosts[0]?.online).toBe(true)
+
+      // 2) 兼容旧格式 peers_changed（未带 connectedHosts）时，不应把已在线主机误洗成离线
+      listeners.get('peers_changed')?.({
+        data: JSON.stringify({
+          discoveredPeers: [],
+        }),
+      } as MessageEvent)
+      expect(useLanPairingStore.getState().connectedHosts[0]?.online).toBe(true)
+
+      // 3) 服务端明确通过 connectedHosts 通知离线时，正确更新为离线
+      listeners.get('peers_changed')?.({
+        data: JSON.stringify({
+          discoveredPeers: [],
+          connectedHosts: [{ ...baseHost, online: false }],
+        }),
+      } as MessageEvent)
+      expect(useLanPairingStore.getState().connectedHosts[0]?.online).toBe(false)
+    } finally {
+      stop()
+    }
+  })
 })
 
 describe('LAN switcher & settings UI redesign contracts', () => {

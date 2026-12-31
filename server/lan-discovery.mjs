@@ -24,16 +24,32 @@ function computeBroadcastAddress(ip, netmask) {
   return ipParts.map((part, index) => (part | (~maskParts[index] & 255))).join('.')
 }
 
-function collectBroadcastTargets() {
-  const targets = new Set(['255.255.255.255'])
-  const interfaces = os.networkInterfaces() || {}
+/** 收集活跃私网 / Tailscale IPv4 网卡及其子网广播地址（/32 点对点接口 broadcast 为 null）。 */
+export function collectInterfaceBroadcastTargets(getNetworkInterfaces = () => os.networkInterfaces()) {
+  const seenAddresses = new Set()
+  const result = []
+  const interfaces = getNetworkInterfaces() || {}
   for (const entries of Object.values(interfaces)) {
     for (const entry of entries || []) {
       if (!entry || entry.family !== 'IPv4' || entry.internal) continue
-      if (!isPrivateIpv4(entry.address) && !isTailscaleIpv4(entry.address)) continue
-      const bcast = computeBroadcastAddress(entry.address, entry.netmask)
-      if (bcast) targets.add(bcast)
+      const address = normalizeAddress(entry.address)
+      if (!address || seenAddresses.has(address)) continue
+      if (!isPrivateIpv4(address) && !isTailscaleIpv4(address)) continue
+      seenAddresses.add(address)
+      const rawBroadcast = entry.netmask === '255.255.255.255'
+        ? null
+        : computeBroadcastAddress(address, entry.netmask)
+      const broadcast = rawBroadcast && rawBroadcast !== address ? rawBroadcast : null
+      result.push({ address, broadcast })
     }
+  }
+  return result
+}
+
+function collectBroadcastTargets(interfaceTargets) {
+  const targets = new Set(['255.255.255.255'])
+  for (const entry of interfaceTargets) {
+    if (entry.broadcast) targets.add(entry.broadcast)
   }
   return Array.from(targets)
 }
@@ -52,18 +68,26 @@ function isValidBeaconPayload(payload) {
 
 /**
  * 局域网 UDP 互发现管理器：零外部依赖，广播非敏感身份信标并维护附近在线实例列表。
+ * 在多网卡 / VPN / 虚拟网卡环境下按每张私网网卡分别绑定发送广播，避免 0.0.0.0 广播被虚拟网卡抢占出口；
+ * 同时支持向已知主机 IP 发送单播 probe，改善广播被企业交换机过滤时的发现体验。
  */
 export function createLanDiscoveryManager({
   discoveryPort = Number(process.env.QUICKFORGE_LAN_DISCOVERY_PORT || DEFAULT_DISCOVERY_PORT),
   disabled = process.env.QUICKFORGE_LAN_DISCOVERY === '0',
   getIdentity = () => null,
+  getKnownPeerTargets = () => [],
+  getNetworkInterfaces = () => os.networkInterfaces(),
+  createSocket = (options) => dgram.createSocket(options),
   onPeersChanged = () => {},
 } = {}) {
   let socket = null
+  let mainSocketReady = false
   let announceTimer = null
   let pruneTimer = null
+  let announceTick = 0
   let running = false
   const peers = new Map()
+  const interfaceSenders = new Map()
 
   function snapshotPeers() {
     const now = Date.now()
@@ -81,15 +105,112 @@ export function createLanDiscoveryManager({
     }
   }
 
-  function sendPacket(payload, targetAddress = null) {
-    if (!socket || !running) return
-    const buffer = Buffer.from(JSON.stringify(payload), 'utf8')
-    const targets = targetAddress ? [targetAddress] : collectBroadcastTargets()
+  function closeSocketSafe(targetSocket) {
+    if (!targetSocket) return
+    try {
+      targetSocket.close()
+    } catch {
+      // already closed
+    }
+  }
+
+  function sendBufferToTargets(targetSocket, buffer, targets) {
     for (const target of targets) {
       try {
-        socket.send(buffer, 0, buffer.length, discoveryPort, target, () => {})
+        targetSocket.send(buffer, 0, buffer.length, discoveryPort, target, () => {})
       } catch {
         // 单个网卡不可达时忽略，继续其他网卡。
+      }
+    }
+  }
+
+  function removeInterfaceSender(localAddress) {
+    const sender = interfaceSenders.get(localAddress)
+    if (!sender) return
+    interfaceSenders.delete(localAddress)
+    sender.pending.clear()
+    closeSocketSafe(sender.socket)
+  }
+
+  function closeAllInterfaceSenders() {
+    for (const localAddress of Array.from(interfaceSenders.keys())) {
+      removeInterfaceSender(localAddress)
+    }
+  }
+
+  function syncInterfaceSenders(interfaceTargets) {
+    const broadcastable = interfaceTargets.filter((item) => Boolean(item.broadcast))
+    const activeAddresses = new Set(broadcastable.map((item) => item.address))
+
+    for (const localAddress of Array.from(interfaceSenders.keys())) {
+      if (!activeAddresses.has(localAddress)) {
+        removeInterfaceSender(localAddress)
+      }
+    }
+
+    for (const item of broadcastable) {
+      if (interfaceSenders.has(item.address)) continue
+      try {
+        const senderSocket = createSocket({ type: 'udp4', reuseAddr: true })
+        const senderState = {
+          socket: senderSocket,
+          ready: false,
+          pending: new Map(),
+        }
+        interfaceSenders.set(item.address, senderState)
+        senderSocket.on('error', () => {
+          if (interfaceSenders.get(item.address) === senderState) {
+            removeInterfaceSender(item.address)
+          }
+        })
+        senderSocket.bind(0, item.address, () => {
+          if (!running || interfaceSenders.get(item.address) !== senderState) {
+            closeSocketSafe(senderSocket)
+            return
+          }
+          senderState.ready = true
+          try {
+            senderSocket.setBroadcast(true)
+          } catch {
+            // 某些虚拟网卡不支持 broadcast，忽略
+          }
+          for (const queued of senderState.pending.values()) {
+            sendBufferToTargets(senderSocket, queued.buffer, queued.targets)
+          }
+          senderState.pending.clear()
+        })
+      } catch {
+        removeInterfaceSender(item.address)
+      }
+    }
+
+    return broadcastable
+  }
+
+  function sendPacket(payload, targetAddress = null) {
+    if (!socket || !running || !mainSocketReady) return
+    const buffer = Buffer.from(JSON.stringify(payload), 'utf8')
+    if (targetAddress) {
+      sendBufferToTargets(socket, buffer, [targetAddress])
+      return
+    }
+
+    const interfaceTargets = collectInterfaceBroadcastTargets(getNetworkInterfaces)
+    const fallbackTargets = collectBroadcastTargets(interfaceTargets)
+    sendBufferToTargets(socket, buffer, fallbackTargets)
+
+    // 按每张活跃私网网卡绑定源 IP 分别发广播，防止 Windows 多网卡/VPN 场景下 0.0.0.0 只走虚拟网卡。
+    const broadcastable = syncInterfaceSenders(interfaceTargets)
+    for (const item of broadcastable) {
+      const sender = interfaceSenders.get(item.address)
+      if (!sender) continue
+      const ifaceTargets = item.broadcast && item.broadcast !== '255.255.255.255'
+        ? [item.broadcast, '255.255.255.255']
+        : ['255.255.255.255']
+      if (sender.ready) {
+        sendBufferToTargets(sender.socket, buffer, ifaceTargets)
+      } else {
+        sender.pending.set(payload.type, { buffer, targets: ifaceTargets })
       }
     }
   }
@@ -109,6 +230,34 @@ export function createLanDiscoveryManager({
     }, targetAddress)
   }
 
+  function probeKnownPeers() {
+    const identity = getIdentity()
+    if (!identity || !identity.discoverable) return
+    let rawTargets
+    try {
+      rawTargets = getKnownPeerTargets() || []
+    } catch {
+      return
+    }
+    if (!Array.isArray(rawTargets) || rawTargets.length === 0) return
+
+    const localAddresses = new Set(
+      collectInterfaceBroadcastTargets(getNetworkInterfaces).map((item) => item.address),
+    )
+    const seen = new Set()
+    for (const raw of rawTargets) {
+      const ip = normalizeAddress(raw)
+      if (!ip || seen.has(ip) || localAddresses.has(ip)) continue
+      if (!isPrivateIpv4(ip) && !isTailscaleIpv4(ip)) continue
+      seen.add(ip)
+      sendPacket({
+        magic: BEACON_MAGIC,
+        type: 'probe',
+        instanceId: identity.instanceId,
+      }, ip)
+    }
+  }
+
   function probe() {
     const identity = getIdentity()
     if (!identity || !identity.discoverable) return
@@ -117,6 +266,7 @@ export function createLanDiscoveryManager({
       type: 'probe',
       instanceId: identity.instanceId,
     })
+    probeKnownPeers()
   }
 
   function handleMessage(raw, rinfo) {
@@ -189,6 +339,8 @@ export function createLanDiscoveryManager({
 
   function stop() {
     running = false
+    mainSocketReady = false
+    announceTick = 0
     if (announceTimer) {
       clearInterval(announceTimer)
       announceTimer = null
@@ -197,14 +349,11 @@ export function createLanDiscoveryManager({
       clearInterval(pruneTimer)
       pruneTimer = null
     }
+    closeAllInterfaceSenders()
     if (socket) {
       const current = socket
       socket = null
-      try {
-        current.close()
-      } catch {
-        // already closed
-      }
+      closeSocketSafe(current)
     }
     if (peers.size > 0) {
       peers.clear()
@@ -218,8 +367,10 @@ export function createLanDiscoveryManager({
     if (!identity || !identity.discoverable) return
 
     try {
-      const nextSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true })
+      const nextSocket = createSocket({ type: 'udp4', reuseAddr: true })
       socket = nextSocket
+      mainSocketReady = false
+      announceTick = 0
       running = true
 
       nextSocket.on('error', (error) => {
@@ -229,6 +380,7 @@ export function createLanDiscoveryManager({
       nextSocket.on('message', handleMessage)
       nextSocket.bind(discoveryPort, () => {
         if (socket !== nextSocket || !running) return
+        mainSocketReady = true
         try {
           nextSocket.setBroadcast(true)
         } catch {
@@ -238,7 +390,12 @@ export function createLanDiscoveryManager({
         probe()
       })
 
-      announceTimer = setInterval(() => announce(), ANNOUNCE_INTERVAL_MS)
+      announceTimer = setInterval(() => {
+        announce()
+        announceTick += 1
+        // 每 10 秒单播探测一次已知主机，低于 PEER_TTL_MS(18s)，覆盖广播被拦截但单播 UDP 放行的内网。
+        if (announceTick % 2 === 0) probeKnownPeers()
+      }, ANNOUNCE_INTERVAL_MS)
       announceTimer.unref?.()
       pruneTimer = setInterval(() => pruneExpiredPeers(), PRUNE_INTERVAL_MS)
       pruneTimer.unref?.()

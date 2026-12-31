@@ -241,7 +241,8 @@ describe('LAN proxy forwarding & revocation feedback', () => {
       )
       expect(forbiddenRes.status).toBe(403)
 
-      // 3) 正常转发业务 API 并注入配对令牌 Cookie
+      // 3) 正常转发业务 API 并注入配对令牌 Cookie，同时联动标记该主机在线
+      expect(pairing.readLanPairingState({ port: 5176 }).connectedHosts.find((h) => h.id === host.id)?.online).toBe(false)
       const okRes = mockResponse()
       await handleLanProxyApi(
         mockRequest('GET'),
@@ -252,6 +253,7 @@ describe('LAN proxy forwarding & revocation feedback', () => {
       expect(okRes.status).toBe(200)
       expect(JSON.parse(okRes.body)).toEqual({ ok: true, path: '/api/project?foo=1' })
       expect(receivedCookie).toBe('qf_lan_access=pair.secret-token-value')
+      expect(pairing.readLanPairingState({ port: 5176 }).connectedHosts.find((h) => h.id === host.id)?.online).toBe(true)
 
       // 4) 对方撤销令牌返回 401 -> 代理自动标记主机 revoked 并回传 x-quickforge-lan-host-revoked: 1
       allowUpstreamToken = false
@@ -266,6 +268,7 @@ describe('LAN proxy forwarding & revocation feedback', () => {
       expect(revokedRes.headers['x-quickforge-lan-host-revoked']).toBe('1')
       const stateAfter = pairing.readLanPairingState({ port: 5176 })
       expect(stateAfter.connectedHosts.find((h) => h.id === host.id)?.status).toBe('revoked')
+      expect(stateAfter.connectedHosts.find((h) => h.id === host.id)?.online).toBe(false)
     } finally {
       await new Promise((resolve) => upstream.close(resolve))
     }

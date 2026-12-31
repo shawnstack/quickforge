@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { getActiveLanHost, setActiveLanHost } from '@/lib/lan-host-context'
 import {
   approveIncomingLanPairingApi,
   cancelOutgoingLanPairingApi,
@@ -219,19 +220,38 @@ export const useLanPairingStore = create<LanPairingStoreState>((set, get) => ({
           fetchGeneration += 1
           get().applySnapshot(snapshot)
         },
-        onPeersChanged(discoveredPeers) {
+        onPeersChanged(discoveredPeers, serverConnectedHosts) {
+          let nextConnectedHosts: LanConnectedHost[] = []
           set((state) => {
+            if (Array.isArray(serverConnectedHosts)) {
+              nextConnectedHosts = serverConnectedHosts
+              return { discoveredPeers, connectedHosts: serverConnectedHosts }
+            }
             const onlineByInstance = new Map(discoveredPeers.map((peer) => [peer.instanceId, peer]))
-            const connectedHosts = state.connectedHosts.map((host) => {
+            nextConnectedHosts = state.connectedHosts.map((host) => {
               const live = onlineByInstance.get(host.peerInstanceId)
               return {
                 ...host,
                 baseUrl: live?.baseUrl || host.baseUrl,
-                online: Boolean(live),
+                // 兼容未携带 connectedHosts 的旧事件：保留通过 HTTP 探活确认的在线态，不盲目洗成离线。
+                online: host.status === 'active' && (Boolean(live) || host.online),
               }
             })
-            return { discoveredPeers, connectedHosts }
+            return { discoveredPeers, connectedHosts: nextConnectedHosts }
           })
+          const activeHost = getActiveLanHost()
+          if (activeHost) {
+            const matched = nextConnectedHosts.find((host) => host.id === activeHost.id)
+            if (matched && (matched.baseUrl !== activeHost.baseUrl || matched.name !== activeHost.name)) {
+              setActiveLanHost({
+                id: matched.id,
+                peerInstanceId: matched.peerInstanceId,
+                name: matched.name,
+                platform: matched.platform,
+                baseUrl: matched.baseUrl,
+              })
+            }
+          }
         },
         onIncomingRequest(request) {
           set((state) => ({

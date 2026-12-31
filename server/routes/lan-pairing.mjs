@@ -98,7 +98,7 @@ export async function handleLanPairingRoutes(req, res, url, context = {}) {
 
   if (req.method === 'POST' && pathname === '/api/lan-access/pairing/scan') {
     requireLocal(context)
-    const state = triggerLanPairingScan({ port: context.port })
+    const state = await triggerLanPairingScan({ port: context.port })
     sendJson(res, 200, { ok: true, ...state })
     return true
   }

@@ -2,7 +2,12 @@ import http from 'node:http'
 import https from 'node:https'
 import net from 'node:net'
 import { lanAccessCookieName } from './lan-access-store.mjs'
-import { getConnectedHostForProxy, markConnectedHostRevoked } from './lan-pairing-service.mjs'
+import {
+  getConnectedHostForProxy,
+  markConnectedHostReachable,
+  markConnectedHostRevoked,
+  markConnectedHostUnreachable,
+} from './lan-pairing-service.mjs'
 import { isLanPeerHostname } from './utils/network.mjs'
 import { logger } from './utils/logger.mjs'
 
@@ -173,6 +178,8 @@ export async function handleLanProxyApi(req, res, url, context = {}) {
         if (statusCode === 401) {
           markConnectedHostRevoked(hostRecord.id)
           responseHeaders['x-quickforge-lan-host-revoked'] = '1'
+        } else {
+          markConnectedHostReachable(hostRecord.id, { baseUrl: hostRecord.baseUrl })
         }
         const contentType = String(proxyRes.headers?.['content-type'] || '').toLowerCase()
         if (contentType.includes('text/event-stream')) {
@@ -195,6 +202,7 @@ export async function handleLanProxyApi(req, res, url, context = {}) {
         finish()
         return
       }
+      markConnectedHostUnreachable(hostRecord.id, { baseUrl: hostRecord.baseUrl })
       logger.warn('LAN proxy upstream request failed', {
         hostId: hostRecord.id,
         target: targetUrl.origin,
@@ -260,6 +268,7 @@ export function handleLanProxyUpgrade(req, socket, head, url, { allowLoopback = 
   const { hostRecord, targetUrl } = target
   const port = Number(targetUrl.port || (targetUrl.protocol === 'https:' ? 443 : 80))
   const upstreamSocket = net.connect(port, targetUrl.hostname, () => {
+    markConnectedHostReachable(hostRecord.id, { baseUrl: hostRecord.baseUrl })
     const headerLines = [`GET ${targetUrl.pathname}${targetUrl.search} HTTP/1.1`, `Host: ${targetUrl.host}`]
     for (const [key, value] of Object.entries(req.headers || {})) {
       const lower = key.toLowerCase()

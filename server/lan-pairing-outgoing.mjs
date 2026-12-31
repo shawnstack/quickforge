@@ -38,6 +38,7 @@ export function createOutgoingPairingController({
   platformLabel,
   broadcastEvent,
   readState,
+  onHostConnected,
 }) {
   const outgoingRequests = new Map()
 
@@ -135,7 +136,7 @@ export function createOutgoingPairingController({
           finishOutgoing(localId, record, 'failed', claimPayload?.error || 'Failed to claim pairing token.')
           return
         }
-        getRepository().upsertConnectedHost({
+        const savedHost = getRepository().upsertConnectedHost({
           peerInstanceId: claimPayload.host?.instanceId || record.targetInstanceId,
           name: claimPayload.host?.name || record.targetName,
           platform: claimPayload.host?.platform || record.targetPlatform,
@@ -143,6 +144,7 @@ export function createOutgoingPairingController({
           token: claimPayload.token,
           expiresAt: claimPayload.expiresAt ?? null,
         })
+        onHostConnected?.(savedHost)
         finishOutgoing(localId, record, 'approved', null)
         logger.info('LAN pairing completed (outgoing approved)', {
           targetName: record.targetName,

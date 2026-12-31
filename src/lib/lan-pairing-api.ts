@@ -192,7 +192,7 @@ export async function removeConnectedHostApi(id: string): Promise<LanPairingStat
 export type LanPairingEventHandlers = {
   onSnapshot?: (snapshot: LanPairingStateSnapshot) => void
   onStateChanged?: (snapshot: LanPairingStateSnapshot) => void
-  onPeersChanged?: (peers: LanDiscoveredPeer[]) => void
+  onPeersChanged?: (peers: LanDiscoveredPeer[], connectedHosts?: LanConnectedHost[]) => void
   onIncomingRequest?: (request: LanIncomingPairRequest) => void
   onIncomingResolved?: (payload: { id: string; status: string; reason?: string }) => void
   onOutgoingUpdate?: (request: LanOutgoingPairRequest) => void
@@ -224,8 +224,13 @@ export function subscribeLanPairingEvents(handlers: LanPairingEventHandlers): ()
     bind('snapshot', (data) => handlers.onSnapshot?.(data as LanPairingStateSnapshot))
     bind('state_changed', (data) => handlers.onStateChanged?.(data as LanPairingStateSnapshot))
     bind('peers_changed', (data) => {
-      const payload = data as { discoveredPeers?: LanDiscoveredPeer[] }
-      if (Array.isArray(payload?.discoveredPeers)) handlers.onPeersChanged?.(payload.discoveredPeers)
+      const payload = data as { discoveredPeers?: LanDiscoveredPeer[]; connectedHosts?: LanConnectedHost[] }
+      if (Array.isArray(payload?.discoveredPeers)) {
+        handlers.onPeersChanged?.(
+          payload.discoveredPeers,
+          Array.isArray(payload?.connectedHosts) ? payload.connectedHosts : undefined,
+        )
+      }
     })
     bind('incoming_request', (data) => {
       const payload = data as { request?: LanIncomingPairRequest }

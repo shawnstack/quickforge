@@ -101,6 +101,13 @@ server/
 ├── lan-access-service.mjs    # lan-access 域 repository 访问器 / 注入
 ├── lan-access-maintenance.mjs # lan-access 维护锁（跨进程串行 / fencing / heartbeat）
 ├── lan-access-backup.mjs     # F11 lan-access 权威导出 / restore 计划与补偿
+├── lan-discovery.mjs         # 局域网 UDP 发现（按私网网卡独立绑定发广播 + 已知主机单播 probe）
+├── lan-host-probe.mjs        # 已配对主机原生直连 HTTP 单播探活与代理活跃态追踪（绕开全局代理 + 序号/代次防竞态）
+├── lan-pairing-service.mjs   # 局域网严格单向配对编排（结合 UDP 发现与 HTTP 探活计算在线态）
+├── lan-pairing-incoming.mjs  # 局域网入站配对请求队列、SAS 核验、拒绝冷却与静默管理
+├── lan-pairing-outgoing.mjs  # 局域网出站配对发起、轮询审批与一次性换票入库
+├── lan-pairing-events.mjs    # 局域网配对本机 SSE 事件中心
+├── lan-proxy.mjs             # 本机向已授权局域网主机的 HTTP / SSE / WebSocket 透明代理与活跃态联动
 ├── scheduled-task-store.mjs   # 定时任务记录领域规则与存取 (346 行)
 ├── scheduled-task-executor.mjs # 定时任务 executeTask 会话编排 (445 行)
 ├── scheduled-task-runner.mjs  # 常驻调度守护循环 (111 行)

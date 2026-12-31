@@ -57,13 +57,30 @@ describe('uiStore', () => {
     expect(useUIStore.getState().conversationsCollapsed).toBe(true)
   })
 
-  it('请求信号：request 写入带递增 nonce 的信号，clear 清除', () => {
-    useUIStore.getState().requestSettingsTab('memory')
-    const first = useUIStore.getState().settingsTabRequest
-    expect(first).toMatchObject({ tab: 'memory' })
+  it('请求信号：request 打开设置页并写入带递增 nonce 的信号，clear 清除', () => {
+    useUIStore.setState({
+      settingsDialogOpen: false,
+      settingsInitialTab: 'defaults',
+      settingsCustomProvider: 'custom-p1',
+      mobileSidebarOpen: true,
+      workbenchOpen: true,
+      workbenchScreensaverMode: 'idle',
+    })
+
+    useUIStore.getState().requestSettingsTab('network')
+    const stateAfterFirst = useUIStore.getState()
+    const first = stateAfterFirst.settingsTabRequest
+    expect(stateAfterFirst.settingsDialogOpen).toBe(true)
+    expect(stateAfterFirst.settingsInitialTab).toBe('network')
+    expect(stateAfterFirst.settingsCustomProvider).toBeUndefined()
+    expect(stateAfterFirst.mobileSidebarOpen).toBe(false)
+    expect(stateAfterFirst.workbenchOpen).toBe(false)
+    expect(stateAfterFirst.workbenchScreensaverMode).toBe('off')
+    expect(first).toMatchObject({ tab: 'network' })
 
     useUIStore.getState().requestSettingsTab('memory')
     const second = useUIStore.getState().settingsTabRequest
+    expect(useUIStore.getState().settingsInitialTab).toBe('memory')
     expect(second).not.toBe(first)
     expect(second!.nonce).toBeGreaterThan(first!.nonce)
 

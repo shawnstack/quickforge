@@ -244,6 +244,25 @@ export function createLanPairingRepository(storageHandle, { now = () => new Date
     return listPairedClients()
   }
 
+  function renamePairedClient(id, deviceName) {
+    const normalizedId = normalizeLanAccessText(id, 128)
+    const normalizedName = normalizeLanAccessText(deviceName, 64)
+    if (!normalizedId || !normalizedName) {
+      const error = new Error('Paired client id and deviceName are required.')
+      error.statusCode = 400
+      throw error
+    }
+    const changes = Number(
+      storage.prepare('UPDATE lan_paired_clients SET device_name = ? WHERE id = ?').run(normalizedName, normalizedId).changes,
+    )
+    if (changes === 0) {
+      const error = new Error('Paired client not found.')
+      error.statusCode = 404
+      throw error
+    }
+    return listPairedClients()
+  }
+
   function revokeAllPairedClients() {
     storage.prepare('DELETE FROM lan_paired_clients').run()
     return []
@@ -340,6 +359,25 @@ export function createLanPairingRepository(storageHandle, { now = () => new Date
     return changes > 0
   }
 
+  function renameConnectedHost(id, name) {
+    const normalizedId = normalizeLanAccessText(id, 128)
+    const normalizedName = normalizeLanAccessText(name, 64)
+    if (!normalizedId || !normalizedName) {
+      const error = new Error('Connected host id and name are required.')
+      error.statusCode = 400
+      throw error
+    }
+    const changes = Number(
+      storage.prepare('UPDATE lan_connected_hosts SET name = ? WHERE id = ?').run(normalizedName, normalizedId).changes,
+    )
+    if (changes === 0) {
+      const error = new Error('Connected host not found.')
+      error.statusCode = 404
+      throw error
+    }
+    return listConnectedHosts()
+  }
+
   function removeConnectedHost(id) {
     const normalizedId = normalizeLanAccessText(id, 128)
     if (!normalizedId) {
@@ -364,12 +402,14 @@ export function createLanPairingRepository(storageHandle, { now = () => new Date
     listPairedClients,
     verifyPairedClientToken,
     revokePairedClientById,
+    renamePairedClient,
     revokeAllPairedClients,
     upsertConnectedHost,
     listConnectedHosts,
     getConnectedHostWithToken,
     markConnectedHostStatus,
     updateConnectedHostBaseUrl,
+    renameConnectedHost,
     removeConnectedHost,
   })
 }

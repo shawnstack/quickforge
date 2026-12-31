@@ -250,6 +250,115 @@ describe('useLanPairingStore race protection & minimize state', () => {
     expect(useLanPairingStore.getState().minimizedRequestIds).toEqual([])
   })
 
+  it('syncs active LAN host alias on renameHost and guards against stale loadState overwrite', async () => {
+    const sessionStorage = createMemoryStorage()
+    const reloadMock = vi.fn()
+    vi.stubGlobal('window', {
+      location: { origin: 'http://127.0.0.1:5176', host: '127.0.0.1:5176', protocol: 'http:', port: '5176', reload: reloadMock },
+      sessionStorage,
+      localStorage: createMemoryStorage(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })
+
+    let resolveSlowLoad: ((value: Response) => void) | null = null
+    const baseSnapshot = {
+      config: {
+        instanceId: 'inst-1',
+        deviceName: 'Office-PC',
+        discoverable: true,
+        allowRequests: true,
+        updatedAt: '2026-12-31T00:00:00.000Z',
+        platform: 'Windows',
+        version: 'v2.8.0',
+        port: 5176,
+        lanUrls: [],
+      },
+      discoveredPeers: [],
+      connectedHosts: [
+        {
+          id: 'host-1',
+          peerInstanceId: 'peer-host-1',
+          name: 'MacBook-Pro',
+          platform: 'macOS',
+          baseUrl: 'http://192.168.1.68:5176',
+          grantedAt: '2026-12-30T00:00:00.000Z',
+          expiresAt: null,
+          status: 'active' as const,
+          online: true,
+        },
+      ],
+      authorizedClients: [
+        {
+          id: 'client-1',
+          peerInstanceId: 'peer-client-1',
+          deviceName: 'Old-Client',
+          platform: 'Windows',
+          address: '192.168.1.42',
+          issuedAt: '2026-12-30T00:00:00.000Z',
+          expiresAt: null,
+          lastSeenAt: null,
+        },
+      ],
+      incomingRequests: [],
+      outgoingRequests: [],
+      mutedPeers: [],
+    }
+    const renamedHostSnapshot = {
+      ...baseSnapshot,
+      ok: true,
+      connectedHosts: [{ ...baseSnapshot.connectedHosts[0], name: '主力开发机' }],
+    }
+    const renamedClientSnapshot = {
+      ...renamedHostSnapshot,
+      ok: true,
+      authorizedClients: [{ ...baseSnapshot.authorizedClients[0], deviceName: '笔记本' }],
+    }
+
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url === '/api/lan-access/pairing/state') {
+        return new Promise<Response>((resolve) => {
+          resolveSlowLoad = resolve
+        })
+      }
+      if (url === '/api/lan-access/pairing/hosts/host-1' && init?.method === 'PATCH') {
+        return Promise.resolve(new Response(JSON.stringify(renamedHostSnapshot), { status: 200 }))
+      }
+      if (url === '/api/lan-access/pairing/clients/client-1' && init?.method === 'PATCH') {
+        return Promise.resolve(new Response(JSON.stringify(renamedClientSnapshot), { status: 200 }))
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`))
+    }))
+
+    const lanCtx = await import('@/lib/lan-host-context')
+    const { useLanPairingStore } = await import('@/stores/lan-pairing-store')
+    useLanPairingStore.getState().reset()
+
+    lanCtx.setActiveLanHost({
+      id: 'host-1',
+      peerInstanceId: 'peer-host-1',
+      name: 'MacBook-Pro',
+      platform: 'macOS',
+      baseUrl: 'http://192.168.1.68:5176',
+    })
+
+    const slowLoad = useLanPairingStore.getState().loadState()
+    await useLanPairingStore.getState().renameHost('host-1', '主力开发机')
+    expect(useLanPairingStore.getState().connectedHosts[0]?.name).toBe('主力开发机')
+    expect(lanCtx.getActiveLanHost()?.name).toBe('主力开发机')
+    expect(reloadMock).not.toHaveBeenCalled()
+
+    await useLanPairingStore.getState().renameClient('client-1', '笔记本')
+    expect(useLanPairingStore.getState().authorizedClients[0]?.deviceName).toBe('笔记本')
+
+    // 迟到的旧快照绝不能把新别名覆盖回去
+    resolveSlowLoad!(new Response(JSON.stringify(baseSnapshot), { status: 200 }))
+    await slowLoad
+    expect(useLanPairingStore.getState().connectedHosts[0]?.name).toBe('主力开发机')
+    expect(useLanPairingStore.getState().authorizedClients[0]?.deviceName).toBe('笔记本')
+    expect(lanCtx.getActiveLanHost()?.name).toBe('主力开发机')
+  })
+
   it('keeps HTTP-reachable hosts online when peers_changed arrives with empty UDP discoveredPeers', async () => {
     const listeners = new Map<string, (event: MessageEvent) => void>()
     class MockEventSource {
@@ -373,11 +482,14 @@ describe('LAN switcher & settings UI redesign contracts', () => {
     expect(pairingSection).toContain('<InfoTip label={t(\'lanPairingAllowRequestsDesc\')} />')
     expect(pairingSection).not.toContain('quickforge-settings-row-description')
 
-    // 设备管理卡片使用 segmented 分段切换三类列表，并关闭设置页直达切换目标
+    // 设备管理卡片使用 segmented 分段切换三类列表，支持行内修改别名并关闭设置页直达切换目标
     expect(deviceLists).toContain('quickforge-settings-segmented')
     expect(deviceLists).toContain("t('lanPairingTabConnectable')")
     expect(deviceLists).toContain("t('lanPairingTabNearby')")
     expect(deviceLists).toContain("t('lanPairingTabAuthorized')")
+    expect(deviceLists).toContain("t('lanPairingEditAlias')")
+    expect(deviceLists).toContain('onRenameHost')
+    expect(deviceLists).toContain('onRenameClient')
     expect(deviceLists).toContain('setSettingsDialogOpen(false)')
 
     // 顶栏一体化轻量胶囊支持进入设置和一键返回本机

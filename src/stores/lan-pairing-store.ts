@@ -7,6 +7,8 @@ import {
   initiateLanPairingApi,
   rejectIncomingLanPairingApi,
   removeConnectedHostApi,
+  renameAuthorizedClientApi,
+  renameConnectedHostApi,
   revokeAuthorizedClientApi,
   scanLanPeersApi,
   subscribeLanPairingEvents,
@@ -58,7 +60,9 @@ type LanPairingStoreState = {
   rejectIncoming: (id: string, options?: { muteMinutes?: number }) => Promise<void>
   unmutePeer: (key: string) => Promise<void>
   revokeClient: (id: string) => Promise<void>
+  renameClient: (id: string, deviceName: string) => Promise<void>
   removeHost: (id: string) => Promise<void>
+  renameHost: (id: string, name: string) => Promise<void>
   minimizeIncoming: (id: string) => void
   restoreIncoming: (id: string) => void
   clearOutgoingFeedback: () => void
@@ -104,6 +108,20 @@ export const useLanPairingStore = create<LanPairingStoreState>((set, get) => ({
       loaded: true,
       error: null,
     }))
+    // 同步当前激活远端主机的最新别名/地址；仅更新元信息且 id 不变，不触发热切换重连。
+    const activeHost = getActiveLanHost()
+    if (activeHost) {
+      const matched = snapshot.connectedHosts.find((host) => host.id === activeHost.id)
+      if (matched) {
+        setActiveLanHost({
+          id: matched.id,
+          peerInstanceId: matched.peerInstanceId,
+          name: matched.name,
+          platform: matched.platform,
+          baseUrl: matched.baseUrl,
+        })
+      }
+    }
   },
 
   async loadState() {
@@ -184,8 +202,20 @@ export const useLanPairingStore = create<LanPairingStoreState>((set, get) => ({
     get().applySnapshot(snapshot)
   },
 
+  async renameClient(id, deviceName) {
+    const snapshot = await renameAuthorizedClientApi(id, deviceName)
+    fetchGeneration += 1
+    get().applySnapshot(snapshot)
+  },
+
   async removeHost(id) {
     const snapshot = await removeConnectedHostApi(id)
+    fetchGeneration += 1
+    get().applySnapshot(snapshot)
+  },
+
+  async renameHost(id, name) {
+    const snapshot = await renameConnectedHostApi(id, name)
     fetchGeneration += 1
     get().applySnapshot(snapshot)
   },

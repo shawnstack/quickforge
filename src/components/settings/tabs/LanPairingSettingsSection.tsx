@@ -25,7 +25,9 @@ export function LanPairingSettingsSection({ fallbackLanUrls }: { fallbackLanUrls
   const cancelOutgoing = useLanPairingStore((s) => s.cancelOutgoing)
   const unmutePeer = useLanPairingStore((s) => s.unmutePeer)
   const revokeClient = useLanPairingStore((s) => s.revokeClient)
+  const renameClient = useLanPairingStore((s) => s.renameClient)
   const removeHost = useLanPairingStore((s) => s.removeHost)
+  const renameHost = useLanPairingStore((s) => s.renameHost)
   const restoreIncoming = useLanPairingStore((s) => s.restoreIncoming)
   const clearOutgoingFeedback = useLanPairingStore((s) => s.clearOutgoingFeedback)
 
@@ -52,14 +54,16 @@ export function LanPairingSettingsSection({ fallbackLanUrls }: { fallbackLanUrls
     [incomingRequests, minimizedRequestIds],
   )
 
-  const runAction = async (fn: () => Promise<void>) => {
+  const runAction = async (fn: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
     setError('')
     setNotice('')
     try {
       await fn()
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : t('requestFailed'))
+      return false
     } finally {
       setBusy(false)
     }
@@ -123,6 +127,18 @@ export function LanPairingSettingsSection({ fallbackLanUrls }: { fallbackLanUrls
       if (activeLanHost?.id === id) switchActiveLanHost(null)
     })
   }
+
+  const handleRenameHost = (id: string, name: string) =>
+    runAction(async () => {
+      await renameHost(id, name)
+      setNotice(t('lanPairingAliasSaved'))
+    })
+
+  const handleRenameClient = (id: string, deviceName: string) =>
+    runAction(async () => {
+      await renameClient(id, deviceName)
+      setNotice(t('lanPairingAliasSaved'))
+    })
 
   const displayedUrls = config?.lanUrls?.length ? config.lanUrls : fallbackLanUrls
   const discoverable = Boolean(config?.discoverable)
@@ -189,52 +205,51 @@ export function LanPairingSettingsSection({ fallbackLanUrls }: { fallbackLanUrls
           </div>
         </div>
 
-        {discoverable ? (
-          <>
-            <div className="quickforge-settings-row">
-              <div className="quickforge-settings-row-main">
-                <div className="quickforge-settings-row-title">{t('lanPairingDeviceName')}</div>
-              </div>
-              <div className="quickforge-settings-row-control">
-                <input
-                  className="quickforge-settings-input w-48"
-                  type="text"
-                  value={deviceNameValue}
-                  aria-label={t('lanPairingDeviceName')}
-                  onChange={(event) => setDeviceNameEdit(event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && deviceNameDirty && deviceNameValue.trim()) handleSaveDeviceName()
-                  }}
-                />
-                {deviceNameDirty && deviceNameValue.trim() ? (
-                  <button
-                    type="button"
-                    className="quickforge-settings-button quickforge-settings-button-primary quickforge-settings-button-compact"
-                    disabled={busy}
-                    onClick={handleSaveDeviceName}
-                  >
-                    {t('save')}
-                  </button>
-                ) : null}
-              </div>
-            </div>
+        <div className="quickforge-settings-row">
+          <div className="quickforge-settings-row-main">
+            <div className="quickforge-settings-row-title">{t('lanPairingDeviceName')}</div>
+          </div>
+          <div className="quickforge-settings-row-control">
+            <input
+              className="quickforge-settings-input w-48"
+              type="text"
+              maxLength={64}
+              value={deviceNameValue}
+              aria-label={t('lanPairingDeviceName')}
+              onChange={(event) => setDeviceNameEdit(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && deviceNameDirty && deviceNameValue.trim()) handleSaveDeviceName()
+              }}
+            />
+            {deviceNameDirty && deviceNameValue.trim() ? (
+              <button
+                type="button"
+                className="quickforge-settings-button quickforge-settings-button-primary quickforge-settings-button-compact"
+                disabled={busy}
+                onClick={handleSaveDeviceName}
+              >
+                {t('save')}
+              </button>
+            ) : null}
+          </div>
+        </div>
 
-            <div className="quickforge-settings-row">
-              <div className="quickforge-settings-row-main">
-                <div className="quickforge-settings-row-title">
-                  <span>{t('lanPairingAllowRequests')}</span>
-                  <InfoTip label={t('lanPairingAllowRequestsDesc')} />
-                </div>
-              </div>
-              <div className="quickforge-settings-row-control">
-                <SettingsSwitch
-                  checked={allowRequests}
-                  onChange={(next) => void runAction(() => updateConfig({ allowRequests: next }))}
-                  disabled={busy}
-                />
+        {discoverable ? (
+          <div className="quickforge-settings-row">
+            <div className="quickforge-settings-row-main">
+              <div className="quickforge-settings-row-title">
+                <span>{t('lanPairingAllowRequests')}</span>
+                <InfoTip label={t('lanPairingAllowRequestsDesc')} />
               </div>
             </div>
-          </>
+            <div className="quickforge-settings-row-control">
+              <SettingsSwitch
+                checked={allowRequests}
+                onChange={(next) => void runAction(() => updateConfig({ allowRequests: next }))}
+                disabled={busy}
+              />
+            </div>
+          </div>
         ) : null}
 
         {mutedPeers.length > 0 ? (
@@ -277,7 +292,9 @@ export function LanPairingSettingsSection({ fallbackLanUrls }: { fallbackLanUrls
         onInitiate={handleInitiate}
         onCancelOutgoing={(id) => void runAction(() => cancelOutgoing(id))}
         onRemoveHost={(id, name) => void handleRemoveHost(id, name)}
+        onRenameHost={handleRenameHost}
         onRevokeClient={(id, name) => void handleRevokeClient(id, name)}
+        onRenameClient={handleRenameClient}
       />
 
       {outgoingFeedback ? (

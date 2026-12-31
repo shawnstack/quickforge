@@ -183,7 +183,15 @@ export const useUIStore = create<UIStore>((set) => ({
   toggleConversationsCollapsed: () => set((s) => ({ conversationsCollapsed: !s.conversationsCollapsed })),
 
   settingsTabRequest: null,
-  requestSettingsTab: (tab) => set({ settingsTabRequest: { tab, nonce: ++requestNonce } }),
+  requestSettingsTab: (tab) => set({
+    settingsDialogOpen: true,
+    settingsInitialTab: tab,
+    settingsCustomProvider: undefined,
+    mobileSidebarOpen: false,
+    workbenchOpen: false,
+    workbenchScreensaverMode: 'off',
+    settingsTabRequest: { tab, nonce: ++requestNonce },
+  }),
   clearSettingsTabRequest: () => set({ settingsTabRequest: null }),
 
   artifactPreviewRequest: null,

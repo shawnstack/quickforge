@@ -135,6 +135,11 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
     setSelectedTabIndex(index)
     setSearchQuery('')
   }
+  const selectMobileTab = (index: number) => {
+    setSelectedTabIndex(index)
+    setSearchQuery('')
+    setMobileDetail(index)
+  }
 
   const settingsTabRequest = useUIStore((s) => s.settingsTabRequest)
   useEffect(() => {
@@ -143,13 +148,8 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
     useUIStore.getState().clearSettingsTabRequest()
     const index = settings.indexOf(request.tab)
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (index >= 0) selectTab(index)
+    if (index >= 0) selectMobileTab(index)
   }, [settingsTabRequest, settings])
-  const selectMobileTab = (index: number) => {
-    setSelectedTabIndex(index)
-    setSearchQuery('')
-    setMobileDetail(index)
-  }
   const clearSearch = () => setSearchQuery('')
 
   const renderDesktopNavItem = (item: SettingsNavItem, index: number) => {

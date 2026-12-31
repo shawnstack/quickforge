@@ -184,8 +184,32 @@ export async function revokeAuthorizedClientApi(id: string): Promise<LanPairingS
   return parseJson(res)
 }
 
+export async function renameAuthorizedClientApi(
+  id: string,
+  deviceName: string,
+): Promise<LanPairingStateSnapshot & { ok: boolean }> {
+  const res = await fetch(`/api/lan-access/pairing/clients/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceName }),
+  })
+  return parseJson(res)
+}
+
 export async function removeConnectedHostApi(id: string): Promise<LanPairingStateSnapshot & { ok: boolean }> {
   const res = await fetch(`/api/lan-access/pairing/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  return parseJson(res)
+}
+
+export async function renameConnectedHostApi(
+  id: string,
+  name: string,
+): Promise<LanPairingStateSnapshot & { ok: boolean }> {
+  const res = await fetch(`/api/lan-access/pairing/hosts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
   return parseJson(res)
 }
 

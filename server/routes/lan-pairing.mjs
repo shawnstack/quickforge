@@ -11,6 +11,8 @@ import {
   readLanPairingState,
   rejectIncomingPairRequest,
   removeConnectedHost,
+  renameAuthorizedClient,
+  renameConnectedHost,
   revokeAuthorizedClient,
   subscribeLanPairingEvents,
   triggerLanPairingScan,
@@ -161,18 +163,38 @@ export async function handleLanPairingRoutes(req, res, url, context = {}) {
     return true
   }
 
-  const revokeClientMatch = /^\/api\/lan-access\/pairing\/clients\/([^/]+)$/.exec(pathname)
-  if (req.method === 'DELETE' && revokeClientMatch) {
+  const clientMatch = /^\/api\/lan-access\/pairing\/clients\/([^/]+)$/.exec(pathname)
+  if (req.method === 'DELETE' && clientMatch) {
     requireLocal(context)
-    const state = revokeAuthorizedClient(decodeURIComponent(revokeClientMatch[1]), { port: context.port })
+    const state = revokeAuthorizedClient(decodeURIComponent(clientMatch[1]), { port: context.port })
+    sendJson(res, 200, { ok: true, ...state })
+    return true
+  }
+  if (req.method === 'PATCH' && clientMatch) {
+    requireLocal(context)
+    const body = await readJsonBody(req, 1024)
+    const nextName = typeof body?.deviceName === 'string'
+      ? body.deviceName
+      : typeof body?.name === 'string'
+        ? body.name
+        : ''
+    const state = renameAuthorizedClient(decodeURIComponent(clientMatch[1]), nextName, { port: context.port })
     sendJson(res, 200, { ok: true, ...state })
     return true
   }
 
-  const removeHostMatch = /^\/api\/lan-access\/pairing\/hosts\/([^/]+)$/.exec(pathname)
-  if (req.method === 'DELETE' && removeHostMatch) {
+  const hostMatch = /^\/api\/lan-access\/pairing\/hosts\/([^/]+)$/.exec(pathname)
+  if (req.method === 'DELETE' && hostMatch) {
     requireLocal(context)
-    const state = removeConnectedHost(decodeURIComponent(removeHostMatch[1]), { port: context.port })
+    const state = removeConnectedHost(decodeURIComponent(hostMatch[1]), { port: context.port })
+    sendJson(res, 200, { ok: true, ...state })
+    return true
+  }
+  if (req.method === 'PATCH' && hostMatch) {
+    requireLocal(context)
+    const body = await readJsonBody(req, 1024)
+    const nextName = typeof body?.name === 'string' ? body.name : ''
+    const state = renameConnectedHost(decodeURIComponent(hostMatch[1]), nextName, { port: context.port })
     sendJson(res, 200, { ok: true, ...state })
     return true
   }

@@ -186,6 +186,92 @@ describe('LAN pairing service (strict one-way)', () => {
     expect(cancelRes).toMatchObject({ ok: true, status: 'cancelled' })
     expect(pairing.readLanPairingState({ port: 5176 }).incomingRequests).toHaveLength(0)
   })
+
+  it('renames connected hosts and authorized clients via service and PATCH routes without invalidating tokens', async () => {
+    const pairing = await import('../../server/lan-pairing-service.mjs')
+    const { handleLanPairingRoutes } = await import('../../server/routes/lan-pairing.mjs')
+    const { createLanPairingRepository } = await import('../../server/sqlite/lan-pairing-repository.mjs')
+    const { getSqliteStorage } = await import('../../server/sqlite/database.mjs')
+
+    pairing.updateLanPairingConfig({ discoverable: true, allowRequests: true, deviceName: 'Office-PC' })
+    const created = pairing.createIncomingPairRequest({
+      instanceId: 'peer-rename-1',
+      name: 'Old-Client',
+      platform: 'macOS',
+    }, { remoteAddress: '192.168.1.77' })
+    const approved = pairing.approveIncomingPairRequest(created.requestId, { deviceName: 'Initial-Client', ttlHours: null })
+    const clientId = approved.authorizedClients[0].id
+    const claimed = pairing.claimApprovedPairRequest(created.requestId, created.claimSecret)
+    expect(pairing.verifyLanPairedClientToken(claimed.token)).toBe(true)
+
+    const repo = createLanPairingRepository(getSqliteStorage())
+    const host = repo.upsertConnectedHost({
+      peerInstanceId: 'remote-rename-host',
+      name: 'Old-Host',
+      platform: 'Linux',
+      baseUrl: 'http://192.168.1.88:5176',
+      token: 'pair.host-token',
+    })
+
+    // 非本机请求禁止修改别名
+    await expect(
+      handleLanPairingRoutes(
+        mockRequest('PATCH', { name: 'Hacked' }),
+        mockResponse(),
+        new URL(`http://localhost/api/lan-access/pairing/hosts/${host.id}`),
+        { isLocalRequest: false, port: 5176 },
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 })
+
+    // 空白别名返回 400
+    await expect(
+      handleLanPairingRoutes(
+        mockRequest('PATCH', { name: '   ' }),
+        mockResponse(),
+        new URL(`http://localhost/api/lan-access/pairing/hosts/${host.id}`),
+        { isLocalRequest: true, port: 5176 },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 })
+
+    // 不存在的 ID 返回 404
+    await expect(
+      handleLanPairingRoutes(
+        mockRequest('PATCH', { deviceName: 'Ghost' }),
+        mockResponse(),
+        new URL('http://localhost/api/lan-access/pairing/clients/non-existent'),
+        { isLocalRequest: true, port: 5176 },
+      ),
+    ).rejects.toMatchObject({ statusCode: 404 })
+
+    // 正常修改可连接电脑别名
+    const renameHostRes = mockResponse()
+    const hostHandled = await handleLanPairingRoutes(
+      mockRequest('PATCH', { name: '  研发构建机  ' }),
+      renameHostRes,
+      new URL(`http://localhost/api/lan-access/pairing/hosts/${host.id}`),
+      { isLocalRequest: true, port: 5176 },
+    )
+    expect(hostHandled).toBe(true)
+    expect(renameHostRes.status).toBe(200)
+    const hostPayload = JSON.parse(renameHostRes.body)
+    expect(hostPayload.ok).toBe(true)
+    expect(hostPayload.connectedHosts.find((item) => item.id === host.id)?.name).toBe('研发构建机')
+
+    // 正常修改已授权设备别名，且原有令牌继续有效
+    const renameClientRes = mockResponse()
+    const clientHandled = await handleLanPairingRoutes(
+      mockRequest('PATCH', { deviceName: '  主力 MacBook  ' }),
+      renameClientRes,
+      new URL(`http://localhost/api/lan-access/pairing/clients/${clientId}`),
+      { isLocalRequest: true, port: 5176 },
+    )
+    expect(clientHandled).toBe(true)
+    expect(renameClientRes.status).toBe(200)
+    const clientPayload = JSON.parse(renameClientRes.body)
+    expect(clientPayload.ok).toBe(true)
+    expect(clientPayload.authorizedClients.find((item) => item.id === clientId)?.deviceName).toBe('主力 MacBook')
+    expect(pairing.verifyLanPairedClientToken(claimed.token)).toBe(true)
+  })
 })
 
 describe('LAN proxy forwarding & revocation feedback', () => {

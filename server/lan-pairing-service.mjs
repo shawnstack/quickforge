@@ -355,9 +355,19 @@ export function revokeAuthorizedClient(id, { port = runtimePort } = {}) {
   return publishStateChange(port)
 }
 
+export function renameAuthorizedClient(id, deviceName, { port = runtimePort } = {}) {
+  repository().renamePairedClient(id, deviceName)
+  return publishStateChange(port)
+}
+
 export function removeConnectedHost(id, { port = runtimePort } = {}) {
   repository().removeConnectedHost(id)
   reachabilityTracker.forgetHost(id)
+  return publishStateChange(port)
+}
+
+export function renameConnectedHost(id, name, { port = runtimePort } = {}) {
+  repository().renameConnectedHost(id, name)
   return publishStateChange(port)
 }
 

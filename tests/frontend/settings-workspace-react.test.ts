@@ -46,7 +46,13 @@ function text(tree: unknown): string {
 }
 function click(node: TestNode) { (node.props.onClick as () => void)() }
 let lifecycle = new HookLifecycle()
-afterEach(() => { lifecycle.unmount(); lifecycle = new HookLifecycle(); language.current = 'en'; vi.unstubAllGlobals() })
+afterEach(() => {
+  lifecycle.unmount()
+  lifecycle = new HookLifecycle()
+  language.current = 'en'
+  useUIStore.getState().clearSettingsTabRequest()
+  vi.unstubAllGlobals()
+})
 
 function render(initialTab: SettingsInitialTab = 'appearance', customProvider?: string, onBack = vi.fn()) {
   return lifecycle.render(() => nodes(SettingsWorkspacePage({ initialTab, customProvider, onBack })))
@@ -322,6 +328,23 @@ describe('React settings workspace navigation', () => {
     expect(content(tree).props.tabKey).toBe('about')
     click(tree.find((node) => node.props['aria-label'] === 'en:backToWorkspace')!)
     expect(onBack).toHaveBeenCalledOnce()
+  })
+
+  it('consumes settingsTabRequest to switch tab, clear search, and enter mobile detail', () => {
+    let tree = render('defaults')
+    const search = tree.find((node) => node.type === 'input' && node.props['aria-label'] === 'en:searchSettings')!
+    ;(search.props.onChange as (event: { currentTarget: { value: string } }) => void)({ currentTarget: { value: 'memory' } })
+    render('defaults')
+
+    useUIStore.getState().requestSettingsTab('network')
+    render('defaults')
+    tree = render('defaults')
+
+    const activeContent = tree.find((node) => node.type === ReactSettingsTabContent && node.props.active === true)
+    expect(activeContent?.props.tabKey).toBe('network')
+    expect(useUIStore.getState().settingsTabRequest).toBeNull()
+    expect(tree.find((node) => node.type === 'input' && node.props['aria-label'] === 'en:searchSettings')!.props.value).toBe('')
+    expect(tree.some((node) => node.props['aria-label'] === 'en:backToSettings')).toBe(true)
   })
 
   it('back and scroll-to-top labels come from i18n and follow the language', () => {

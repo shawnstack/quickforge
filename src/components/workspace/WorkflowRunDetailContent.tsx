@@ -1,41 +1,25 @@
-import { useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Braces, ExternalLink, FileOutput, List } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Braces, Check, ChevronsDownUp, ChevronsUpDown, Copy, FileOutput, HelpCircle, X } from 'lucide-react'
 import { t } from '@/lib/i18n'
-import { ToolMessage } from '@/components/chat/surface/ToolMessage'
-import type { ToolCall, ToolResultMessage } from '@/components/chat/surface/ChatTypes'
-import {
-  OPEN_SUBAGENT_RUN_EVENT,
-  canOpenSubagentRunPayload,
-  resolveSubagentRunPayloadForOpen,
-  shouldPublishSubagentRunPayload,
-  subagentRunStore,
-} from '@/lib/subagent-run-detail'
-import { buildWorkflowSubagentRunPayload } from '@/lib/workflow-subagent-detail'
-import {
-  formatDuration,
-  renderCodeBlock,
-  renderStatusIcon,
-  renderToolChevron,
-  renderToolIcon,
-} from '@/lib/tool-renderers/shared'
+import { formatDuration, renderCodeBlock } from '@/lib/tool-renderers/shared'
 import {
   workflowCountParts,
-  workflowPhaseSteps,
+  workflowProgressCounts,
   workflowStatusLabelKey,
   workflowTimeline,
-  type WorkflowAgentView,
-  type WorkflowPhaseView,
   type WorkflowRunView,
-  type WorkflowTimelineEntry,
-  type WorkflowToolView,
+  type WorkflowTimeline,
 } from '@/lib/workflow-run-detail'
 import type { WorkflowRunPayload } from '@/lib/workflow-run-payload'
+import {
+  PhaseSection,
+  WorkflowErrorBanner,
+  type WorkflowEntryIndex,
+} from './WorkflowRunDetailSections'
 
 type WorkflowRunDetailContentProps = {
   payload?: WorkflowRunPayload
 }
-
-type EntryIndex = Map<string, WorkflowTimelineEntry>
 
 function statusTone(status: WorkflowRunView['status']) {
   if (status === 'done') return 'done'
@@ -43,446 +27,396 @@ function statusTone(status: WorkflowRunView['status']) {
   return 'running'
 }
 
-function stepTone(status: WorkflowAgentView['status']) {
-  if (status === 'done') return 'done'
-  if (status === 'error' || status === 'aborted') return 'error'
-  if (status === 'running') return 'running'
-  return 'pending'
-}
-
-/**
- * 阶段状态点：运行中优先，其次错误，再次全 queued / 空阶段。
- * 混合 done + queued 表示阶段仍在推进，不能提前显示成 done。
- */
-function phaseTone(phase: WorkflowPhaseView) {
-  const steps = [...phase.agents, ...phase.tools]
-  if (steps.some((step) => step.status === 'running')) return 'running'
-  if (steps.some((step) => step.status === 'error' || step.status === 'aborted')) return 'error'
-  if (steps.length === 0 || steps.every((step) => step.status === 'queued')) return 'pending'
-  if (steps.some((step) => step.status === 'queued')) return 'running'
-  return 'done'
-}
-
-function agentStatusIcon(status: WorkflowAgentView['status']) {
-  if (status === 'queued') return renderStatusIcon('called')
-  if (status === 'aborted') return renderStatusIcon('error')
-  return renderStatusIcon(status)
-}
-
-// ---------------------------------------------------------------------------
-// 详情 = 概览 + 阶段小节 + 步骤流 + 日志 + 底部操作。
-//
-// 不再绘制时间轴：没有刻度、条形、游标、网格与并行 bracket。步骤行只复用
-// 聊天卡的摘要/展开能力；Agent 行是轻量入口，点击仍走原来的 store 快照 +
-// OPEN_SUBAGENT_RUN_EVENT 打开子 Agent 运行详情，但不在 workflow 详情里显示
-// subagent 的当前工具跑马灯或内部 trace。workflow 自己的 tool() 行仍保留在
-// Agent 下方，用 1px 连接线表达从属关系。
-// ---------------------------------------------------------------------------
-
-/** 把 workflow 工具记录合成为聊天 ToolMessage 需要的 toolCall / result 形状。 */
-function workflowToolCall(tool: WorkflowToolView): ToolCall {
-  return { type: 'toolCall', id: tool.id, name: tool.name, arguments: tool.args ?? {} }
-}
-
-function workflowToolResult(tool: WorkflowToolView): ToolResultMessage | undefined {
-  if (tool.status === 'queued') return undefined
-  const text = tool.resultPreview || tool.error
-  return {
-    role: 'toolResult',
-    toolCallId: tool.id,
-    toolName: tool.name,
-    isError: tool.status === 'error' || tool.status === 'aborted',
-    content: text ? [{ type: 'text', text }] : [],
-    details: tool.startedAt !== undefined || tool.durationMs > 0
-      ? {
-          quickforgeTiming: {
-            ...(tool.startedAt !== undefined ? { startedAt: tool.startedAt } : {}),
-            ...(tool.durationMs > 0 ? { durationMs: tool.durationMs } : {}),
-          },
-        }
-      : undefined,
-    timestamp: 0,
-  }
-}
-
-type StepProps = {
-  parallelCount?: number
-}
-
-/**
- * Agent 行：只呈现任务名、profile 与状态，点击打开对应子 Agent 运行详情。
- * 不复用 run_subagent 摘要卡的当前工具跑马灯/内部过程。
- */
-function AgentStep({ agent, workflowRunId, parallelCount }: StepProps & { agent: WorkflowAgentView; workflowRunId: string }) {
-  const existing = subagentRunStore.get(`${workflowRunId || 'workflow'}:agent:${agent.id}`)
-  const payload = buildWorkflowSubagentRunPayload(workflowRunId, agent, t, { previous: existing })
-  if (shouldPublishSubagentRunPayload(payload, existing)) subagentRunStore.publish(payload)
-  const disabled = agent.status === 'queued' || !canOpenSubagentRunPayload(payload)
-  const open = () => {
-    if (disabled) return
-    const payloadForOpen = resolveSubagentRunPayloadForOpen(payload, subagentRunStore.get(payload.runId))
-    window.dispatchEvent(new CustomEvent(OPEN_SUBAGENT_RUN_EVENT, {
-      detail: { runId: payloadForOpen.runId, payload: payloadForOpen },
-    }))
-  }
-  return (
-    <div className="quickforge-workflow-detail-step" data-kind="agent" data-tone={stepTone(agent.status)}>
-      <button
-        type="button"
-        className="quickforge-workflow-detail-agent"
-        title={t('viewSubagentRunDetails')}
-        aria-label={`${agent.label} · ${t('viewSubagentRunDetails')}`}
-        disabled={disabled}
-        onClick={open}
-      >
-        {renderToolIcon('run_subagent')}
-        <span className="quickforge-workflow-detail-agent-label">{agent.label}</span>
-        {agent.profile && agent.profile !== agent.label ? (
-          <span className="quickforge-workflow-detail-agent-meta">· {agent.profile}</span>
-        ) : null}
-        {parallelCount ? (
-          <span className="quickforge-workflow-detail-parallel-tag">
-            {t('workflowDetailParallelCount', { count: parallelCount })}
-          </span>
-        ) : null}
-        {agentStatusIcon(agent.status)}
-        {disabled ? null : <ExternalLink className="quickforge-workflow-detail-agent-link size-3" strokeWidth={1.8} aria-hidden="true" />}
-      </button>
-    </div>
-  )
-}
-
-/** 工具行：直接渲染聊天工具卡；只有 workflow tool() 行是内联展开。 */
-function ToolStep({ tool, parallelCount }: StepProps & { tool: WorkflowToolView }) {
-  return (
-    <div className="quickforge-workflow-detail-step" data-kind="tool" data-tone={stepTone(tool.status)}>
-      <div className="quickforge-workflow-detail-tool-line">
-        <ToolMessage
-          toolCall={workflowToolCall(tool)}
-          result={workflowToolResult(tool)}
-          isStreaming={tool.status === 'running'}
-        />
-        {parallelCount ? (
-          <span className="quickforge-workflow-detail-parallel-tag is-tool">
-            {t('workflowDetailParallelCount', { count: parallelCount })}
-          </span>
-        ) : null}
-      </div>
-    </div>
-  )
-}
-
-/** 阶段日志：默认收起（错误日志也不再自动展开，否则一屏全是日志）；错误只留头部标记。 */
-function PhaseLogs({ logs, logOrigin }: { logs: WorkflowPhaseView['logs']; logOrigin: number }) {
+/** 运行配额浮层：把配额上限与使用量收拢到页脚 `?` 按钮，点击 / Escape / 外部点击关闭。 */
+function WorkflowBudgetPopover({ run }: { run: WorkflowRunView }) {
   const [open, setOpen] = useState(false)
-  if (logs.length === 0) return null
-  const hasError = logs.some((log) => log.level === 'error')
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const hasBudget = run.maxAgents > 0 || run.maxTools > 0 || run.concurrency > 0 || run.maxRuntimeMs > 0
+  if (!hasBudget) return null
+
   return (
-    <div className="quickforge-workflow-detail-phase-logs">
+    <div className="quickforge-workflow-detail-budget" ref={rootRef}>
       <button
         type="button"
-        className="quickforge-workflow-detail-logs-head"
+        className="quickforge-workflow-detail-budget-btn"
         aria-expanded={open}
+        aria-haspopup="dialog"
+        title={t('workflowDetailBudgetTitle')}
         onClick={() => setOpen((current) => !current)}
       >
-        <List className="quickforge-workflow-detail-logs-icon size-3" strokeWidth={1.8} aria-hidden="true" />
-        <span className="quickforge-workflow-detail-logs-label">{t('workflowDetailRunLogs')}</span>
-        <span className="quickforge-workflow-detail-logs-count">{logs.length}</span>
-        {hasError ? <i className="quickforge-workflow-detail-logs-flag" aria-hidden="true" /> : null}
-        <span className="quickforge-workflow-detail-logs-chevron">{renderToolChevron()}</span>
+        <HelpCircle className="size-3" strokeWidth={1.8} aria-hidden="true" />
+        <span>{t('workflowDetailBudgetButton')}</span>
       </button>
       {open ? (
-        <ul className="quickforge-workflow-detail-logs-body">
-          {logs.map((log, index) => (
-            <li key={`${log.at}:${index}`} data-level={log.level}>
-              <time>{formatDuration(Math.max(0, log.at - logOrigin))}</time>
-              <span>{log.message}</span>
-            </li>
-          ))}
-        </ul>
+        <div
+          className="quickforge-workflow-detail-budget-pop"
+          role="dialog"
+          aria-label={t('workflowDetailBudgetTitle')}
+        >
+          <div className="quickforge-workflow-detail-budget-title">{t('workflowDetailBudgetTitle')}</div>
+          {run.maxAgents > 0 ? (
+            <div className="quickforge-workflow-detail-budget-row">
+              <span>{t('workflowDetailBudgetAgents')}</span>
+              <strong>{run.agentCount} / {run.maxAgents}</strong>
+            </div>
+          ) : null}
+          {run.maxTools > 0 ? (
+            <div className="quickforge-workflow-detail-budget-row">
+              <span>{t('workflowDetailBudgetTools')}</span>
+              <strong>{run.toolCount} / {run.maxTools}</strong>
+            </div>
+          ) : null}
+          {run.concurrency > 0 ? (
+            <div className="quickforge-workflow-detail-budget-row">
+              <span>{t('workflowDetailBudgetConcurrency')}</span>
+              <strong>{run.concurrency}</strong>
+            </div>
+          ) : null}
+          {run.maxRuntimeMs > 0 ? (
+            <div className="quickforge-workflow-detail-budget-row">
+              <span>{t('workflowDetailBudgetTimeout')}</span>
+              <strong>{formatDuration(run.maxRuntimeMs)}</strong>
+            </div>
+          ) : null}
+        </div>
       ) : null}
     </div>
   )
 }
 
-function PhaseSection({
-  phase,
-  ordinal,
-  logOrigin,
-  workflowRunId,
-  entryIndex,
+function WorkflowRunDetailSheet({
+  id,
+  title,
+  content,
+  language,
+  copied,
+  onCopy,
+  onClose,
 }: {
-  phase: WorkflowPhaseView
-  ordinal: number
-  logOrigin: number
-  workflowRunId: string
-  entryIndex: EntryIndex
+  id: string
+  title: string
+  content: string
+  language: 'javascript' | 'text'
+  copied: boolean
+  onCopy: () => void
+  onClose: () => void
 }) {
-  const [collapsed, setCollapsed] = useState(false)
-  const steps = workflowPhaseSteps(phase)
-  const tone = phaseTone(phase)
-  const stepCount = phase.agents.length + phase.tools.length
-  const title = phase.title || t('workflowDetailRunLogs')
-  const pending = tone === 'pending' && stepCount > 0
   return (
-    <section
-      className="quickforge-workflow-detail-phase"
-      data-tone={tone}
-      data-collapsed={collapsed ? 'true' : undefined}
-    >
-      <button
-        type="button"
-        className="quickforge-workflow-detail-phase-head"
-        aria-expanded={!collapsed}
-        onClick={() => setCollapsed((current) => !current)}
-      >
-        <span className="quickforge-workflow-detail-phase-text">
-          <i className="quickforge-workflow-detail-phase-dot" data-tone={tone} aria-hidden="true" />
-          <span className="quickforge-workflow-detail-phase-index">{String(ordinal).padStart(2, '0')}</span>
-          <span className="quickforge-workflow-detail-phase-name" title={title}>{title}</span>
-          <span className="quickforge-workflow-detail-phase-count">{t('workflowDetailStepCount', { count: stepCount })}</span>
-          {pending ? <span className="quickforge-workflow-detail-phase-note">{t('workflowDetailPending')}</span> : null}
-        </span>
-        {renderToolChevron()}
-      </button>
-      {collapsed ? null : (
-        <div className="quickforge-workflow-detail-phase-body">
-          {steps.map((step, index) => {
-            if (step.kind === 'agent') {
-              const entry = entryIndex.get(`agent:${step.agent.id}`)
-              return (
-                <AgentStep
-                  key={step.agent.id}
-                  agent={step.agent}
-                  workflowRunId={workflowRunId}
-                  parallelCount={entry?.parallelGroupStart ? entry.parallelGroupSize : undefined}
-                />
-              )
-            }
-            const ownedByAgent = index > 0 && steps[index - 1]?.kind === 'agent'
-            return (
-              <div
-                className="quickforge-workflow-detail-tools"
-                data-owned={ownedByAgent ? 'true' : undefined}
-                key={`tools:${step.tools[0].id}`}
-              >
-                {step.tools.map((tool, toolIndex) => {
-                  const entry = entryIndex.get(`tool:${tool.id}`)
-                  return (
-                    <ToolStep
-                      key={tool.id}
-                      tool={tool}
-                      parallelCount={toolIndex === 0 && entry?.parallelGroupStart ? entry.parallelGroupSize : undefined}
-                    />
-                  )
-                })}
-              </div>
-            )
-          })}
-          <PhaseLogs logs={phase.logs} logOrigin={logOrigin} />
+    <div id={id} className="quickforge-workflow-detail-sheet" role="region" aria-label={title}>
+      <div className="quickforge-workflow-detail-sheet-head">
+        <span className="quickforge-workflow-detail-sheet-title">{title}</span>
+        <div className="quickforge-workflow-detail-sheet-actions">
+          <button
+            type="button"
+            className="quickforge-workflow-detail-sheet-icon-btn"
+            aria-label={t(copied ? 'workflowDetailCopied' : 'workflowDetailCopy')}
+            title={t(copied ? 'workflowDetailCopied' : 'workflowDetailCopy')}
+            onClick={onCopy}
+          >
+            {copied
+              ? <Check className="size-3" strokeWidth={2} aria-hidden="true" />
+              : <Copy className="size-3" strokeWidth={1.8} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            className="quickforge-workflow-detail-sheet-icon-btn"
+            aria-label={t('workflowDetailCloseSheet')}
+            title={t('workflowDetailCloseSheet')}
+            onClick={onClose}
+          >
+            <X className="size-3" strokeWidth={2} aria-hidden="true" />
+          </button>
         </div>
-      )}
-    </section>
+      </div>
+      <div className="quickforge-workflow-detail-sheet-body">
+        {renderCodeBlock(content, language)}
+      </div>
+    </div>
   )
 }
 
-// ---------------------------------------------------------------------------
-// 外壳
-// ---------------------------------------------------------------------------
+function WorkflowRunDetailBody({
+  payload,
+  timeline,
+}: {
+  payload: WorkflowRunPayload
+  timeline: WorkflowTimeline
+}) {
+  // 底部抽屉默认收起，释放首屏空间优先呈现阶段与步骤流。
+  const [sheet, setSheet] = useState<'script' | 'result' | undefined>(undefined)
+  const [collapsedPhases, setCollapsedPhases] = useState<Record<string, boolean>>({})
+  const [copied, setCopied] = useState(false)
+  const [locateNonce, setLocateNonce] = useState(0)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const copyTimerRef = useRef<number | undefined>(undefined)
+  const flashTimerRef = useRef<number | undefined>(undefined)
 
-/**
- * 运行级错误横幅：折叠态只保留一个错误图标（点击就地展开原文），
- * 避免服务端不截断的长堆栈把阶段列表挤出可视区；展开后 40vh 内滚动。
- */
-function WorkflowErrorBanner({ error, onLocate }: { error: string; onLocate: () => void }) {
-  const [open, setOpen] = useState(false)
-  const label = t(open ? 'workflowErrorCollapse' : 'workflowErrorExpand')
+  useEffect(() => () => {
+    if (copyTimerRef.current !== undefined) window.clearTimeout(copyTimerRef.current)
+    if (flashTimerRef.current !== undefined) window.clearTimeout(flashTimerRef.current)
+  }, [])
+
+  // 在 React 提交展开阶段后的 effect 中再定位失败步骤，避免 setTimeout(0) 早于渲染 commit 查不到节点。
+  useEffect(() => {
+    if (locateNonce === 0) return
+    const step = scrollRef.current?.querySelector<HTMLElement>('.quickforge-workflow-detail-step[data-tone="error"]')
+    if (!step) return
+    const details = step.querySelector('details')
+    if (details && !details.open) (details.querySelector('summary') as HTMLElement | null)?.click()
+    const reducedMotion = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    step.scrollIntoView?.({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' })
+    step.classList.remove('is-flash')
+    void step.offsetWidth
+    step.classList.add('is-flash')
+    if (flashTimerRef.current !== undefined) window.clearTimeout(flashTimerRef.current)
+    flashTimerRef.current = window.setTimeout(() => {
+      flashTimerRef.current = undefined
+      step.classList.remove('is-flash')
+    }, 1700)
+  }, [locateNonce])
+
+  const run = payload.view
+  const tone = statusTone(run.status)
+  const entryIndex: WorkflowEntryIndex = useMemo(
+    () => new Map(timeline.entries.map((entry) => [entry.id, entry])),
+    [timeline],
+  )
+  const logOrigin = run.runStartedAt ?? run.logs[0]?.at ?? 0
+  const failedCount = run.failedAgentCount + run.failedToolCount
+  const progress = workflowProgressCounts(run)
+  const phaseKeys = run.phases.map((phase, index) => `${phase.title}:${index}`)
+  const anyPhaseExpanded = phaseKeys.some((key) => !collapsedPhases[key])
+
+  const activeSheet: 'script' | 'result' | undefined = (
+    (sheet === 'script' && payload.script) || (sheet === 'result' && run.resultPreview)
+  ) ? sheet : undefined
+
+  const toggleSheet = (next: 'script' | 'result') => {
+    setCopied(false)
+    setSheet((current) => (current === next ? undefined : next))
+  }
+
+  const toggleAllPhases = () => {
+    const collapseAll = anyPhaseExpanded
+    const next: Record<string, boolean> = {}
+    for (const key of phaseKeys) next[key] = collapseAll
+    setCollapsedPhases(next)
+  }
+
+  const copyActiveSheet = () => {
+    const text = activeSheet === 'script' ? payload.script : activeSheet === 'result' ? run.resultPreview : ''
+    if (!text) return
+    navigator.clipboard?.writeText(text).catch(() => {})
+    setCopied(true)
+    if (copyTimerRef.current !== undefined) window.clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = undefined
+      setCopied(false)
+    }, 1500)
+  }
+
+  const jumpToFailure = () => {
+    const failedPhaseIndex = run.phases.findIndex((phase) => (
+      phase.agents.some((agent) => agent.status === 'error' || agent.status === 'aborted')
+      || phase.tools.some((tool) => tool.status === 'error' || tool.status === 'aborted')
+    ))
+    if (failedPhaseIndex >= 0) {
+      const key = phaseKeys[failedPhaseIndex]
+      setCollapsedPhases((current) => (current[key] ? { ...current, [key]: false } : current))
+    }
+    setLocateNonce((current) => current + 1)
+  }
+
+  const hasBudget = run.maxAgents > 0 || run.maxTools > 0 || run.concurrency > 0 || run.maxRuntimeMs > 0
+  const showFooter = Boolean(payload.script || run.resultPreview || hasBudget)
+  const scaleText = workflowCountParts(run, t)
+    .concat(t('workflowDetailPhaseTotal', { count: run.phases.length }))
+    .join(' · ')
+
   return (
-    <div className="quickforge-workflow-detail-error" data-open={open ? 'true' : undefined}>
-      <button
-        type="button"
-        className="quickforge-workflow-detail-error-toggle"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <AlertTriangle className="size-3.5" strokeWidth={2} aria-hidden="true" />
-      </button>
-      {open ? (
-        <>
-          <span className="quickforge-workflow-detail-error-text">{error}</span>
-          <div className="quickforge-workflow-detail-error-actions">
-            <button type="button" className="quickforge-workflow-detail-error-jump" onClick={onLocate}>
-              {t('workflowDetailLocateFailure')}
+    <div className="quickforge-workflow-detail" data-status={run.status}>
+      <div className="quickforge-workflow-detail-overview">
+        <div className="quickforge-workflow-detail-overview-top">
+          <span className="quickforge-workflow-detail-pill" data-tone={tone}>
+            <i aria-hidden="true" />
+            {t(workflowStatusLabelKey(run.status))}
+          </span>
+          {progress.total > 0 ? (
+            <span className="quickforge-workflow-detail-progress">
+              <span className="quickforge-workflow-detail-progress-bar" data-tone={tone} aria-hidden="true">
+                <span style={{ width: `${progress.percent}%` }} />
+              </span>
+              <span>{progress.done}/{progress.total}</span>
+            </span>
+          ) : null}
+          <span className="quickforge-workflow-detail-overview-right">
+            {run.durationMs > 0 ? (
+              <span className="quickforge-workflow-detail-duration">{formatDuration(run.durationMs)}</span>
+            ) : null}
+            {run.phases.length > 0 ? (
+              <button
+                type="button"
+                className="quickforge-workflow-detail-fold-btn"
+                aria-label={t(anyPhaseExpanded ? 'workflowDetailCollapseAll' : 'workflowDetailExpandAll')}
+                title={t(anyPhaseExpanded ? 'workflowDetailCollapseAll' : 'workflowDetailExpandAll')}
+                onClick={toggleAllPhases}
+              >
+                {anyPhaseExpanded
+                  ? <ChevronsDownUp className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+                  : <ChevronsUpDown className="size-3.5" strokeWidth={1.8} aria-hidden="true" />}
+              </button>
+            ) : null}
+          </span>
+        </div>
+
+        <div className="quickforge-workflow-detail-overview-row is-meta">
+          <span className="quickforge-workflow-detail-scale">{scaleText}</span>
+          {timeline.peakConcurrency > 1 ? (
+            <span className="quickforge-workflow-detail-metric">
+              {t('workflowDetailPeakConcurrency', { count: timeline.peakConcurrency })}
+            </span>
+          ) : null}
+          {timeline.savedMs > 0 ? (
+            <span className="quickforge-workflow-detail-metric is-saved">
+              {t('workflowDetailSaved', { duration: formatDuration(timeline.savedMs) })}
+            </span>
+          ) : null}
+          {failedCount > 0 ? (
+            <button
+              type="button"
+              className="quickforge-workflow-detail-failure"
+              title={t('workflowDetailLocateFailure')}
+              onClick={jumpToFailure}
+            >
+              {t(failedCount === 1 ? 'workflowDetailFailedStepsOne' : 'workflowDetailFailedStepsMany', { count: failedCount })}
+              <span>· {t('workflowDetailLocate')}</span>
             </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="quickforge-workflow-detail-scroll" ref={scrollRef}>
+        {run.error ? (
+          <WorkflowErrorBanner
+            error={run.error}
+            hasFailedSteps={failedCount > 0}
+            onLocate={jumpToFailure}
+          />
+        ) : null}
+        {run.phases.length === 0 ? (
+          <p className="quickforge-workflow-detail-empty">{t('workflowDetailNoPhases')}</p>
+        ) : (
+          <div className="quickforge-workflow-detail-phases">
+            {run.phases.map((phase, index) => {
+              const key = phaseKeys[index]
+              return (
+                <PhaseSection
+                  key={key}
+                  phase={phase}
+                  ordinal={index + 1}
+                  collapsed={Boolean(collapsedPhases[key])}
+                  onToggleCollapse={() => setCollapsedPhases((current) => ({ ...current, [key]: !current[key] }))}
+                  logOrigin={logOrigin}
+                  workflowRunId={run.runId}
+                  entryIndex={entryIndex}
+                  timeline={timeline}
+                />
+              )
+            })}
           </div>
-        </>
+        )}
+      </div>
+
+      {activeSheet === 'script' ? (
+        <WorkflowRunDetailSheet
+          id="quickforge-workflow-detail-script-sheet"
+          title={t('workflowScript')}
+          content={payload.script}
+          language="javascript"
+          copied={copied}
+          onCopy={copyActiveSheet}
+          onClose={() => setSheet(undefined)}
+        />
+      ) : null}
+
+      {activeSheet === 'result' ? (
+        <WorkflowRunDetailSheet
+          id="quickforge-workflow-detail-result-sheet"
+          title={t('workflowResult')}
+          content={run.resultPreview}
+          language="text"
+          copied={copied}
+          onCopy={copyActiveSheet}
+          onClose={() => setSheet(undefined)}
+        />
+      ) : null}
+
+      {showFooter ? (
+        <div className="quickforge-workflow-detail-foot">
+          {payload.script || run.resultPreview ? (
+            <div className="quickforge-workflow-detail-foot-seg">
+              {run.resultPreview ? (
+                <button
+                  type="button"
+                  className="quickforge-workflow-detail-foot-btn"
+                  aria-expanded={activeSheet === 'result'}
+                  aria-controls="quickforge-workflow-detail-result-sheet"
+                  onClick={() => toggleSheet('result')}
+                >
+                  <FileOutput size={12} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{t('workflowResult')}</span>
+                  <i className="quickforge-workflow-detail-ready-dot" aria-hidden="true" />
+                </button>
+              ) : null}
+              {payload.script ? (
+                <button
+                  type="button"
+                  className="quickforge-workflow-detail-foot-btn"
+                  aria-expanded={activeSheet === 'script'}
+                  aria-controls="quickforge-workflow-detail-script-sheet"
+                  onClick={() => toggleSheet('script')}
+                >
+                  <Braces size={12} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{t('workflowScript')}</span>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          <WorkflowBudgetPopover run={run} />
+        </div>
       ) : null}
     </div>
   )
 }
 
 export function WorkflowRunDetailContent({ payload }: WorkflowRunDetailContentProps) {
-  const [sheet, setSheet] = useState<'script' | 'result' | undefined>(() => (payload?.script ? 'script' : undefined))
-  const scrollRef = useRef<HTMLDivElement>(null)
   const timeline = useMemo(() => (payload ? workflowTimeline(payload.view) : undefined), [payload])
 
   if (!payload || !timeline) {
     return <div className="quickforge-workflow-detail-empty">{t('workflowDetailNoPhases')}</div>
   }
 
-  const run = payload.view
-  const tone = statusTone(run.status)
-  const entryIndex: EntryIndex = new Map(timeline.entries.map((entry) => [entry.id, entry]))
-  const logOrigin = run.runStartedAt ?? run.logs[0]?.at ?? 0
-  const failedCount = run.failedAgentCount + run.failedToolCount
-  const showFailureJump = !run.error && failedCount > 0
-  const showMeta = timeline.peakConcurrency > 1 || timeline.savedMs > 0 || showFailureJump
-  const toggleSheet = (next: 'script' | 'result') => {
-    setSheet((current) => (current === next ? undefined : next))
-  }
-
-  // 「定位失败步骤」：展开所属阶段与该步的聊天工具卡（卡内的 details 是受控的，
-  // 走原生 summary 点击让 onToggle 回写状态，不能直接改 open 属性；Agent 行没有
-  // 展开体，只滚动 + 闪烁），滚动居中后对整个步骤行闪烁描边。
-  const jumpToFailure = () => {
-    const step = scrollRef.current?.querySelector<HTMLElement>('.quickforge-workflow-detail-step[data-tone="error"]')
-    if (!step) return
-    const phase = step.closest('.quickforge-workflow-detail-phase')
-    if (phase?.matches('[data-collapsed]')) {
-      (phase.querySelector('.quickforge-workflow-detail-phase-head') as HTMLElement | null)?.click()
-    }
-    window.setTimeout(() => {
-      const details = step.querySelector('details')
-      if (details && !details.open) (details.querySelector('summary') as HTMLElement | null)?.click()
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      step.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' })
-      step.classList.remove('is-flash')
-      void step.offsetWidth
-      step.classList.add('is-flash')
-      window.setTimeout(() => step.classList.remove('is-flash'), 1700)
-    }, 0)
-  }
-
-  return (
-    <div className="quickforge-workflow-detail" data-status={run.status}>
-      <div className="quickforge-workflow-detail-overview">
-        <div className="quickforge-workflow-detail-overview-row">
-          <span className="quickforge-workflow-detail-pill" data-tone={tone}>
-            <i aria-hidden="true" />
-            {t(workflowStatusLabelKey(run.status))}
-          </span>
-          {run.durationMs > 0 ? <span className="quickforge-workflow-detail-duration">{formatDuration(run.durationMs)}</span> : null}
-          <span className="quickforge-workflow-detail-scale">
-            {workflowCountParts(run, t)
-              .concat(t('workflowDetailPhaseTotal', { count: run.phases.length }))
-              .join(' · ')}
-          </span>
-        </div>
-        {showMeta ? (
-          <div className="quickforge-workflow-detail-overview-row is-meta">
-            {timeline.peakConcurrency > 1 ? <span>{t('workflowDetailPeakConcurrency', { count: timeline.peakConcurrency })}</span> : null}
-            {timeline.savedMs > 0 ? <span>{t('workflowDetailSaved', { duration: formatDuration(timeline.savedMs) })}</span> : null}
-            {showFailureJump ? (
-              <button
-                type="button"
-                className="quickforge-workflow-detail-failure"
-                title={t('workflowDetailLocateFailure')}
-                onClick={jumpToFailure}
-              >
-                <i aria-hidden="true" />
-                {t(failedCount === 1 ? 'workflowDetailFailedStepsOne' : 'workflowDetailFailedStepsMany', { count: failedCount })}
-                <span>{t('workflowDetailLocate')}</span>
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="quickforge-workflow-detail-scroll" ref={scrollRef}>
-        {run.error ? (
-          <WorkflowErrorBanner error={run.error} onLocate={jumpToFailure} />
-        ) : null}
-        {run.phases.length === 0 ? (
-          <p className="quickforge-workflow-detail-empty">{t('workflowDetailNoPhases')}</p>
-        ) : (
-          <div className="quickforge-workflow-detail-phases">
-            {run.phases.map((phase, index) => (
-              <PhaseSection
-                key={`${phase.title}:${index}`}
-                phase={phase}
-                ordinal={index + 1}
-                logOrigin={logOrigin}
-                workflowRunId={run.runId}
-                entryIndex={entryIndex}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {payload.script || run.resultPreview ? (
-        <div className="quickforge-workflow-detail-foot">
-          {payload.script ? (
-            <button
-              type="button"
-              className="quickforge-workflow-detail-foot-btn"
-              aria-expanded={sheet === 'script'}
-              aria-controls="quickforge-workflow-detail-script-sheet"
-              onClick={() => toggleSheet('script')}
-            >
-              <Braces size={12} strokeWidth={1.8} aria-hidden="true" />
-              {t('workflowScript')}
-            </button>
-          ) : null}
-          {run.resultPreview ? (
-            <button
-              type="button"
-              className="quickforge-workflow-detail-foot-btn"
-              aria-expanded={sheet === 'result'}
-              aria-controls="quickforge-workflow-detail-result-sheet"
-              onClick={() => toggleSheet('result')}
-            >
-              <FileOutput size={12} strokeWidth={1.8} aria-hidden="true" />
-              {t('workflowResult')}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {sheet === 'script' && payload.script ? (
-        <div
-          id="quickforge-workflow-detail-script-sheet"
-          className="quickforge-workflow-detail-sheet"
-          role="region"
-          aria-label={t('workflowScript')}
-        >
-          {run.maxAgents > 0 || run.maxTools > 0 || run.concurrency > 0 ? (
-            <div className="quickforge-workflow-detail-sheet-meta">
-              {t('workflowDetailBudgetLine', {
-                agents: run.maxAgents,
-                tools: run.maxTools,
-                concurrency: run.concurrency,
-                duration: formatDuration(run.maxRuntimeMs),
-              })}
-            </div>
-          ) : null}
-          {renderCodeBlock(payload.script, 'javascript')}
-        </div>
-      ) : null}
-      {sheet === 'result' && run.resultPreview ? (
-        <div
-          id="quickforge-workflow-detail-result-sheet"
-          className="quickforge-workflow-detail-sheet"
-          role="region"
-          aria-label={t('workflowResult')}
-        >
-          {renderCodeBlock(run.resultPreview, 'text')}
-        </div>
-      ) : null}
-    </div>
-  )
+  return <WorkflowRunDetailBody key={payload.runId} payload={payload} timeline={timeline} />
 }
 
 export type { WorkflowRunPayload }

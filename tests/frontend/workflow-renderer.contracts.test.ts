@@ -86,40 +86,63 @@ describe('workflow renderer wiring and contracts', () => {
       'workflowDetailPending',
       'workflowDetailLogsExpand',
       'workflowDetailLogsCollapse',
+      'workflowDetailCollapseAll',
+      'workflowDetailExpandAll',
+      'workflowDetailParallelGroup',
+      'workflowDetailPhaseFailed',
+      'workflowDetailLogErrorsOne',
+      'workflowDetailLogErrors',
+      'workflowDetailBudgetTitle',
+      'workflowDetailBudgetButton',
+      'workflowDetailBudgetAgents',
+      'workflowDetailBudgetTools',
+      'workflowDetailBudgetConcurrency',
+      'workflowDetailBudgetTimeout',
+      'workflowDetailCopy',
+      'workflowDetailCopied',
+      'workflowDetailCloseSheet',
+      'workflowDetailAgentToolsShortOne',
+      'workflowDetailAgentToolsShort',
+      'workflowDetailSchemaShort',
     ]
     for (const key of keys) {
       expect(i18n.match(new RegExp(`\\b${key}:`, 'g'))?.length ?? 0).toBeGreaterThanOrEqual(2)
     }
     expect(t('workflowAgentCountMany', { count: 2 })).toBe('2 agents')
+    expect(t('workflowDetailParallelGroup', { count: 3 })).toBe('Parallel · 3')
     applyAppLanguageFromSnapshot('zh')
     expect(t('workflowAgentCountMany', { count: 3 })).toBe('3 个智能体')
     expect(t('workflowToolCountMany', { count: 2 })).toBe('2 个工具')
     expect(t('workflowAgentToolCalls', { count: 4 })).toBe('4 次工具调用')
     expect(t('workflowTabTitle', { count: 5 })).toBe('工作流 · 5 阶段')
+    expect(t('workflowDetailParallelGroup', { count: 3 })).toBe('并行执行 · 3 项')
+    expect(t('workflowDetailBudgetButton')).toBe('配额')
     applyAppLanguageFromSnapshot('en')
   })
 
-  it('styles the no-timeline detail with list, agent entry and disclosure logs', () => {
+  it('styles the redesigned no-timeline detail with unified dividers, right-aligned metadata and budget popover', () => {
     expect(css).toMatch(/\.quickforge-workflow-card\s*\{[\s\S]*?min-height:\s*1\.625rem;[\s\S]*?border:\s*0;/)
     expect(css).toMatch(/\.quickforge-workflow-card:hover,\s*\.quickforge-workflow-card:focus-visible\s*\{\s*background-color:\s*color-mix\(in oklab, var\(--muted\) 55%, transparent\);/)
     expect(css).not.toContain('.quickforge-workflow-tick')
     expect(css).not.toContain('.quickforge-workflow-affordance')
     expect(css).toMatch(/\.quickforge-workflow-title\s*\{[\s\S]*?margin-right:\s*auto;/)
     expect(css).toMatch(/\.quickforge-workflow-marquee\s*\{[\s\S]*?overflow:\s*hidden;/)
-    expect(css).toMatch(/\.quickforge-workflow-detail\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?min-width:\s*0;[\s\S]*?min-height:\s*0;/)
+    expect(css).toMatch(/\.quickforge-workflow-detail\s*\{[\s\S]*?--qf-detail-divider:\s*color-mix\(in oklab, var\(--border\) 60%, transparent\);[\s\S]*?flex:\s*1 1 auto;[\s\S]*?min-width:\s*0;[\s\S]*?min-height:\s*0;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-scroll\s*\{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?min-height:\s*0;[\s\S]*?overflow-y:\s*auto;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-phase-head\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?top:\s*0;[\s\S]*?background:\s*var\(--background\);/)
-    expect(css).toMatch(/\.quickforge-workflow-detail-phase-dot\s*\{[\s\S]*?border-radius:\s*999px;/)
-    expect(css).toMatch(/\.quickforge-workflow-detail-agent\s*\{[\s\S]*?min-height:\s*1\.375rem;[\s\S]*?cursor:\s*pointer;/)
-    expect(css).toMatch(/\.quickforge-workflow-detail-agent-link\s*\{[\s\S]*?opacity:\s*0\.35;/)
-    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]\s*\{[\s\S]*?padding-left:\s*calc\(var\(--qf-detail-pad\) \+ 1\.125rem\);/)
-    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]::before\s*\{[\s\S]*?left:\s*calc\(var\(--qf-detail-pad\) \+ 0\.4375rem\);/)
-    expect(css).toMatch(/\.quickforge-workflow-detail\s+\.quickforge-tool-summary\s*\{[\s\S]*?min-height:\s*1\.375rem;/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-phase-index\s*\{[\s\S]*?font-family:\s*var\(--font-mono\);/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-agent\s*\{[\s\S]*?min-height:\s*1\.875rem;[\s\S]*?cursor:\s*pointer;/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-agent-right\s*\{[\s\S]*?margin-left:\s*auto;/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-agent-link\s*\{[\s\S]*?opacity:\s*0;/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\]\s*\{[\s\S]*?border-left:\s*1px solid var\(--qf-detail-divider\);/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-parallel\s*\{[\s\S]*?border-left:\s*2px solid/)
+    expect(css).toMatch(/\.quickforge-workflow-detail\s+\.quickforge-tool-summary\s*\{[\s\S]*?min-height:\s*1\.625rem;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-parallel-tag\s*\{[\s\S]*?border-radius:\s*999px;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-failure\s*\{[\s\S]*?color:\s*var\(--destructive\);/)
     expect(css).toMatch(/\.quickforge-workflow-detail-foot\s*\{[\s\S]*?border-top:/)
     expect(css).toMatch(/\.quickforge-workflow-detail-foot\s*\{[\s\S]*?background:\s*transparent;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-foot-btn\[aria-expanded='true'\]\s*\{/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-budget-pop\s*\{[\s\S]*?box-shadow:\s*var\(--shadow-quickforge\);/)
     expect(css).toMatch(/\.quickforge-workflow-detail-logs-head\s*\{[\s\S]*?cursor:\s*pointer;/)
     expect(css).toMatch(/\.quickforge-workflow-detail-logs-body\s*\{[\s\S]*?font-family:\s*var\(--font-mono\);/)
     expect(css).not.toMatch(/\.quickforge-workflow-detail-phase-logs\s*\{[^}]*outline:/)
@@ -129,7 +152,6 @@ describe('workflow renderer wiring and contracts', () => {
     expect(css).not.toContain('quickforge-workflow-detail-legend')
     expect(css).not.toContain('quickforge-workflow-detail-now')
     expect(css).not.toContain('quickforge-workflow-detail-phase-track')
-    expect(css).not.toContain('quickforge-workflow-detail-parallel-group')
     expect(css).not.toContain('quickforge-workflow-detail-grid')
     expect(css).not.toContain('quickforge-workflow-detail-row-plot')
     expect(css).not.toContain('quickforge-workflow-detail-step-body')
@@ -150,14 +172,12 @@ describe('workflow renderer wiring and contracts', () => {
     expect(css).toMatch(/\.quickforge-workflow-marquee \.quickforge-marquee-moving\s*\{[\s\S]*?display:\s*none;/)
   })
 
-  it('keeps the tool connector and log disclosure aligned without timeline layers', () => {
-    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]::before\s*\{[\s\S]*?left:\s*calc\(var\(--qf-detail-pad\) \+ 0\.4375rem\);[\s\S]*?width:\s*1px;/)
-    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]:first-child::before\s*\{\s*top:\s*-0\.6875rem;/)
-    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\] > \.quickforge-workflow-detail-step\[data-kind='tool'\]:last-child::before\s*\{\s*bottom:\s*calc\(100% - 0\.6875rem\);/)
+  it('keeps the tool connector, log disclosure and reduced-motion fallbacks clean without timeline layers', () => {
+    expect(css).toMatch(/\.quickforge-workflow-detail-tools\[data-owned='true'\]\s*\{[\s\S]*?padding-left:\s*0\.75rem;[\s\S]*?border-left:\s*1px solid var\(--qf-detail-divider\);/)
     expect(css).not.toMatch(/(?:^|\n)\.quickforge-workflow-detail-step\[data-kind='tool'\]\s*\{/)
     expect(css).toMatch(/\.quickforge-workflow-detail-logs-head\[aria-expanded='true'\] \.quickforge-tool-chevron\s*\{\s*rotate:\s*90deg;/)
+    expect(css).toMatch(/\.quickforge-workflow-detail-error\[data-open='true'\] \.quickforge-workflow-detail-error-chevron \.quickforge-tool-chevron\s*\{\s*rotate:\s*90deg;/)
     expect(css).not.toMatch(/\.quickforge-workflow-detail-phase-logs\s*\{[^}]*outline:/)
-    expect(css).not.toContain('quickforge-workflow-detail-parallel-group')
     expect(css).not.toContain('--wf-tl-')
     expect(css).toMatch(/\.quickforge-workflow-detail-step\.is-flash\s*\{[\s\S]*?animation:\s*quickforge-workflow-step-flash/)
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\.quickforge-workflow-detail-step\.is-flash\s*\{[\s\S]*?animation:\s*none;/)
@@ -168,6 +188,8 @@ describe('workflow renderer wiring and contracts', () => {
     expect(viewSource).toContain('buildWorkflowRunView')
     expect(viewSource).toContain('workflowActiveStepLabels')
     expect(viewSource).toContain('workflowTimeline')
+    expect(viewSource).toContain('workflowPhaseBlocks')
+    expect(viewSource).toContain('workflowProgressCounts')
     expect(source).toContain('buildWorkflowRunView')
     expect(source).toContain("renderToolIcon('run_workflow')")
     expect(source).toContain('quickforge-workflow-marquee')

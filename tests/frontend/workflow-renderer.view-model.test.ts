@@ -15,8 +15,10 @@ import {
   buildWorkflowRunView,
   workflowActiveStepLabels,
   workflowCurrentPhase,
+  workflowPhaseBlocks,
   workflowPhaseSpan,
   workflowPhaseSteps,
+  workflowProgressCounts,
   workflowStatusLabelKey,
   workflowSummaryText,
   workflowTimeline,
@@ -233,5 +235,43 @@ describe('workflow timeline', () => {
     const view = buildWorkflowRunView({ details: { workflow: true, runId: 'empty', status: 'done', agents: [], tools: [], phases: [] } }, false)
     if (!view) throw new Error('expected a workflow view')
     expect(workflowTimeline(view)).toMatchObject({ entries: [], totalMs: 1, peakConcurrency: 0 })
+  })
+
+  it('assigns shared parallelGroupId and builds parallel and owned-tool phase blocks', () => {
+    const view = buildWorkflowRunView({
+      details: {
+        workflow: true,
+        runId: 'blocks-1',
+        status: 'running',
+        startedAt: 1_000,
+        phases: [{ title: 'Work' }],
+        agents: [
+          { id: 'a1', seq: 2, label: 'Fan A', profile: 'explore', phase: 'Work', status: 'done', startedAt: 1_100, durationMs: 500 },
+          { id: 'a2', seq: 3, label: 'Fan B', profile: 'explore', phase: 'Work', status: 'running', startedAt: 1_100, durationMs: 400 },
+          { id: 'a3', seq: 4, label: 'Apply', profile: 'general', phase: 'Work', status: 'done', startedAt: 1_700, durationMs: 300 },
+        ],
+        tools: [
+          { id: 't0', seq: 1, name: 'read_file', label: 'setup', phase: 'Work', status: 'done', startedAt: 1_000, durationMs: 80 },
+          { id: 't1', seq: 5, name: 'edit_file', label: 'edit', phase: 'Work', status: 'done', startedAt: 2_000, durationMs: 50 },
+        ],
+      },
+    }, true)
+    if (!view) throw new Error('expected a workflow view')
+
+    expect(workflowProgressCounts(view)).toEqual({ done: 4, total: 5, percent: 80 })
+    expect(workflowProgressCounts({ agents: [], tools: [] })).toEqual({ done: 0, total: 0, percent: 0 })
+
+    const timeline = workflowTimeline(view)
+    const index = new Map(timeline.entries.map((entry) => [entry.id, entry]))
+    expect(index.get('agent:a1')?.parallelGroupId).toBe('pg:2')
+    expect(index.get('agent:a2')?.parallelGroupId).toBe('pg:2')
+    expect(index.get('agent:a3')?.parallelGroupId).toBeNull()
+
+    const blocks = workflowPhaseBlocks(view.phases[0], index)
+    expect(blocks.map((block) => block.kind)).toEqual(['tools', 'parallel', 'agent'])
+    expect(blocks[0].kind === 'tools' && blocks[0].tools.map((tool) => tool.id)).toEqual(['t0'])
+    expect(blocks[1].kind === 'parallel' && blocks[1].items.map((item) => item.agent.id)).toEqual(['a1', 'a2'])
+    expect(blocks[1].kind === 'parallel' && blocks[1].allDone).toBe(false)
+    expect(blocks[2].kind === 'agent' && blocks[2].ownedTools.map((tool) => tool.id)).toEqual(['t1'])
   })
 })

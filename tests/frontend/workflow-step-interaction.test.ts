@@ -245,14 +245,24 @@ describe('workflow detail agent entry', () => {
     delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
   })
 
-  function renderDetail(agentStatus: 'done' | 'queued', script = '') {
+  function renderDetail(
+    agentStatus: 'done' | 'queued' | 'error',
+    script = '',
+    overrides: Record<string, unknown> = {},
+  ) {
     const detail = {
       ...details,
+      maxAgents: 24,
+      maxTools: 64,
+      concurrency: 4,
+      maxRuntimeMs: 3_600_000,
       agents: [{
         ...details.agents[0],
         status: agentStatus,
+        error: agentStatus === 'error' ? 'Schema check failed\nat line 10' : '',
         subagentRun: agentStatus === 'queued' ? undefined : details.agents[0].subagentRun,
       }],
+      ...overrides,
     }
     const view = buildWorkflowRunView({ details: detail }, false)
     if (!view) throw new Error('expected workflow view')
@@ -298,17 +308,118 @@ describe('workflow detail agent entry', () => {
     window.removeEventListener(OPEN_SUBAGENT_RUN_EVENT, listener)
   })
 
-  it('opens the script sheet by default and closes it from the footer', () => {
-    renderDetail('done', 'return 1')
-    const toggle = container.querySelector<HTMLButtonElement>('[aria-controls="quickforge-workflow-detail-script-sheet"]')
-    expect(toggle).toBeTruthy()
-    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
-    expect(container.querySelector('#quickforge-workflow-detail-script-sheet')).toBeTruthy()
-    expect(container.textContent).toContain('return 1')
+  it('keeps script and result sheets collapsed by default, toggles between them, copies and closes cleanly', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
 
-    act(() => toggle!.click())
-    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    renderDetail('done', 'return 1')
+    const scriptToggle = container.querySelector<HTMLButtonElement>('[aria-controls="quickforge-workflow-detail-script-sheet"]')
+    const resultToggle = container.querySelector<HTMLButtonElement>('[aria-controls="quickforge-workflow-detail-result-sheet"]')
+    expect(scriptToggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(resultToggle?.getAttribute('aria-expanded')).toBe('false')
     expect(container.querySelector('#quickforge-workflow-detail-script-sheet')).toBeNull()
+    expect(container.querySelector('#quickforge-workflow-detail-result-sheet')).toBeNull()
+
+    act(() => resultToggle!.click())
+    expect(resultToggle?.getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelector('#quickforge-workflow-detail-result-sheet')?.textContent).toContain('{"ok":true}')
+
+    act(() => scriptToggle!.click())
+    expect(resultToggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(scriptToggle?.getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelector('#quickforge-workflow-detail-script-sheet')?.textContent).toContain('return 1')
+
+    const copyBtn = container.querySelectorAll<HTMLButtonElement>('.quickforge-workflow-detail-sheet-icon-btn')[0]
+    act(() => copyBtn.click())
+    expect(writeText).toHaveBeenCalledWith('return 1')
+
+    const closeBtn = container.querySelectorAll<HTMLButtonElement>('.quickforge-workflow-detail-sheet-icon-btn')[1]
+    act(() => closeBtn.click())
+    expect(scriptToggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(container.querySelector('#quickforge-workflow-detail-script-sheet')).toBeNull()
+  })
+
+  it('toggles all phases from the overview fold button and expands collapsed failed phases on locate', () => {
+    vi.useFakeTimers()
+    try {
+      renderDetail('error', 'return 1', {
+        status: 'error',
+        error: 'Top level failure\nstack line 2',
+      })
+
+      const foldBtn = container.querySelector<HTMLButtonElement>('.quickforge-workflow-detail-fold-btn')!
+      const phaseSection = container.querySelector<HTMLElement>('.quickforge-workflow-detail-phase')!
+      expect(phaseSection.dataset.collapsed).toBeUndefined()
+
+      act(() => foldBtn.click())
+      expect(phaseSection.dataset.collapsed).toBe('true')
+
+      // Expand error banner stack
+      const errorToggle = container.querySelector<HTMLButtonElement>('.quickforge-workflow-detail-error-toggle')!
+      expect(errorToggle.textContent).toContain('Top level failure')
+      expect(container.querySelector('.quickforge-workflow-detail-error-text')).toBeNull()
+      act(() => errorToggle.click())
+      expect(container.querySelector('.quickforge-workflow-detail-error-text')?.textContent).toContain('stack line 2')
+
+      // Locate failed step should auto-expand the collapsed phase and flash the failed step
+      const locateBtn = container.querySelector<HTMLButtonElement>('.quickforge-workflow-detail-error-jump')!
+      act(() => {
+        locateBtn.click()
+        vi.advanceTimersByTime(10)
+      })
+      expect(phaseSection.dataset.collapsed).toBeUndefined()
+      const failedStep = container.querySelector<HTMLElement>('.quickforge-workflow-detail-step[data-tone="error"]')!
+      expect(failedStep.classList.contains('is-flash')).toBe(true)
+
+      act(() => vi.advanceTimersByTime(1800))
+      expect(failedStep.classList.contains('is-flash')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('opens the budget popover and closes it on Escape or outside pointerdown', () => {
+    renderDetail('done', 'return 1')
+    const budgetBtn = container.querySelector<HTMLButtonElement>('.quickforge-workflow-detail-budget-btn')!
+    expect(container.querySelector('.quickforge-workflow-detail-budget-pop')).toBeNull()
+
+    act(() => budgetBtn.click())
+    const pop = container.querySelector('.quickforge-workflow-detail-budget-pop')
+    expect(pop).toBeTruthy()
+    expect(pop?.textContent).toContain('1 / 24')
+    expect(pop?.textContent).toContain('1 / 64')
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(container.querySelector('.quickforge-workflow-detail-budget-pop')).toBeNull()
+
+    act(() => budgetBtn.click())
+    expect(container.querySelector('.quickforge-workflow-detail-budget-pop')).toBeTruthy()
+    act(() => {
+      document.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    })
+    expect(container.querySelector('.quickforge-workflow-detail-budget-pop')).toBeNull()
+  })
+
+  it('resets sheet, collapsed phases and budget state when switching to a different runId', () => {
+    renderDetail('done', 'return 1', { runId: 'wf-1' })
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[aria-controls="quickforge-workflow-detail-script-sheet"]')!.click()
+      container.querySelector<HTMLButtonElement>('.quickforge-workflow-detail-fold-btn')!.click()
+      container.querySelector<HTMLButtonElement>('.quickforge-workflow-detail-budget-btn')!.click()
+    })
+    expect(container.querySelector('#quickforge-workflow-detail-script-sheet')).toBeTruthy()
+    expect(container.querySelector<HTMLElement>('.quickforge-workflow-detail-phase')?.dataset.collapsed).toBe('true')
+    expect(container.querySelector('.quickforge-workflow-detail-budget-pop')).toBeTruthy()
+
+    renderDetail('done', 'return 2', { runId: 'wf-2' })
+    expect(container.querySelector('#quickforge-workflow-detail-script-sheet')).toBeNull()
+    expect(container.querySelector<HTMLElement>('.quickforge-workflow-detail-phase')?.dataset.collapsed).toBeUndefined()
+    expect(container.querySelector('.quickforge-workflow-detail-budget-pop')).toBeNull()
   })
 })
 

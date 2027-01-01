@@ -1,55 +1,58 @@
 /* ---------------------------------------------------------------------------
    run_workflow 运行详情（右侧 Workspace Inspector 的独立 Tab）
 
-   布局：概览 + 阶段小节（吸顶阶段头 + 步骤流 + 可折叠日志）+ 底部操作。
-   这里不再绘制时间轴：没有刻度、条形、游标、共享网格或并行 bracket。
-   步骤行复用聊天卡（工具行 = ToolMessage）；Agent 行是轻量入口，点击仍打开
-   原来的子 Agent 运行详情，但不在详情里显示 subagent 的当前工具跑马灯。
+   布局：概览（状态胶囊 + 紧凑进度 + 总耗时 + 轻量指标）+ 阶段小节（吸顶阶段头
+   + 并行轻左轨 + Agent 入口 / 归属工具单线缩进 + 可折叠日志）+ 默认收起的底部抽屉
+   与 segmented 页脚 + 配额浮层。
+   不绘制甘特时间轴；所有颜色回流主语义 token，主分割线统一 60% 强度。
    命名前缀 .quickforge-workflow-detail-*。
    --------------------------------------------------------------------------- */
 
 .quickforge-workflow-detail {
-  --qf-detail-pad: 0.875rem;
+  --qf-detail-pad: 1rem;
+  --qf-detail-divider: color-mix(in oklab, var(--border) 60%, transparent);
+  --qf-detail-running: var(--info);
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   max-height: 100%;
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.8125);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.875);
 }
+
+/* ── 顶部概览 ──────────────────────────────────────────────────────────── */
 
 .quickforge-workflow-detail-overview {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 0.4375rem;
-  padding: 0.75rem var(--qf-detail-pad) 0.625rem;
-  border-bottom: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
+  gap: 0.5rem;
+  padding: 0.75rem var(--qf-detail-pad) 0.6875rem;
+  border-bottom: 1px solid var(--qf-detail-divider);
+  background: var(--background);
 }
 
-.quickforge-workflow-detail-overview-row {
+.quickforge-workflow-detail-overview-top {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.quickforge-workflow-detail-overview-row.is-meta {
-  gap: 0.875rem;
-  font-family: var(--font-mono);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
-  font-variant-numeric: tabular-nums;
-  color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+  min-width: 0;
 }
 
 .quickforge-workflow-detail-pill {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 0.3125rem;
+  gap: 0.375rem;
+  height: 1.375rem;
+  padding: 0 0.5rem 0 0.4375rem;
+  border-radius: 999px;
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.8125);
-  font-weight: 500;
-  color: color-mix(in oklab, var(--ring) 70%, var(--foreground));
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--qf-detail-running);
+  background: color-mix(in oklab, var(--qf-detail-running) 10%, transparent);
 }
 
 .quickforge-workflow-detail-pill i {
@@ -61,30 +64,140 @@
 }
 
 .quickforge-workflow-detail-pill[data-tone='done'] {
-  color: color-mix(in oklab, var(--workflow-done) 90%, var(--foreground));
+  color: color-mix(in oklab, var(--workflow-done) 92%, var(--foreground));
+  background: color-mix(in oklab, var(--workflow-done) 11%, transparent);
 }
 
 .quickforge-workflow-detail-pill[data-tone='running'] {
-  color: color-mix(in oklab, var(--ring) 60%, var(--foreground));
+  color: var(--qf-detail-running);
+  background: color-mix(in oklab, var(--qf-detail-running) 10%, transparent);
 }
 
 .quickforge-workflow-detail-pill[data-tone='running'] i {
-  animation: quickforge-workflow-tick-pulse 1.6s var(--quickforge-ease-out) infinite;
+  box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--qf-detail-running) 18%, transparent);
+  animation: quickforge-workflow-detail-breathe 1.8s var(--quickforge-ease-out) infinite;
 }
 
 .quickforge-workflow-detail-pill[data-tone='error'] {
   color: var(--destructive);
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+}
+
+.quickforge-workflow-detail-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-width: 0;
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.785);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.quickforge-workflow-detail-progress-bar {
+  flex: 0 0 auto;
+  width: 3.5rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  overflow: hidden;
+}
+
+.quickforge-workflow-detail-progress-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--qf-detail-running);
+  transition: width var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+
+.quickforge-workflow-detail-progress-bar[data-tone='done'] > span {
+  background: var(--workflow-done);
+}
+
+.quickforge-workflow-detail-progress-bar[data-tone='error'] > span {
+  background: var(--destructive);
+}
+
+.quickforge-workflow-detail-overview-right {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.quickforge-workflow-detail-duration {
+  font-family: var(--font-mono);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.8125);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+}
+
+.quickforge-workflow-detail-fold-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: color-mix(in oklab, var(--muted-foreground) 84%, transparent);
+  cursor: pointer;
+  transition:
+    background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.quickforge-workflow-detail-fold-btn:hover {
+  background: color-mix(in oklab, var(--muted) 65%, transparent);
+  color: var(--foreground);
+}
+
+.quickforge-workflow-detail-fold-btn:active {
+  transform: scale(0.97);
+}
+
+.quickforge-workflow-detail-fold-btn:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
+  outline-offset: 1px;
+}
+
+.quickforge-workflow-detail-overview-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  flex-wrap: wrap;
+}
+
+.quickforge-workflow-detail-overview-row.is-meta {
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.785);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
 }
 
 .quickforge-workflow-detail-scale {
   color: var(--muted-foreground);
 }
 
-.quickforge-workflow-detail-duration {
-  font-family: var(--font-mono);
+.quickforge-workflow-detail-metric {
+  display: inline-flex;
+  align-items: center;
+  height: 1.1875rem;
+  padding: 0 0.375rem;
+  border-radius: 0.3125rem;
+  background: color-mix(in oklab, var(--muted) 60%, transparent);
+  color: color-mix(in oklab, var(--foreground) 70%, transparent);
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
-  font-variant-numeric: tabular-nums;
-  color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+  white-space: nowrap;
+}
+
+.quickforge-workflow-detail-metric.is-saved {
+  color: color-mix(in oklab, var(--workflow-done) 92%, var(--foreground));
+  background: color-mix(in oklab, var(--workflow-done) 10%, transparent);
 }
 
 .quickforge-workflow-detail-failure {
@@ -92,38 +205,38 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0;
-  border: 0;
-  background: none;
+  height: 1.25rem;
+  padding: 0 0.4375rem;
+  border: 1px solid color-mix(in oklab, var(--destructive) 30%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--destructive) 7%, transparent);
   color: var(--destructive);
-  font-family: var(--font-sans);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
-  line-height: 1.4;
+  font: inherit;
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    border-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
-.quickforge-workflow-detail-failure i {
-  width: 0.3125rem;
-  height: 0.3125rem;
-  border-radius: 999px;
-  background: currentColor;
-  flex: 0 0 auto;
+.quickforge-workflow-detail-failure:hover {
+  background: color-mix(in oklab, var(--destructive) 14%, transparent);
+  border-color: color-mix(in oklab, var(--destructive) 48%, transparent);
 }
 
-.quickforge-workflow-detail-failure span {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.quickforge-workflow-detail-failure:hover span {
-  text-decoration-thickness: 1.5px;
+.quickforge-workflow-detail-failure:active {
+  transform: scale(0.97);
 }
 
 .quickforge-workflow-detail-failure:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
   outline-offset: 2px;
 }
+
+/* ── 主滚动区与错误横幅 ────────────────────────────────────────────────── */
 
 .quickforge-workflow-detail-scroll {
   flex: 1 1 auto;
@@ -135,95 +248,116 @@
 
 .quickforge-workflow-detail-empty {
   margin: 0;
-  padding: 0.375rem var(--qf-detail-pad);
-  color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
+  padding: 0.75rem var(--qf-detail-pad);
+  color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
 }
 
 .quickforge-workflow-detail-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.375rem;
-  margin: 0.375rem var(--qf-detail-pad);
-  padding: 0.1875rem 0.3125rem 0.1875rem 0.375rem;
-  border-left: 2px solid var(--destructive);
-  border-radius: 0 0.375rem 0.375rem 0;
-  background: color-mix(in oklab, var(--destructive) 6%, transparent);
+  margin: 0.625rem var(--qf-detail-pad) 0.25rem;
+  border: 1px solid color-mix(in oklab, var(--destructive) 24%, transparent);
+  border-left: 2.5px solid var(--destructive);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--destructive) 5.5%, transparent);
+  overflow: hidden;
 }
 
-.quickforge-workflow-detail-error[data-open='true'] {
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0.75rem var(--qf-detail-pad);
-  padding: 0.4375rem 0.625rem;
+.quickforge-workflow-detail-error-head {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-right: 0.5rem;
 }
 
 .quickforge-workflow-detail-error-toggle {
-  display: inline-flex;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2rem;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  padding: 0;
+  gap: 0.4375rem;
+  padding: 0.3125rem 0.5rem 0.3125rem 0.5625rem;
   border: 0;
-  border-radius: 0.3125rem;
   background: transparent;
   color: var(--destructive);
+  font: inherit;
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.785);
+  text-align: left;
   cursor: pointer;
   transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
 .quickforge-workflow-detail-error-toggle:hover {
-  background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  background: color-mix(in oklab, var(--destructive) 6%, transparent);
 }
 
 .quickforge-workflow-detail-error-toggle:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
-.quickforge-workflow-detail-error-text {
+.quickforge-workflow-detail-error-summary {
   flex: 1 1 auto;
   min-width: 0;
-  max-height: 40vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
 }
 
-.quickforge-workflow-detail-error-actions {
-  display: flex;
+.quickforge-workflow-detail-error-chevron {
   flex: 0 0 auto;
-  align-self: center;
-  align-items: center;
-  gap: 0.25rem;
+  display: inline-flex;
+  color: color-mix(in oklab, var(--destructive) 80%, transparent);
+}
+
+.quickforge-workflow-detail-error-chevron .quickforge-tool-chevron {
+  transition: rotate var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+
+.quickforge-workflow-detail-error[data-open='true'] .quickforge-workflow-detail-error-chevron .quickforge-tool-chevron {
+  rotate: 90deg;
 }
 
 .quickforge-workflow-detail-error-jump {
   flex: 0 0 auto;
-  align-self: center;
   height: 1.25rem;
   padding: 0 0.4375rem;
   border-radius: 0.3125rem;
-  border: 1px solid color-mix(in oklab, var(--destructive) 45%, transparent);
-  background: transparent;
+  border: 1px solid color-mix(in oklab, var(--destructive) 36%, transparent);
+  background: color-mix(in oklab, var(--background) 85%, transparent);
   color: var(--destructive);
   font: inherit;
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.715);
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
 .quickforge-workflow-detail-error-jump:hover {
-  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  background: color-mix(in oklab, var(--destructive) 12%, var(--background));
 }
 
 .quickforge-workflow-detail-error-jump:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
   outline-offset: 1px;
+}
+
+.quickforge-workflow-detail-error-body {
+  padding: 0.4375rem 0.625rem 0.5625rem 1.75rem;
+  border-top: 1px solid color-mix(in oklab, var(--destructive) 14%, transparent);
+}
+
+.quickforge-workflow-detail-error-text {
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
+  line-height: 1.55;
+  color: color-mix(in oklab, var(--destructive) 90%, var(--foreground));
 }
 
 /* ── 阶段：吸顶阶段头 + 步骤流 + 日志 ─────────────────────────────────── */
@@ -238,7 +372,7 @@
 }
 
 .quickforge-workflow-detail-phase + .quickforge-workflow-detail-phase {
-  border-top: 1px solid color-mix(in oklab, var(--border) 35%, transparent);
+  border-top: 1px solid var(--qf-detail-divider);
 }
 
 .quickforge-workflow-detail-phase[data-collapsed] .quickforge-workflow-detail-phase-body {
@@ -251,11 +385,10 @@
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: 0.4375rem;
+  gap: 0.5rem;
   width: 100%;
-  padding: 0.375rem var(--qf-detail-pad);
+  padding: 0.5rem var(--qf-detail-pad);
   border: 0;
-  border-bottom: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
   background: var(--background);
   color: inherit;
   font: inherit;
@@ -265,7 +398,7 @@
 }
 
 .quickforge-workflow-detail-phase-head:hover {
-  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  background: color-mix(in oklab, var(--muted) 45%, var(--background));
 }
 
 .quickforge-workflow-detail-phase-head:focus-visible {
@@ -276,37 +409,41 @@
 .quickforge-workflow-detail-phase-text {
   display: flex;
   align-items: center;
-  gap: 0.4375rem;
+  gap: 0.5rem;
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.quickforge-workflow-detail-phase-dot {
-  flex: 0 0 auto;
-  width: 0.3125rem;
-  height: 0.3125rem;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--border) 90%, transparent);
-}
-
-.quickforge-workflow-detail-phase-dot[data-tone='done'] {
-  background: color-mix(in oklab, var(--workflow-done) 70%, transparent);
-}
-
-.quickforge-workflow-detail-phase-dot[data-tone='running'] {
-  background: var(--ring);
-  animation: quickforge-workflow-tick-pulse 1.6s var(--quickforge-ease-out) infinite;
-}
-
-.quickforge-workflow-detail-phase-dot[data-tone='error'] {
-  background: var(--destructive);
-}
-
 .quickforge-workflow-detail-phase-index {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.125rem;
+  padding: 0 0.25rem;
+  border-radius: 0.3125rem;
   font-family: var(--font-mono);
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
-  color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in oklab, var(--muted) 65%, transparent);
+  color: var(--muted-foreground);
+}
+
+.quickforge-workflow-detail-phase-index[data-tone='done'] {
+  background: color-mix(in oklab, var(--workflow-done) 12%, transparent);
+  color: color-mix(in oklab, var(--workflow-done) 92%, var(--foreground));
+}
+
+.quickforge-workflow-detail-phase-index[data-tone='running'] {
+  background: color-mix(in oklab, var(--qf-detail-running) 12%, transparent);
+  color: var(--qf-detail-running);
+}
+
+.quickforge-workflow-detail-phase-index[data-tone='error'] {
+  background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  color: var(--destructive);
 }
 
 .quickforge-workflow-detail-phase-name {
@@ -315,28 +452,54 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: calc(var(--quickforge-message-font-size, 14px) * 0.875);
-  font-weight: 500;
-  color: color-mix(in oklab, var(--foreground) 86%, transparent);
+  font-weight: 600;
+  color: color-mix(in oklab, var(--foreground) 90%, transparent);
 }
 
-.quickforge-workflow-detail-phase-count {
+.quickforge-workflow-detail-phase[data-tone='pending'] .quickforge-workflow-detail-phase-name {
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.quickforge-workflow-detail-phase-meta {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   font-family: var(--font-mono);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
-  color: color-mix(in oklab, var(--muted-foreground) 62%, transparent);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+}
+
+.quickforge-workflow-detail-phase-count,
+.quickforge-workflow-detail-phase-duration {
+  white-space: nowrap;
 }
 
 .quickforge-workflow-detail-phase-note {
-  flex: 0 0 auto;
-  font-family: var(--font-mono);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.625);
-  color: color-mix(in oklab, var(--muted-foreground) 68%, transparent);
+  padding: 0.0625rem 0.375rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--muted) 65%, transparent);
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.715);
+}
+
+.quickforge-workflow-detail-phase-err {
+  padding: 0.0625rem 0.375rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  color: var(--destructive);
+  font-family: var(--font-sans);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.715);
+  font-weight: 500;
 }
 
 .quickforge-workflow-detail-phase-head .quickforge-tool-chevron {
   flex: 0 0 auto;
-  color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
-  transition: rotate 160ms var(--quickforge-ease-out), opacity var(--quickforge-dur-fast) var(--quickforge-ease-out);
+  color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
+  transition: rotate var(--quickforge-dur-base) var(--quickforge-ease-out);
 }
 
 .quickforge-workflow-detail-phase-head[aria-expanded='true'] .quickforge-tool-chevron {
@@ -346,55 +509,218 @@
 .quickforge-workflow-detail-phase-body {
   display: flex;
   flex-direction: column;
-  padding: 0 0 0.5rem;
+  gap: 0.125rem;
+  padding: 0.125rem var(--qf-detail-pad) 0.625rem;
 }
 
-/* ── 步骤行：Agent 行 = 轻量入口；工具行 = 聊天工具卡 + 缩进连接线 ────── */
+/* ── 并行组：2px 轻左轨，不画重框或甘特条 ──────────────────────────────── */
+
+.quickforge-workflow-detail-parallel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0.125rem 0;
+  padding: 0.1875rem 0 0.1875rem 0.625rem;
+  border-left: 2px solid color-mix(in oklab, var(--qf-detail-running) 34%, var(--border));
+}
+
+.quickforge-workflow-detail-parallel[data-done='true'] {
+  border-left-color: color-mix(in oklab, var(--border) 90%, transparent);
+}
+
+.quickforge-workflow-detail-parallel-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0 0.375rem 0.125rem;
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.715);
+  font-weight: 500;
+  color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
+  user-select: none;
+}
+
+/* ── 步骤行：Agent 轻量入口 + 归属工具单线缩进 ─────────────────────────── */
 
 .quickforge-workflow-detail-step {
   position: relative;
-  padding: 0 var(--qf-detail-pad);
-  scroll-margin-top: 2.5rem;
+  border-radius: 0.4375rem;
+  scroll-margin-top: 2.75rem;
 }
 
-.quickforge-workflow-detail-tools[data-owned='true'] > .quickforge-workflow-detail-step[data-kind='tool'] {
-  padding-left: calc(var(--qf-detail-pad) + 1.125rem);
+.quickforge-workflow-detail-agent {
+  width: 100%;
+  min-height: 1.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.375rem;
+  border: 0;
+  border-radius: 0.4375rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
-.quickforge-workflow-detail-tools[data-owned='true'] > .quickforge-workflow-detail-step[data-kind='tool']::before {
-  content: '';
-  position: absolute;
-  left: calc(var(--qf-detail-pad) + 0.4375rem);
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: color-mix(in oklab, var(--border) 75%, transparent);
-  pointer-events: none;
+.quickforge-workflow-detail-agent:hover {
+  background: color-mix(in oklab, var(--muted) 50%, transparent);
 }
 
-.quickforge-workflow-detail-tools[data-owned='true'] > .quickforge-workflow-detail-step[data-kind='tool']::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--qf-detail-pad) + 0.4375rem);
-  top: 0.6875rem;
-  width: calc(1.125rem - 0.4375rem);
-  height: 1px;
-  background: color-mix(in oklab, var(--border) 75%, transparent);
-  pointer-events: none;
+.quickforge-workflow-detail-agent:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
+  outline-offset: 1px;
 }
 
+.quickforge-workflow-detail-agent:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.quickforge-workflow-detail-agent:disabled:hover {
+  background: transparent;
+}
+
+.quickforge-workflow-detail-agent-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+
+.quickforge-workflow-detail-agent-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.875);
+  font-weight: 500;
+  color: color-mix(in oklab, var(--foreground) 88%, transparent);
+}
+
+.quickforge-workflow-detail-agent-meta {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.715);
+  color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+}
+
+.quickforge-workflow-detail-agent-right {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+}
+
+.quickforge-workflow-detail-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 1rem;
+  padding: 0 0.3125rem;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--muted) 65%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+  font-family: var(--font-mono);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
+  white-space: nowrap;
+}
+
+.quickforge-workflow-detail-chip.is-schema {
+  background: color-mix(in oklab, var(--workflow-done) 10%, transparent);
+  color: color-mix(in oklab, var(--workflow-done) 92%, var(--foreground));
+}
+
+.quickforge-workflow-detail-step-duration {
+  min-width: 2.25rem;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+}
+
+.quickforge-workflow-detail-status-slot {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.quickforge-workflow-detail-status-slot.is-done {
+  color: color-mix(in oklab, var(--workflow-done) 92%, var(--foreground));
+}
+
+.quickforge-workflow-detail-agent-link {
+  flex: 0 0 auto;
+  opacity: 0;
+  transform: translateX(-2px);
+  color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
+  transition:
+    opacity var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.quickforge-workflow-detail-agent-link-spacer {
+  flex: 0 0 auto;
+  width: 0.75rem;
+}
+
+.quickforge-workflow-detail-agent:hover .quickforge-workflow-detail-agent-link,
+.quickforge-workflow-detail-agent:focus-visible .quickforge-workflow-detail-agent-link {
+  opacity: 0.85;
+  transform: translateX(0);
+  color: var(--foreground);
+}
+
+.quickforge-workflow-detail-agent-error {
+  margin: -0.0625rem 0.375rem 0.25rem 1.875rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
+  line-height: 1.45;
+  color: color-mix(in oklab, var(--destructive) 90%, var(--foreground));
+}
+
+.quickforge-workflow-detail-parallel-tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 1rem;
+  padding: 0 0.3125rem;
+  border: 1px solid color-mix(in oklab, var(--ring) 30%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ring) 9%, transparent);
+  color: color-mix(in oklab, var(--ring) 72%, var(--foreground));
+  font-family: var(--font-mono);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.65);
+  white-space: nowrap;
+}
+
+.quickforge-workflow-detail-parallel-tag.is-tool {
+  margin-top: 0.25rem;
+}
+
+/* 归属工具区：遵循 DESIGN_LANGUAGE.md 的左缩进 + 1px 柔和左连接线 */
 .quickforge-workflow-detail-tools {
   position: relative;
   display: flex;
   flex-direction: column;
+  gap: 0.0625rem;
 }
 
-.quickforge-workflow-detail-tools[data-owned='true'] > .quickforge-workflow-detail-step[data-kind='tool']:first-child::before {
-  top: -0.6875rem;
-}
-
-.quickforge-workflow-detail-tools[data-owned='true'] > .quickforge-workflow-detail-step[data-kind='tool']:last-child::before {
-  bottom: calc(100% - 0.6875rem);
+.quickforge-workflow-detail-tools[data-owned='true'] {
+  margin: 0.0625rem 0 0.25rem 0.8125rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--qf-detail-divider);
 }
 
 .quickforge-workflow-detail-tool-line {
@@ -410,123 +736,38 @@
 }
 
 .quickforge-workflow-detail .quickforge-tool-summary {
-  min-height: 1.375rem;
+  min-height: 1.625rem;
 }
 
-.quickforge-workflow-detail-agent {
-  width: 100%;
-  min-height: 1.375rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0;
-  border: 0;
-  border-radius: 0.375rem;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
-}
-
-.quickforge-workflow-detail-agent:hover {
-  background: color-mix(in oklab, var(--muted) 45%, transparent);
-}
-
-.quickforge-workflow-detail-agent:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
-  outline-offset: 2px;
-}
-
-.quickforge-workflow-detail-agent:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.quickforge-workflow-detail-agent:disabled:hover {
-  background: transparent;
-}
-
-.quickforge-workflow-detail-agent-label {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.875);
-  color: color-mix(in oklab, var(--muted-foreground) 90%, transparent);
-}
-
-.quickforge-workflow-detail-agent-meta {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
-  color: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
-}
-
-.quickforge-workflow-detail-agent-link {
-  flex: 0 0 auto;
-  opacity: 0.35;
-  color: color-mix(in oklab, var(--muted-foreground) 58%, transparent);
-  transition: opacity var(--quickforge-dur-fast) var(--quickforge-ease-out), color var(--quickforge-dur-fast) var(--quickforge-ease-out);
-}
-
-.quickforge-workflow-detail-agent:hover .quickforge-workflow-detail-agent-link,
-.quickforge-workflow-detail-agent:focus-visible .quickforge-workflow-detail-agent-link {
-  opacity: 1;
-  color: color-mix(in oklab, var(--ring) 80%, var(--foreground));
-}
-
-.quickforge-workflow-detail-parallel-tag {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  height: 0.9375rem;
-  padding: 0 0.3125rem;
-  border: 1px solid color-mix(in oklab, var(--ring) 30%, transparent);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--ring) 9%, transparent);
-  color: color-mix(in oklab, var(--ring) 72%, var(--foreground));
-  font-family: var(--font-mono);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.625);
-  white-space: nowrap;
-}
-
-.quickforge-workflow-detail-parallel-tag.is-tool {
-  margin-top: 0.1875rem;
-}
-
-/* ── 阶段日志：折叠行 + 时间/消息两列，不再套描边控制台 ──────────────── */
+/* ── 阶段日志：折叠行 + 浅底时间/消息两列 ─────────────────────────────── */
 
 .quickforge-workflow-detail-phase-logs {
-  margin: 0.125rem var(--qf-detail-pad) 0.375rem;
+  margin-top: 0.25rem;
 }
 
 .quickforge-workflow-detail-logs-head {
   width: 100%;
-  height: 1.5rem;
+  height: 1.625rem;
   display: flex;
   align-items: center;
-  gap: 0.3125rem;
-  padding: 0;
+  gap: 0.375rem;
+  padding: 0 0.375rem;
   border: 0;
   border-radius: 0.375rem;
-  background: none;
-  color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+  background: transparent;
+  color: color-mix(in oklab, var(--muted-foreground) 84%, transparent);
   font-family: var(--font-sans);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.785);
   text-align: left;
   cursor: pointer;
-  transition: color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+  transition:
+    background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    color var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
 .quickforge-workflow-detail-logs-head:hover {
-  color: color-mix(in oklab, var(--foreground) 82%, transparent);
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  color: var(--foreground);
 }
 
 .quickforge-workflow-detail-logs-head:focus-visible {
@@ -536,31 +777,35 @@
 
 .quickforge-workflow-detail-logs-icon {
   flex: 0 0 auto;
-  color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
 }
 
 .quickforge-workflow-detail-logs-count {
   font-family: var(--font-mono);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.625);
-  color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.715);
+  color: color-mix(in oklab, var(--muted-foreground) 68%, transparent);
 }
 
 .quickforge-workflow-detail-logs-flag {
-  width: 0.25rem;
-  height: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  height: 1rem;
+  padding: 0 0.3125rem;
   border-radius: 999px;
-  background: var(--destructive);
-  flex: 0 0 auto;
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  color: var(--destructive);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
+  font-weight: 500;
 }
 
 .quickforge-workflow-detail-logs-chevron {
   margin-left: auto;
   display: flex;
-  color: color-mix(in oklab, var(--muted-foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
 }
 
 .quickforge-workflow-detail-logs-chevron .quickforge-tool-chevron {
-  transition: rotate 160ms var(--quickforge-ease-out);
+  transition: rotate var(--quickforge-dur-base) var(--quickforge-ease-out);
 }
 
 .quickforge-workflow-detail-logs-head[aria-expanded='true'] .quickforge-tool-chevron {
@@ -569,28 +814,30 @@
 
 .quickforge-workflow-detail-logs-body {
   list-style: none;
-  margin: 0;
-  padding: 0.25rem 0 0.25rem;
+  margin: 0.1875rem 0 0.125rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.4375rem;
+  background: color-mix(in oklab, var(--muted) 42%, transparent);
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0.125rem;
   font-family: var(--font-mono);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
   line-height: 1.6;
-  color: color-mix(in oklab, var(--muted-foreground) 86%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 92%, transparent);
 }
 
 .quickforge-workflow-detail-logs-body li {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 0.625rem;
 }
 
 .quickforge-workflow-detail-logs-body time {
-  flex: 0 0 2.25rem;
+  flex: 0 0 2.5rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: color-mix(in oklab, var(--muted-foreground) 52%, transparent);
+  color: color-mix(in oklab, var(--muted-foreground) 62%, transparent);
 }
 
 .quickforge-workflow-detail-logs-body li > span {
@@ -603,16 +850,97 @@
   color: var(--destructive);
 }
 
-/* ── 底部固定区：脚本 / 结果 ─────────────────────────────────────────── */
+/* ── 底部抽屉与固定页脚（segmented + 配额浮层） ────────────────────────── */
+
+.quickforge-workflow-detail-sheet {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  max-height: 44%;
+  border-top: 1px solid var(--qf-detail-divider);
+  background: color-mix(in oklab, var(--background) 96%, var(--muted));
+  animation: quickforge-workflow-detail-sheet-in var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+
+.quickforge-workflow-detail-sheet-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem var(--qf-detail-pad);
+  border-bottom: 1px solid var(--qf-detail-divider);
+}
+
+.quickforge-workflow-detail-sheet-title {
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.785);
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.quickforge-workflow-detail-sheet-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.quickforge-workflow-detail-sheet-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: color-mix(in oklab, var(--muted-foreground) 84%, transparent);
+  cursor: pointer;
+  transition:
+    background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.quickforge-workflow-detail-sheet-icon-btn:hover {
+  background: color-mix(in oklab, var(--muted) 65%, transparent);
+  color: var(--foreground);
+}
+
+.quickforge-workflow-detail-sheet-icon-btn:active {
+  transform: scale(0.97);
+}
+
+.quickforge-workflow-detail-sheet-icon-btn:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
+  outline-offset: 1px;
+}
+
+.quickforge-workflow-detail-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.625rem var(--qf-detail-pad) 0.75rem;
+}
 
 .quickforge-workflow-detail-foot {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 0.125rem;
-  padding: 0.5rem var(--qf-detail-pad);
-  border-top: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
+  gap: 0.5rem;
+  padding: 0.4375rem var(--qf-detail-pad);
+  border-top: 1px solid var(--qf-detail-divider);
   background: transparent;
+}
+
+.quickforge-workflow-detail-foot-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--muted) 65%, transparent);
 }
 
 .quickforge-workflow-detail-foot-btn {
@@ -620,26 +948,33 @@
   align-items: center;
   gap: 0.3125rem;
   height: 1.5rem;
-  padding: 0 0.4375rem;
-  border: 0;
+  padding: 0 0.5625rem;
+  border: 1px solid transparent;
   border-radius: 0.375rem;
   background: transparent;
-  color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+  color: var(--muted-foreground);
   font: inherit;
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.785);
+  font-weight: 500;
   cursor: pointer;
   transition:
     background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
-    color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+    color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    border-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
 }
 
 .quickforge-workflow-detail-foot-btn:hover {
-  background: color-mix(in oklab, var(--muted) 45%, transparent);
   color: var(--foreground);
 }
 
+.quickforge-workflow-detail-foot-btn:active {
+  transform: scale(0.97);
+}
+
 .quickforge-workflow-detail-foot-btn[aria-expanded='true'] {
-  background: color-mix(in oklab, var(--muted) 52%, transparent);
+  background: var(--background);
+  border-color: color-mix(in oklab, var(--border) 85%, transparent);
   color: var(--foreground);
 }
 
@@ -648,58 +983,172 @@
   outline-offset: 1px;
 }
 
-.quickforge-workflow-detail-sheet {
+.quickforge-workflow-detail-ready-dot {
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 999px;
+  background: var(--workflow-done);
   flex: 0 0 auto;
-  max-height: 40%;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0.5rem var(--qf-detail-pad) 0.75rem;
-  border-top: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
 }
 
-.quickforge-workflow-detail-sheet-meta {
+.quickforge-workflow-detail-budget {
+  position: relative;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.quickforge-workflow-detail-budget-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.5rem;
+  padding: 0 0.4375rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: color-mix(in oklab, var(--muted-foreground) 84%, transparent);
+  font: inherit;
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
+  cursor: pointer;
+  transition:
+    background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.quickforge-workflow-detail-budget-btn:hover {
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  color: var(--foreground);
+}
+
+.quickforge-workflow-detail-budget-btn:active {
+  transform: scale(0.97);
+}
+
+.quickforge-workflow-detail-budget-btn:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
+  outline-offset: 1px;
+}
+
+.quickforge-workflow-detail-budget-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  z-index: 20;
+  width: 14.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-quickforge);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.785);
+  animation: quickforge-workflow-detail-pop-in var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+
+.quickforge-workflow-detail-budget-title {
   margin-bottom: 0.375rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.quickforge-workflow-detail-budget-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.1875rem 0;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.quickforge-workflow-detail-budget-row strong {
   font-family: var(--font-mono);
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.6875);
-  color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+/* ── 动画与减弱动效降级 ───────────────────────────────────────────────── */
+
+@keyframes quickforge-workflow-detail-breathe {
+  0%, 100% {
+    box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--qf-detail-running) 20%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 0 4.5px color-mix(in oklab, var(--qf-detail-running) 5%, transparent);
+  }
+}
+
+@keyframes quickforge-workflow-detail-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes quickforge-workflow-detail-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes quickforge-workflow-step-flash {
   0%, 100% {
     outline-color: transparent;
+    background-color: transparent;
   }
 
   20%, 60% {
     outline-color: color-mix(in oklab, var(--destructive) 65%, transparent);
+    background-color: color-mix(in oklab, var(--destructive) 7%, transparent);
   }
 }
 
 .quickforge-workflow-detail-step.is-flash {
   outline: 2px solid transparent;
   outline-offset: -2px;
-  border-radius: 0.375rem;
+  border-radius: 0.4375rem;
   animation: quickforge-workflow-step-flash 1.6s var(--quickforge-ease-out) 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .quickforge-workflow-detail-phase-head,
+  .quickforge-workflow-detail-fold-btn,
+  .quickforge-workflow-detail-failure,
   .quickforge-workflow-detail-foot-btn,
+  .quickforge-workflow-detail-budget-btn,
+  .quickforge-workflow-detail-sheet-icon-btn,
+  .quickforge-workflow-detail-error-toggle,
   .quickforge-workflow-detail-error-jump,
   .quickforge-workflow-detail-agent,
-  .quickforge-workflow-detail-agent-link {
+  .quickforge-workflow-detail-agent-link,
+  .quickforge-workflow-detail-logs-head,
+  .quickforge-workflow-detail-progress-bar > span {
     transition: none;
   }
 
   .quickforge-workflow-detail-phase-head .quickforge-tool-chevron,
-  .quickforge-workflow-detail-logs-chevron .quickforge-tool-chevron {
+  .quickforge-workflow-detail-logs-chevron .quickforge-tool-chevron,
+  .quickforge-workflow-detail-error-chevron .quickforge-tool-chevron {
     transition: none;
   }
 
   .quickforge-workflow-detail-pill[data-tone='running'] i,
-  .quickforge-workflow-detail-phase-dot[data-tone='running'] {
-    animation: none;
-  }
-
+  .quickforge-workflow-detail-sheet,
+  .quickforge-workflow-detail-budget-pop,
   .quickforge-workflow-detail-step.is-flash {
     animation: none;
   }

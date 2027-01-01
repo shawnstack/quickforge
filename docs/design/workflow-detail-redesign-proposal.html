@@ -1,0 +1,2469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge · Workflow 详情页 UI 评审与重设计方案</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.145 0 0);
+      --card: oklch(1 0 0);
+      --popover: oklch(1 0 0);
+      --primary: oklch(0.205 0 0);
+      --primary-foreground: oklch(0.985 0 0);
+      --muted: oklch(0.968 0 0);
+      --muted-foreground: oklch(0.54 0 0);
+      --destructive: oklch(0.577 0.245 27.325);
+      --workflow-done: oklch(0.55 0.13 158);
+      --workflow-running: #3478d4;
+      --warning: #d97706;
+      --border: oklch(0.922 0 0);
+      --ring: oklch(0.708 0 0);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-canvas-bg: #eef0f3;
+      --qf-shell-bg: #f6f7f9;
+      --qf-surface-subtle: color-mix(in oklab, var(--muted) 52%, transparent);
+      --qf-hover-bg: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+      --qf-shadow: 0 10px 28px -10px rgb(15 23 42 / 0.16), 0 1px 3px rgb(15 23 42 / 0.06);
+      --qf-shadow-panel: 0 18px 46px -18px rgb(15 23 42 / 0.16), 0 2px 8px rgb(15 23 42 / 0.05);
+
+      --qf-dur-fast: 120ms;
+      --qf-dur-base: 180ms;
+      --qf-dur-exit: 140ms;
+      --qf-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "PingFang SC", monospace;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --background: oklch(0.195 0.006 260);
+      --foreground: oklch(0.945 0.004 260);
+      --card: oklch(0.232 0.007 260);
+      --popover: oklch(0.252 0.008 260);
+      --primary: oklch(0.935 0.004 260);
+      --primary-foreground: oklch(0.175 0.006 260);
+      --muted: oklch(0.255 0.007 260);
+      --muted-foreground: oklch(0.695 0.008 260);
+      --destructive: oklch(0.704 0.191 22.216);
+      --workflow-done: oklch(0.75 0.15 160);
+      --workflow-running: #6ba5f2;
+      --warning: #f59e0b;
+      --border: oklch(0.305 0.008 260);
+      --ring: oklch(0.56 0.01 260);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-canvas-bg: oklch(0.135 0.006 260);
+      --qf-shell-bg: oklch(0.168 0.006 260);
+      --qf-surface-subtle: color-mix(in oklab, var(--muted) 65%, transparent);
+      --qf-hover-bg: color-mix(in oklab, var(--foreground) 6%, transparent);
+      --qf-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.56), 0 2px 6px rgb(0 0 0 / 0.34);
+      --qf-shadow-panel: 0 24px 56px -18px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--foreground);
+      background: var(--qf-canvas-bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── 顶部评审工具条 ─────────────────────────────────────────── */
+    .review-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 24px;
+      border-bottom: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--background) 88%, transparent);
+      backdrop-filter: blur(10px);
+    }
+
+    .review-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .review-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--foreground) 7%, transparent);
+      color: var(--muted-foreground);
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .review-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .review-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--muted);
+    }
+
+    .seg button {
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 4px 10px;
+      background: transparent;
+      color: var(--muted-foreground);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out), color var(--qf-dur-fast) var(--qf-ease-out), border-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+
+    .seg button:hover { color: var(--foreground); }
+    .seg button:active { transform: scale(0.97); }
+    .seg button[aria-pressed="true"] {
+      background: var(--background);
+      color: var(--foreground);
+      border-color: color-mix(in oklab, var(--border) 80%, transparent);
+    }
+
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--background);
+      color: var(--foreground);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .theme-btn:hover { background: var(--qf-hover-bg); }
+    .theme-btn:active { transform: scale(0.97); }
+
+    /* ── 主舞台 ─────────────────────────────────────────────────── */
+    .stage {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px 24px 56px;
+    }
+
+    .stage-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 28px;
+    }
+
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: var(--panel-width, 460px);
+      max-width: 100%;
+      transition: width var(--qf-dur-base) var(--qf-ease-out);
+    }
+
+    .column.is-hidden { display: none; }
+
+    .column-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+    }
+
+    .column-caption-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cap-tag {
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    .cap-tag.is-old {
+      background: color-mix(in oklab, var(--muted-foreground) 14%, transparent);
+      color: var(--muted-foreground);
+    }
+    .cap-tag.is-new {
+      background: color-mix(in oklab, var(--workflow-done) 14%, transparent);
+      color: var(--workflow-done);
+    }
+
+    .cap-desc {
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+
+    /* ── 模拟 WorkspaceInspector 外壳 ──────────────────────────── */
+    .inspector-frame {
+      display: flex;
+      flex-direction: column;
+      height: 680px;
+      border: 1px solid var(--divider);
+      border-radius: 14px;
+      background: var(--background);
+      box-shadow: var(--qf-shadow-panel);
+      overflow: hidden;
+    }
+
+    .inspector-header {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 46px;
+      padding: 0 10px 0 12px;
+      border-bottom: 1px solid var(--divider);
+      background: var(--background);
+    }
+
+    .inspector-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .inspector-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+    .inspector-tab.is-active {
+      background: var(--qf-surface-subtle);
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    .inspector-tab-close {
+      opacity: 0.55;
+      font-size: 13px;
+      margin-left: 2px;
+    }
+
+    .inspector-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      color: var(--muted-foreground);
+    }
+
+    .icon-ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted-foreground);
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out), color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .icon-ghost:hover {
+      background: var(--qf-hover-bg);
+      color: var(--foreground);
+    }
+    .icon-ghost:active { transform: scale(0.95); }
+
+    /* ================================================================
+       现状样式（忠实还原当前 WorkflowRunDetailContent.tsx + workflow-detail.css）
+       ================================================================ */
+    .old-detail {
+      --qf-detail-pad: 14px;
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-height: 0;
+      font-size: 11.4px;
+    }
+
+    .old-overview {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 12px var(--qf-detail-pad) 10px;
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
+    }
+
+    .old-overview-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .old-overview-row.is-meta {
+      gap: 14px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+    }
+
+    .old-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+    .old-pill i {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+    .old-pill[data-tone="done"] { color: color-mix(in oklab, var(--workflow-done) 90%, var(--foreground)); }
+    .old-pill[data-tone="running"] { color: color-mix(in oklab, var(--ring) 60%, var(--foreground)); }
+    .old-pill[data-tone="error"] { color: var(--destructive); }
+
+    .old-duration {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+    }
+
+    .old-scale { color: var(--muted-foreground); }
+
+    .old-failure-link {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 0;
+      padding: 0;
+      background: none;
+      color: var(--destructive);
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .old-failure-link i {
+      width: 5px; height: 5px; border-radius: 999px; background: currentColor;
+    }
+    .old-failure-link span { text-decoration: underline; text-underline-offset: 2px; }
+
+    .old-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding-bottom: 14px;
+    }
+
+    .old-error-collapsed {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 6px var(--qf-detail-pad);
+      padding: 3px 5px 3px 6px;
+      border-left: 2px solid var(--destructive);
+      border-radius: 0 6px 6px 0;
+      background: color-mix(in oklab, var(--destructive) 6%, transparent);
+      color: var(--destructive);
+    }
+
+    .old-phase + .old-phase {
+      border-top: 1px solid color-mix(in oklab, var(--border) 35%, transparent);
+    }
+
+    .old-phase-head {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      padding: 6px var(--qf-detail-pad);
+      border: 0;
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
+      background: var(--background);
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .old-phase-dot {
+      width: 5px; height: 5px; border-radius: 999px; flex: none;
+      background: color-mix(in oklab, var(--border) 90%, transparent);
+    }
+    .old-phase-dot[data-tone="done"] { background: color-mix(in oklab, var(--workflow-done) 70%, transparent); }
+    .old-phase-dot[data-tone="running"] { background: var(--ring); animation: pulse-dot 1.6s var(--qf-ease-out) infinite; }
+    .old-phase-dot[data-tone="error"] { background: var(--destructive); }
+
+    .old-phase-idx {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+    }
+    .old-phase-name {
+      font-size: 12.2px;
+      font-weight: 500;
+      color: color-mix(in oklab, var(--foreground) 86%, transparent);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .old-phase-cnt {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: color-mix(in oklab, var(--muted-foreground) 62%, transparent);
+    }
+    .old-phase-chev { margin-left: auto; color: var(--muted-foreground); opacity: 0.7; }
+
+    .old-phase-body {
+      padding: 0 0 8px;
+    }
+
+    .old-agent-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 22px;
+      padding: 0 var(--qf-detail-pad);
+      color: color-mix(in oklab, var(--muted-foreground) 90%, transparent);
+      font-size: 12.2px;
+    }
+    .old-agent-meta {
+      flex: 1 1 auto;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+    }
+    .old-parallel-tag {
+      padding: 0 5px;
+      height: 15px;
+      line-height: 13px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in oklab, var(--ring) 30%, transparent);
+      background: color-mix(in oklab, var(--ring) 9%, transparent);
+      color: color-mix(in oklab, var(--ring) 72%, var(--foreground));
+      font-family: var(--font-mono);
+      font-size: 9px;
+    }
+    .old-tool-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 22px;
+      padding: 0 var(--qf-detail-pad) 0 calc(var(--qf-detail-pad) + 18px);
+      color: var(--muted-foreground);
+      font-size: 11.5px;
+    }
+    .old-tool-row::before {
+      content: "";
+      position: absolute;
+      left: calc(var(--qf-detail-pad) + 7px);
+      top: 0; bottom: 0; width: 1px;
+      background: color-mix(in oklab, var(--border) 75%, transparent);
+    }
+    .old-tool-row::after {
+      content: "";
+      position: absolute;
+      left: calc(var(--qf-detail-pad) + 7px);
+      top: 11px; width: 11px; height: 1px;
+      background: color-mix(in oklab, var(--border) 75%, transparent);
+    }
+    .old-tool-row:last-child::before { bottom: calc(100% - 11px); }
+
+    .old-logs-head {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      margin: 2px var(--qf-detail-pad) 4px;
+      font-size: 10px;
+      color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+    }
+    .old-logs-flag {
+      width: 4px; height: 4px; border-radius: 999px; background: var(--destructive);
+    }
+
+    .old-foot {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 8px var(--qf-detail-pad);
+      border-top: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
+    }
+    .old-foot-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 24px; padding: 0 7px; border-radius: 6px;
+      font-size: 10.5px; color: var(--muted-foreground);
+    }
+    .old-foot-btn.is-open {
+      background: color-mix(in oklab, var(--muted) 52%, transparent);
+      color: var(--foreground);
+    }
+    .old-sheet {
+      flex: 0 0 auto;
+      height: 195px;
+      overflow: auto;
+      padding: 8px var(--qf-detail-pad) 12px;
+      border-top: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+    }
+    .old-sheet-meta {
+      margin-bottom: 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+    }
+    .old-code {
+      margin: 0;
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--qf-surface-subtle);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.55;
+      color: color-mix(in oklab, var(--foreground) 84%, transparent);
+      overflow-x: auto;
+    }
+
+    /* ================================================================
+       重设计方案（QuickForge 轻盈、克制、一致、清晰、工具感）
+       ================================================================ */
+    .wf {
+      --wf-px: 16px;
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      font-size: 12.5px;
+      color: var(--foreground);
+    }
+
+    /* 1. 概览区 */
+    .wf-overview {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px var(--wf-px) 11px;
+      border-bottom: 1px solid var(--divider);
+      background: var(--background);
+    }
+
+    .wf-ov-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .wf-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 22px;
+      padding: 0 8px 0 7px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+
+    .wf-status-pill i {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: currentColor;
+      flex: 0 0 auto;
+    }
+
+    .wf-status-pill[data-tone="running"] {
+      color: var(--workflow-running);
+      background: color-mix(in oklab, var(--workflow-running) 11%, transparent);
+    }
+    .wf-status-pill[data-tone="running"] i {
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--workflow-running) 18%, transparent);
+      animation: breathe-dot 1.8s var(--qf-ease-out) infinite;
+    }
+
+    .wf-status-pill[data-tone="done"] {
+      color: var(--workflow-done);
+      background: color-mix(in oklab, var(--workflow-done) 11%, transparent);
+    }
+
+    .wf-status-pill[data-tone="error"] {
+      color: var(--destructive);
+      background: color-mix(in oklab, var(--destructive) 10%, transparent);
+    }
+
+    .wf-ov-progress {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      color: var(--muted-foreground);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wf-ov-bar {
+      width: 56px;
+      height: 4px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--foreground) 9%, transparent);
+      overflow: hidden;
+      flex: 0 0 auto;
+    }
+    .wf-ov-bar > span {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--workflow-running);
+      transition: width var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .wf-ov-bar[data-tone="done"] > span { background: var(--workflow-done); }
+    .wf-ov-bar[data-tone="error"] > span { background: var(--destructive); }
+
+    .wf-ov-right {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    .wf-total-duration {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: color-mix(in oklab, var(--foreground) 78%, transparent);
+    }
+
+    .wf-ov-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+
+    .wf-ov-counts {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wf-dot-sep {
+      opacity: 0.4;
+      user-select: none;
+    }
+
+    .wf-metric-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 19px;
+      padding: 0 6px;
+      border-radius: 5px;
+      background: var(--qf-surface-subtle);
+      color: color-mix(in oklab, var(--foreground) 68%, transparent);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .wf-metric-chip.is-saved {
+      color: var(--workflow-done);
+      background: color-mix(in oklab, var(--workflow-done) 9%, transparent);
+    }
+
+    .wf-fail-jump {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      padding: 0 7px;
+      border: 1px solid color-mix(in oklab, var(--destructive) 28%, transparent);
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--destructive) 7%, transparent);
+      color: var(--destructive);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out), border-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-fail-jump:hover {
+      background: color-mix(in oklab, var(--destructive) 14%, transparent);
+      border-color: color-mix(in oklab, var(--destructive) 45%, transparent);
+    }
+    .wf-fail-jump:active { transform: scale(0.97); }
+
+    /* 2. 主滚动区 */
+    .wf-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-bottom: 16px;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklab, var(--foreground) 16%, transparent) transparent;
+    }
+
+    /* 错误横幅：折叠态单行可见摘要 + 展开看堆栈 */
+    .wf-error-banner {
+      margin: 10px var(--wf-px) 4px;
+      border: 1px solid color-mix(in oklab, var(--destructive) 24%, transparent);
+      border-left: 2.5px solid var(--destructive);
+      border-radius: 8px;
+      background: color-mix(in oklab, var(--destructive) 5.5%, transparent);
+      overflow: hidden;
+    }
+
+    .wf-error-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      min-height: 32px;
+      padding: 5px 8px 5px 9px;
+      border: 0;
+      background: transparent;
+      color: var(--destructive);
+      font: inherit;
+      font-size: 11.5px;
+      text-align: left;
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-error-head:hover {
+      background: color-mix(in oklab, var(--destructive) 6%, transparent);
+    }
+
+    .wf-error-summary {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+
+    .wf-error-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .wf-mini-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 20px;
+      padding: 0 6px;
+      border: 1px solid color-mix(in oklab, var(--destructive) 32%, transparent);
+      border-radius: 5px;
+      background: color-mix(in oklab, var(--background) 85%, transparent);
+      color: var(--destructive);
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-mini-btn:hover {
+      background: color-mix(in oklab, var(--destructive) 12%, var(--background));
+    }
+
+    .wf-error-body {
+      display: none;
+      padding: 0 10px 9px 28px;
+      border-top: 1px solid color-mix(in oklab, var(--destructive) 14%, transparent);
+    }
+    .wf-error-banner[data-open="true"] .wf-error-body {
+      display: block;
+    }
+    .wf-error-banner[data-open="true"] .wf-error-chev {
+      transform: rotate(90deg);
+    }
+
+    .wf-error-pre {
+      margin: 7px 0 0;
+      max-height: 150px;
+      overflow: auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.55;
+      color: color-mix(in oklab, var(--destructive) 88%, var(--foreground));
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    /* 3. 阶段小节 */
+    .wf-phase + .wf-phase {
+      border-top: 1px solid var(--divider);
+    }
+
+    .wf-phase-head {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 8px var(--wf-px);
+      border: 0;
+      background: color-mix(in oklab, var(--background) 92%, transparent);
+      backdrop-filter: blur(8px);
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-phase-head:hover {
+      background: color-mix(in oklab, var(--muted) 50%, var(--background));
+    }
+
+    /* 序号与状态合一的轻徽标 */
+    .wf-phase-num {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      background: var(--qf-surface-subtle);
+      color: var(--muted-foreground);
+    }
+    .wf-phase-num[data-tone="done"] {
+      background: color-mix(in oklab, var(--workflow-done) 12%, transparent);
+      color: var(--workflow-done);
+    }
+    .wf-phase-num[data-tone="running"] {
+      background: color-mix(in oklab, var(--workflow-running) 13%, transparent);
+      color: var(--workflow-running);
+    }
+    .wf-phase-num[data-tone="error"] {
+      background: color-mix(in oklab, var(--destructive) 12%, transparent);
+      color: var(--destructive);
+    }
+
+    .wf-phase-title {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: color-mix(in oklab, var(--foreground) 90%, transparent);
+    }
+    .wf-phase[data-tone="pending"] .wf-phase-title {
+      color: var(--muted-foreground);
+      font-weight: 500;
+    }
+
+    .wf-phase-right {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+    }
+
+    .wf-phase-badge {
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--qf-surface-subtle);
+      color: var(--muted-foreground);
+    }
+    .wf-phase-badge.is-err {
+      background: color-mix(in oklab, var(--destructive) 10%, transparent);
+      color: var(--destructive);
+      font-weight: 500;
+    }
+
+    .wf-chev {
+      display: inline-flex;
+      color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
+      transition: transform 160ms var(--qf-ease-out);
+    }
+    .wf-phase:not([data-collapsed="true"]) .wf-phase-head .wf-chev {
+      transform: rotate(90deg);
+    }
+
+    .wf-phase-body {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 2px var(--wf-px) 10px;
+    }
+    .wf-phase[data-collapsed="true"] .wf-phase-body {
+      display: none;
+    }
+
+    /* 并行分组：极轻左轨 + 微标题，绝不画重卡片/甘特条 */
+    .wf-parallel-group {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin: 2px 0;
+      padding: 3px 0 3px 10px;
+      border-left: 2px solid color-mix(in oklab, var(--workflow-running) 32%, var(--border));
+      border-radius: 0 6px 6px 0;
+    }
+    .wf-parallel-group[data-done="true"] {
+      border-left-color: color-mix(in oklab, var(--border) 95%, transparent);
+    }
+
+    .wf-parallel-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 6px 2px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
+      user-select: none;
+    }
+    .wf-parallel-label svg {
+      opacity: 0.75;
+    }
+
+    /* 4. Agent 步骤行 */
+    .wf-step {
+      position: relative;
+      border-radius: 7px;
+      scroll-margin-top: 44px;
+    }
+
+    .wf-agent-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 30px;
+      padding: 4px 6px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-agent-btn:hover {
+      background: var(--qf-hover-bg);
+    }
+    .wf-agent-btn:active { transform: scale(0.995); }
+    .wf-agent-btn:disabled {
+      cursor: default;
+      opacity: 0.58;
+    }
+    .wf-agent-btn:disabled:hover { background: transparent; }
+
+    .wf-step-icon {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
+    }
+    .wf-step[data-tone="error"] > .wf-agent-btn .wf-step-icon {
+      color: var(--destructive);
+    }
+
+    .wf-agent-main {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .wf-agent-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: color-mix(in oklab, var(--foreground) 88%, transparent);
+    }
+
+    .wf-agent-profile {
+      flex: 0 0 auto;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+    }
+
+    /* 运行中文字流光（严格遵循 DESIGN_LANGUAGE.md L174-175：200% → -200%） */
+    .wf-shimmer {
+      background: linear-gradient(
+        90deg,
+        color-mix(in oklab, var(--foreground) 68%, transparent) 0%,
+        color-mix(in oklab, var(--foreground) 68%, transparent) 38%,
+        var(--foreground) 50%,
+        color-mix(in oklab, var(--foreground) 68%, transparent) 62%,
+        color-mix(in oklab, var(--foreground) 68%, transparent) 100%
+      );
+      background-size: 200% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: qf-shimmer 2.1s ease-in-out infinite;
+    }
+
+    .wf-agent-right {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-left: auto;
+    }
+
+    .wf-mini-tag {
+      padding: 0 5px;
+      height: 16px;
+      line-height: 16px;
+      border-radius: 4px;
+      background: var(--qf-surface-subtle);
+      color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      white-space: nowrap;
+    }
+    .wf-mini-tag.is-schema {
+      color: var(--workflow-done);
+      background: color-mix(in oklab, var(--workflow-done) 10%, transparent);
+    }
+
+    .wf-step-dur {
+      min-width: 36px;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+    }
+
+    .wf-status-ico {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+    }
+    .wf-status-ico.is-done { color: var(--workflow-done); }
+    .wf-status-ico.is-error { color: var(--destructive); }
+    .wf-status-ico.is-running { color: var(--workflow-running); }
+    .wf-status-ico.is-queued { color: color-mix(in oklab, var(--muted-foreground) 50%, transparent); }
+
+    /* 整行可点：外链图标默认隐藏，hover/focus 时轻盈浮现 */
+    .wf-open-hint {
+      flex: 0 0 auto;
+      display: inline-flex;
+      width: 12px;
+      color: var(--muted-foreground);
+      opacity: 0;
+      transform: translateX(-2px);
+      transition: opacity var(--qf-dur-fast) var(--qf-ease-out), transform var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-agent-btn:hover .wf-open-hint,
+    .wf-agent-btn:focus-visible .wf-open-hint {
+      opacity: 0.85;
+      transform: translateX(0);
+    }
+
+    /* Agent 失败内联一行摘要 */
+    .wf-agent-err-line {
+      margin: -1px 6px 4px 30px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: color-mix(in oklab, var(--destructive) 88%, var(--foreground));
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* 5. 工具区：左缩进 + 单条 1px 柔和连接线（去掉直角横刺） */
+    .wf-tools-owned {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      margin: 1px 0 4px 14px;
+      padding-left: 12px;
+      border-left: 1px solid var(--divider);
+    }
+
+    .wf-tool-item {
+      border-radius: 6px;
+    }
+
+    .wf-tool-summary {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      min-height: 26px;
+      padding: 3px 6px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted-foreground);
+      font: inherit;
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+      list-style: none;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out), color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-tool-summary::-webkit-details-marker { display: none; }
+    .wf-tool-summary:hover {
+      background: var(--qf-hover-bg);
+      color: var(--foreground);
+    }
+
+    .wf-tool-name {
+      font-weight: 500;
+      color: color-mix(in oklab, var(--foreground) 78%, transparent);
+      white-space: nowrap;
+    }
+
+    .wf-tool-arg {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+    }
+
+    .wf-tool-body {
+      margin: 3px 6px 6px 23px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: color-mix(in oklab, var(--background) 60%, var(--muted));
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: color-mix(in oklab, var(--foreground) 82%, transparent);
+      white-space: pre-wrap;
+      overflow-x: auto;
+    }
+    .wf-tool-body.is-err {
+      border-color: color-mix(in oklab, var(--destructive) 30%, var(--border));
+      background: color-mix(in oklab, var(--destructive) 5%, var(--background));
+      color: var(--destructive);
+    }
+
+    /* 6. 阶段日志 */
+    .wf-logs {
+      margin-top: 4px;
+    }
+
+    .wf-logs-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      height: 26px;
+      padding: 0 6px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
+      font: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out), color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-logs-head:hover {
+      background: var(--qf-hover-bg);
+      color: var(--foreground);
+    }
+
+    .wf-logs-count {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: color-mix(in oklab, var(--muted-foreground) 68%, transparent);
+    }
+
+    .wf-logs-err-pill {
+      padding: 0 5px;
+      height: 15px;
+      line-height: 15px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--destructive) 11%, transparent);
+      color: var(--destructive);
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .wf-logs-head .wf-chev { margin-left: auto; }
+    .wf-logs[data-open="true"] .wf-logs-head .wf-chev { transform: rotate(90deg); }
+
+    .wf-logs-list {
+      display: none;
+      list-style: none;
+      margin: 3px 0 2px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: color-mix(in oklab, var(--muted) 42%, transparent);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.6;
+      color: color-mix(in oklab, var(--muted-foreground) 92%, transparent);
+    }
+    .wf-logs[data-open="true"] .wf-logs-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .wf-logs-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .wf-logs-list time {
+      flex: 0 0 38px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: color-mix(in oklab, var(--muted-foreground) 58%, transparent);
+    }
+    .wf-logs-list li[data-level="error"] {
+      color: var(--destructive);
+    }
+
+    /* 7. 底部产物/脚本抽屉（默认收起，不挤占阶段区） */
+    .wf-drawer {
+      flex: 0 0 auto;
+      display: none;
+      flex-direction: column;
+      max-height: 44%;
+      border-top: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--background) 96%, var(--muted));
+      animation: drawer-in var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .wf-drawer[data-open="true"] { display: flex; }
+
+    .wf-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px var(--wf-px);
+      border-bottom: 1px solid var(--divider);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--foreground);
+    }
+
+    .wf-drawer-meta {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 400;
+      color: var(--muted-foreground);
+    }
+
+    .wf-drawer-body {
+      overflow: auto;
+      padding: 10px var(--wf-px) 12px;
+    }
+
+    .wf-code {
+      margin: 0;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--background);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.58;
+      color: color-mix(in oklab, var(--foreground) 88%, transparent);
+      overflow-x: auto;
+    }
+
+    .wf-foot {
+      position: relative;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px var(--wf-px);
+      border-top: 1px solid var(--divider);
+      background: var(--background);
+    }
+
+    .wf-foot-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--qf-surface-subtle);
+    }
+
+    .wf-foot-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 9px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted-foreground);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out), color var(--qf-dur-fast) var(--qf-ease-out), border-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-foot-btn:hover { color: var(--foreground); }
+    .wf-foot-btn:active { transform: scale(0.97); }
+    .wf-foot-btn[aria-expanded="true"] {
+      background: var(--background);
+      color: var(--foreground);
+      border-color: color-mix(in oklab, var(--border) 85%, transparent);
+    }
+
+    .wf-ready-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--workflow-done);
+    }
+
+    .wf-budget-wrap {
+      position: relative;
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .wf-budget-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 7px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: color-mix(in oklab, var(--muted-foreground) 84%, transparent);
+      font: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background var(--qf-dur-fast) var(--qf-ease-out), color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .wf-budget-trigger:hover {
+      background: var(--qf-hover-bg);
+      color: var(--foreground);
+    }
+
+    .wf-budget-pop {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 8px);
+      z-index: 20;
+      width: 240px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--popover);
+      box-shadow: var(--qf-shadow);
+      font-size: 11.5px;
+      display: none;
+      animation: pop-in var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .wf-budget-pop[data-open="true"] { display: block; }
+    .wf-budget-pop h4 {
+      margin: 0 0 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--foreground);
+    }
+    .wf-budget-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 0;
+      color: var(--muted-foreground);
+      font-variant-numeric: tabular-nums;
+    }
+    .wf-budget-row strong {
+      font-family: var(--font-mono);
+      font-weight: 500;
+      color: var(--foreground);
+    }
+
+    /* 定位闪烁 */
+    .wf-step.is-flash {
+      animation: step-flash 1.6s var(--qf-ease-out) 1;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(8px);
+      padding: 7px 14px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--popover);
+      color: var(--foreground);
+      box-shadow: var(--qf-shadow);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--qf-dur-base) var(--qf-ease-out), transform var(--qf-dur-base) var(--qf-ease-out);
+      z-index: 60;
+    }
+    .toast.is-show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ── 底部评审要点卡片 ─────────────────────────────────────── */
+    .notes-section {
+      max-width: 960px;
+      margin: 32px auto 0;
+      padding: 18px 22px;
+      border: 1px solid var(--divider);
+      border-radius: 12px;
+      background: var(--background);
+    }
+    .notes-section h2 {
+      margin: 0 0 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .notes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px 20px;
+    }
+    .note-item h3 {
+      margin: 0 0 3px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--foreground);
+    }
+    .note-item p {
+      margin: 0;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--muted-foreground);
+    }
+
+    /* ── 动画 ───────────────────────────────────────────────────── */
+    @keyframes qf-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    @keyframes breathe-dot {
+      0%, 100% { box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--workflow-running) 20%, transparent); }
+      50% { box-shadow: 0 0 0 5px color-mix(in oklab, var(--workflow-running) 5%, transparent); }
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes step-flash {
+      0%, 100% { box-shadow: inset 0 0 0 1.5px transparent; background: transparent; }
+      20%, 60% {
+        box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--destructive) 65%, transparent);
+        background: color-mix(in oklab, var(--destructive) 7%, transparent);
+      }
+    }
+    @keyframes drawer-in {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pop-in {
+      from { opacity: 0; transform: translateY(4px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .wf-shimmer { animation: none; background: none; color: var(--foreground); }
+      .wf-status-pill[data-tone="running"] i,
+      .old-phase-dot[data-tone="running"],
+      .spin,
+      .wf-step.is-flash,
+      .wf-drawer,
+      .wf-budget-pop { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="review-bar">
+    <div class="review-brand">
+      <h1 class="review-title">Workflow 详情页 UI 评审与重设计</h1>
+      <span class="review-badge">遵循 DESIGN_LANGUAGE.md</span>
+    </div>
+
+    <div class="review-controls">
+      <div class="seg" role="group" aria-label="视图模式">
+        <button type="button" data-mode="compare" aria-pressed="true">现状 vs 重设计</button>
+        <button type="button" data-mode="focus" aria-pressed="false">仅看重设计</button>
+      </div>
+
+      <div class="seg" role="group" aria-label="运行状态场景">
+        <button type="button" data-scene="running" aria-pressed="true">运行中</button>
+        <button type="button" data-scene="error" aria-pressed="false">含失败步骤</button>
+        <button type="button" data-scene="done" aria-pressed="false">已完成</button>
+      </div>
+
+      <div class="seg" role="group" aria-label="面板宽度">
+        <button type="button" data-width="380" aria-pressed="false">窄 380</button>
+        <button type="button" data-width="460" aria-pressed="true">标准 460</button>
+        <button type="button" data-width="580" aria-pressed="false">宽 580</button>
+      </div>
+
+      <button type="button" class="theme-btn" id="themeToggle">切换深色</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="stage-grid">
+      <!-- 左侧：现状 -->
+      <section class="column" id="colCurrent">
+        <div class="column-caption">
+          <div class="column-caption-left">
+            <span class="cap-tag is-old">现状 Current</span>
+            <span class="cap-desc">默认脚本占 40% 高度 · 缺少单步耗时 · 右侧未对齐</span>
+          </div>
+        </div>
+        <div class="inspector-frame">
+          <div class="inspector-header">
+            <div class="inspector-tabs">
+              <div class="inspector-tab">文件</div>
+              <div class="inspector-tab is-active">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4M17.5 10v4"/></svg>
+                <span>Workflow 运行</span>
+                <span class="inspector-tab-close">×</span>
+              </div>
+            </div>
+            <div class="inspector-header-actions">
+              <span class="icon-ghost" aria-hidden="true">+</span>
+              <span class="icon-ghost" aria-hidden="true">⤢</span>
+            </div>
+          </div>
+          <div id="mountOld" style="display:flex;flex:1;min-height:0;"></div>
+        </div>
+      </section>
+
+      <!-- 右侧：重设计方案 -->
+      <section class="column" id="colNew">
+        <div class="column-caption">
+          <div class="column-caption-left">
+            <span class="cap-tag is-new">重设计 Proposed</span>
+            <span class="cap-desc">可点击全部交互：阶段折叠、工具展开、定位失败、结果/脚本抽屉</span>
+          </div>
+        </div>
+        <div class="inspector-frame">
+          <div class="inspector-header">
+            <div class="inspector-tabs">
+              <div class="inspector-tab">文件</div>
+              <div class="inspector-tab is-active">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4M17.5 10v4"/></svg>
+                <span>Workflow 运行</span>
+                <span class="inspector-tab-close">×</span>
+              </div>
+            </div>
+            <div class="inspector-header-actions">
+              <button type="button" class="icon-ghost" title="新建标签">+</button>
+              <button type="button" class="icon-ghost" title="全屏">⤢</button>
+            </div>
+          </div>
+          <div id="mountNew" style="display:flex;flex:1;min-height:0;"></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="notes-section">
+      <h2>核心视觉与交互改造点（均复用现有数据模型，无新增后端字段）</h2>
+      <div class="notes-grid">
+        <div class="note-item">
+          <h3>1. 释放首屏空间：底部抽屉默认收起</h3>
+          <p>现状一打开就把「编排脚本」展开占掉底部 40% 高度。改为默认收起、结果优先高亮提示，点击底部 segmented 按钮再优雅展开，并附复制与关闭按钮。</p>
+        </div>
+        <div class="note-item">
+          <h3>2. 补齐视图模型已算好的高价值数据</h3>
+          <p>阶段头补齐阶段耗时（<code>workflowPhaseSpan</code>）；Agent 行右侧统一右对齐展示单步耗时、工具调用数、Schema 校验标与状态图标，一眼定位慢节点。</p>
+        </div>
+        <div class="note-item">
+          <h3>3. 并行组范围清晰，但不画重框或甘特图</h3>
+          <p>用一条 2px 轻左轨把同批并行的 Agent 串联起来并附 1 行极轻组标，替代现状只挂在首行的孤立 <code>并行×3</code> 胶囊，一眼看懂谁和谁并发。</p>
+        </div>
+        <div class="note-item">
+          <h3>4. 错误横幅与失败步骤可读性升级</h3>
+          <p>运行级错误折叠态不再只放一个孤零零的 <code>⚠</code> 图标，而是展示单行截断摘要 + 一键定位 + 展开堆栈；失败 Agent 行下方附单行红字原因。</p>
+        </div>
+        <div class="note-item">
+          <h3>5. 对齐 QuickForge 设计语言细节</h3>
+          <p>主分割线统一 60% 强度；运行中步骤采用自左向右文字流光（shimmer）；外链箭头改为 hover 浮现；工具连接线去掉生硬直角横刺；配额预算收进底栏 <code>?</code> 浮层。</p>
+        </div>
+        <div class="note-item">
+          <h3>6. 呼吸感与右对齐视觉轴</h3>
+          <p>修复阶段体 <code>padding-top: 0</code> 贴线与 Agent 行 22px 干瘪问题，扩充至 30px 舒适行高；所有状态图标与耗时沿右侧形成笔直视觉轴。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const ICONS = {
+      bot: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3" r="1"/><path d="M9 13v2M15 13v2"/></svg>`,
+      tool: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+      terminal: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+      search: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+      check: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+      spinner: `<svg class="spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
+      error: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
+      queued: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7" stroke-dasharray="3 3"/></svg>`,
+      chev: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`,
+      ext: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
+      parallel: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 4v16M12 4v16M18 4v16"/></svg>`,
+      logs: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
+      warn: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+      braces: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>`,
+      output: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+      fold: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 15 12 20 17 15"/><polyline points="7 9 12 4 17 9"/></svg>`,
+      copy: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+      close: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+      help: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`
+    };
+
+    const SCRIPT_SAMPLE = `phase("代码库并行摸底");
+const [frontend, backend, tests] = await parallel([
+  () => agent("扫描前端工作区组件与样式契约", { profile: "explore", label: "前端组件扫描", schema: auditSchema }),
+  () => agent("排查 workflow runner 并发与状态机", { profile: "explore", label: "后端编排排查", schema: auditSchema }),
+  () => agent("核对前端契约测试覆盖范围", { profile: "explore", label: "测试覆盖核查" }),
+]);
+
+phase("定向修复与验证");
+const fix = await agent("按摸底报告实施 UI 与样式收敛", { label: "应用样式改造", context: JSON.stringify({ frontend, backend }) });
+await tool("run_command", { command: "npm run test -- workflow-renderer" });
+return { summary: fix, verified: true };`;
+
+    const RESULT_SAMPLE = `{
+  "verified": true,
+  "changedFiles": [
+    "src/components/workspace/WorkflowRunDetailContent.tsx",
+    "src/styles/workspace/workflow-detail.css"
+  ],
+  "metrics": {
+    "testsPassed": 42,
+    "lintErrors": 0,
+    "savedMs": 18200
+  }
+}`;
+
+    const SCENES = {
+      running: {
+        status: "running",
+        statusText: "运行中",
+        duration: "14.6s",
+        doneSteps: 4,
+        totalSteps: 7,
+        agentsCount: 5,
+        toolsCount: 2,
+        peakConcurrency: 3,
+        saved: "11.4s",
+        failedCount: 0,
+        error: "",
+        resultPreview: "",
+        budget: { agents: "5 / 24", tools: "2 / 64", concurrency: "4", timeout: "60m" },
+        phases: [
+          {
+            title: "代码库并行摸底",
+            tone: "done",
+            duration: "6.8s",
+            steps: [
+              {
+                parallelGroup: true,
+                done: true,
+                items: [
+                  { kind: "agent", id: "a1", label: "前端组件扫描", profile: "explore", status: "done", duration: "5.2s", toolCalls: 4, schema: true },
+                  { kind: "agent", id: "a2", label: "后端编排排查", profile: "explore", status: "done", duration: "6.8s", toolCalls: 6, schema: true },
+                  { kind: "agent", id: "a3", label: "测试覆盖核查", profile: "explore", status: "done", duration: "4.1s", toolCalls: 3, schema: false },
+                ]
+              }
+            ],
+            logs: [
+              { at: "0.0s", level: "info", msg: "启动 3 路 explore 并行扫描（concurrency=4）" },
+              { at: "6.8s", level: "info", msg: "3 份摸底报告全部完成，其中 2 份通过 JSON Schema 校验" }
+            ]
+          },
+          {
+            title: "定向修复与验证",
+            tone: "running",
+            duration: "7.8s",
+            steps: [
+              {
+                kind: "agent", id: "a4", label: "应用样式改造与布局收敛", profile: "general", status: "running", duration: "6.4s", toolCalls: 3,
+                ownedTools: [
+                  { id: "t1", name: "grep_files", icon: "search", arg: "quickforge-workflow-detail · src/styles", status: "done", duration: "0.3s", detail: "命中 24 处选择器定义，位于 src/styles/workspace/workflow-detail.css" },
+                  { id: "t2", name: "run_command", icon: "terminal", arg: "npm run test -- workflow-renderer", status: "running", duration: "1.1s", detail: "Running vitest: tests/frontend/workflow-renderer.detail.test.ts ..." }
+                ]
+              }
+            ],
+            logs: [
+              { at: "6.9s", level: "info", msg: "进入修复阶段，注入摸底上下文 (14.2 KB)" }
+            ]
+          },
+          {
+            title: "回归验收与汇总",
+            tone: "pending",
+            duration: "",
+            steps: [
+              { kind: "agent", id: "a5", label: "生成变更摘要与验收清单", profile: "general", status: "queued", duration: "", toolCalls: 0 }
+            ],
+            logs: []
+          }
+        ]
+      },
+
+      error: {
+        status: "error",
+        statusText: "运行失败",
+        duration: "19.3s",
+        doneSteps: 4,
+        totalSteps: 6,
+        agentsCount: 4,
+        toolsCount: 2,
+        peakConcurrency: 3,
+        saved: "9.6s",
+        failedCount: 2,
+        error: "WORKFLOW_FAILED: 阶段「定向修复与验证」测试命令返回非零退出码 (exit code 1)\n  at runWorkflowTool (server/agent-workflow-tools.mjs:142:11)\n  at Stage 2 · vitest: Expected '.quickforge-workflow-detail-phase-head' border opacity to match contract.",
+        resultPreview: "",
+        budget: { agents: "4 / 24", tools: "2 / 64", concurrency: "4", timeout: "60m" },
+        phases: [
+          {
+            title: "代码库并行摸底",
+            tone: "done",
+            duration: "6.2s",
+            collapsedDefault: true,
+            steps: [
+              {
+                parallelGroup: true,
+                done: true,
+                items: [
+                  { kind: "agent", id: "e-a1", label: "前端组件扫描", profile: "explore", status: "done", duration: "4.9s", toolCalls: 4, schema: true },
+                  { kind: "agent", id: "e-a2", label: "后端编排排查", profile: "explore", status: "done", duration: "6.2s", toolCalls: 5, schema: true },
+                  { kind: "agent", id: "e-a3", label: "测试覆盖核查", profile: "explore", status: "done", duration: "3.8s", toolCalls: 2, schema: false },
+                ]
+              }
+            ],
+            logs: [
+              { at: "6.2s", level: "info", msg: "摸底完成，耗时 6.2s" }
+            ]
+          },
+          {
+            title: "定向修复与验证",
+            tone: "error",
+            duration: "13.1s",
+            collapsedDefault: false,
+            steps: [
+              {
+                kind: "agent", id: "e-a4", label: "应用样式改造与布局收敛", profile: "general", status: "error", duration: "10.8s", toolCalls: 5,
+                errorText: "JSON Schema 校验失败：缺少必填字段 changedFiles",
+                ownedTools: [
+                  { id: "e-t1", name: "edit_file", icon: "tool", arg: "src/styles/workspace/workflow-detail.css", status: "done", duration: "0.2s", detail: "已更新 3 处样式规则（+42 / -18 行）" },
+                  { id: "e-t2", name: "run_command", icon: "terminal", arg: "npm run test -- workflow-renderer", status: "error", duration: "2.1s", detail: "FAIL tests/frontend/workflow-renderer.contracts.test.ts\nAssertionError: expected selector contract to match." }
+                ]
+              }
+            ],
+            logs: [
+              { at: "6.4s", level: "info", msg: "开始应用样式改造" },
+              { at: "17.2s", level: "error", msg: "Agent「应用样式改造与布局收敛」输出未通过 schema 校验" },
+              { at: "19.3s", level: "error", msg: "工具 run_command 执行失败 (exit 1)，终止工作流" }
+            ]
+          }
+        ]
+      },
+
+      done: {
+        status: "done",
+        statusText: "已完成",
+        duration: "21.8s",
+        doneSteps: 7,
+        totalSteps: 7,
+        agentsCount: 5,
+        toolsCount: 2,
+        peakConcurrency: 3,
+        saved: "18.2s",
+        failedCount: 0,
+        error: "",
+        resultPreview: RESULT_SAMPLE,
+        budget: { agents: "5 / 24", tools: "2 / 64", concurrency: "4", timeout: "60m" },
+        phases: [
+          {
+            title: "代码库并行摸底",
+            tone: "done",
+            duration: "6.8s",
+            steps: [
+              {
+                parallelGroup: true,
+                done: true,
+                items: [
+                  { kind: "agent", id: "d-a1", label: "前端组件扫描", profile: "explore", status: "done", duration: "5.2s", toolCalls: 4, schema: true },
+                  { kind: "agent", id: "d-a2", label: "后端编排排查", profile: "explore", status: "done", duration: "6.8s", toolCalls: 6, schema: true },
+                  { kind: "agent", id: "d-a3", label: "测试覆盖核查", profile: "explore", status: "done", duration: "4.1s", toolCalls: 3, schema: false },
+                ]
+              }
+            ],
+            logs: [
+              { at: "0.0s", level: "info", msg: "启动 3 路 explore 并行扫描" },
+              { at: "6.8s", level: "info", msg: "全部完成，比串行节省 9.3s" }
+            ]
+          },
+          {
+            title: "定向修复与验证",
+            tone: "done",
+            duration: "11.4s",
+            steps: [
+              {
+                kind: "agent", id: "d-a4", label: "应用样式改造与布局收敛", profile: "general", status: "done", duration: "9.2s", toolCalls: 6, schema: true,
+                ownedTools: [
+                  { id: "d-t1", name: "edit_file", icon: "tool", arg: "src/components/workspace/WorkflowRunDetailContent.tsx", status: "done", duration: "0.1s", detail: "更新概览区、阶段头耗时、并行组轨与底部默认收起抽屉" },
+                  { id: "d-t2", name: "run_command", icon: "terminal", arg: "npm run test -- workflow-renderer", status: "done", duration: "2.1s", detail: "PASS 42/42 tests in 2.08s" }
+                ]
+              }
+            ],
+            logs: [
+              { at: "18.2s", level: "info", msg: "前端契约测试 42/42 通过" }
+            ]
+          },
+          {
+            title: "回归验收与汇总",
+            tone: "done",
+            duration: "3.6s",
+            steps: [
+              { kind: "agent", id: "d-a5", label: "生成变更摘要与验收清单", profile: "general", status: "done", duration: "3.6s", toolCalls: 1, schema: true }
+            ],
+            logs: []
+          }
+        ]
+      }
+    };
+
+    let currentScene = "running";
+    let toastTimer = null;
+
+    function showToast(text) {
+      const el = document.getElementById("toast");
+      el.textContent = text;
+      el.classList.add("is-show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("is-show"), 2000);
+    }
+
+    function statusIconHtml(status) {
+      if (status === "done") return `<span class="wf-status-ico is-done" title="已完成">${ICONS.check}</span>`;
+      if (status === "error") return `<span class="wf-status-ico is-error" title="失败">${ICONS.error}</span>`;
+      if (status === "running") return `<span class="wf-status-ico is-running" title="运行中">${ICONS.spinner}</span>`;
+      return `<span class="wf-status-ico is-queued" title="待运行">${ICONS.queued}</span>`;
+    }
+
+    function esc(str) {
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    /* ── 渲染现状（Old） ─────────────────────────────────────── */
+    function renderOld(scene) {
+      const phasesHtml = scene.phases.map((p, idx) => {
+        const flatSteps = [];
+        let stepCnt = 0;
+        for (const s of p.steps) {
+          if (s.parallelGroup) {
+            s.items.forEach((a, i) => {
+              stepCnt++;
+              flatSteps.push(`
+                <div class="old-agent-row">
+                  ${ICONS.bot}
+                  <span>${esc(a.label)}</span>
+                  <span class="old-agent-meta">· ${esc(a.profile)}</span>
+                  ${i === 0 ? `<span class="old-parallel-tag">并行×${s.items.length}</span>` : ""}
+                  ${statusIconHtml(a.status)}
+                  <span style="opacity:0.35">${ICONS.ext}</span>
+                </div>
+              `);
+            });
+          } else {
+            stepCnt++;
+            flatSteps.push(`
+              <div class="old-agent-row">
+                ${ICONS.bot}
+                <span>${esc(s.label)}</span>
+                <span class="old-agent-meta">· ${esc(s.profile)}</span>
+                ${statusIconHtml(s.status)}
+                ${s.status === "queued" ? "" : `<span style="opacity:0.35">${ICONS.ext}</span>`}
+              </div>
+            `);
+            if (s.ownedTools) {
+              s.ownedTools.forEach((t) => {
+                stepCnt++;
+                flatSteps.push(`
+                  <div class="old-tool-row">
+                    ${ICONS[t.icon] || ICONS.tool}
+                    <span>${esc(t.name)}</span>
+                    <span style="opacity:0.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${esc(t.arg)}</span>
+                    ${statusIconHtml(t.status)}
+                  </div>
+                `);
+              });
+            }
+          }
+        }
+        const hasLogErr = p.logs.some((l) => l.level === "error");
+        return `
+          <section class="old-phase">
+            <div class="old-phase-head">
+              <i class="old-phase-dot" data-tone="${p.tone}"></i>
+              <span class="old-phase-idx">${String(idx + 1).padStart(2, "0")}</span>
+              <span class="old-phase-name">${esc(p.title)}</span>
+              <span class="old-phase-cnt">${stepCnt} 步</span>
+              ${p.tone === "pending" ? `<span class="old-phase-cnt">待运行</span>` : ""}
+              <span class="old-phase-chev">${ICONS.chev}</span>
+            </div>
+            <div class="old-phase-body">
+              ${flatSteps.join("")}
+              ${p.logs.length ? `
+                <div class="old-logs-head">
+                  ${ICONS.logs}
+                  <span>运行日志</span>
+                  <span style="font-family:var(--font-mono);opacity:0.6">${p.logs.length}</span>
+                  ${hasLogErr ? `<i class="old-logs-flag"></i>` : ""}
+                  <span style="margin-left:auto;opacity:0.6">${ICONS.chev}</span>
+                </div>
+              ` : ""}
+            </div>
+          </section>
+        `;
+      }).join("");
+
+      return `
+        <div class="old-detail">
+          <div class="old-overview">
+            <div class="old-overview-row">
+              <span class="old-pill" data-tone="${scene.status}"><i></i>${scene.statusText}</span>
+              <span class="old-duration">${scene.duration}</span>
+              <span class="old-scale">${scene.agentsCount} 个智能体 · ${scene.toolsCount} 次工具调用 · ${scene.phases.length} 个阶段</span>
+            </div>
+            <div class="old-overview-row is-meta">
+              <span>并发 ${scene.peakConcurrency}</span>
+              <span>比串行快 ${scene.saved}</span>
+              ${scene.failedCount && !scene.error ? `<span class="old-failure-link"><i></i>${scene.failedCount} 个失败步骤 <span>定位</span></span>` : ""}
+            </div>
+          </div>
+
+          <div class="old-scroll">
+            ${scene.error ? `
+              <div class="old-error-collapsed" title="现状：折叠态只显示孤立的警告图标，看不到报错摘要">
+                ${ICONS.warn}
+              </div>
+            ` : ""}
+            ${phasesHtml}
+          </div>
+
+          <div class="old-foot">
+            <span class="old-foot-btn is-open">${ICONS.braces} 编排脚本</span>
+            ${scene.resultPreview ? `<span class="old-foot-btn">${ICONS.output} 执行结果</span>` : ""}
+          </div>
+          <div class="old-sheet">
+            <div class="old-sheet-meta">预算 24 智能体 · 64 工具 · 并发上限 4 · 时限 60m</div>
+            <pre class="old-code">${esc(SCRIPT_SAMPLE)}</pre>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ── 渲染重设计方案（New） ───────────────────────────────── */
+    function renderAgentRow(a) {
+      const disabled = a.status === "queued";
+      const labelCls = a.status === "running" ? "wf-agent-label wf-shimmer" : "wf-agent-label";
+      const toolsHtml = a.ownedTools && a.ownedTools.length ? `
+        <div class="wf-tools-owned">
+          ${a.ownedTools.map((t) => `
+            <details class="wf-tool-item wf-step" data-tone="${t.status}">
+              <summary class="wf-tool-summary">
+                <span class="wf-step-icon">${ICONS[t.icon] || ICONS.tool}</span>
+                <span class="wf-tool-name ${t.status === "running" ? "wf-shimmer" : ""}">${esc(t.name)}</span>
+                <span class="wf-tool-arg">${esc(t.arg)}</span>
+                <span class="wf-step-dur">${esc(t.duration)}</span>
+                ${statusIconHtml(t.status)}
+              </summary>
+              <div class="wf-tool-body ${t.status === "error" ? "is-err" : ""}">${esc(t.detail)}</div>
+            </details>
+          `).join("")}
+        </div>
+      ` : "";
+
+      return `
+        <div class="wf-step" data-kind="agent" data-tone="${a.status}">
+          <button type="button" class="wf-agent-btn" data-open-agent="${esc(a.label)}" ${disabled ? "disabled" : ""} aria-label="${esc(a.label)} · 查看子智能体运行详情">
+            <span class="wf-step-icon">${ICONS.bot}</span>
+            <span class="wf-agent-main">
+              <span class="${labelCls}">${esc(a.label)}</span>
+              ${a.profile ? `<span class="wf-agent-profile">${esc(a.profile)}</span>` : ""}
+            </span>
+            <span class="wf-agent-right">
+              ${a.schema ? `<span class="wf-mini-tag is-schema" title="已通过 JSON Schema 结构化校验">JSON</span>` : ""}
+              ${a.toolCalls > 0 ? `<span class="wf-mini-tag" title="子 Agent 内部工具调用次数">${a.toolCalls} 工具</span>` : ""}
+              <span class="wf-step-dur">${esc(a.duration || "—")}</span>
+              ${statusIconHtml(a.status)}
+              ${disabled ? `<span style="width:12px"></span>` : `<span class="wf-open-hint" aria-hidden="true">${ICONS.ext}</span>`}
+            </span>
+          </button>
+          ${a.errorText ? `<div class="wf-agent-err-line" title="${esc(a.errorText)}">${esc(a.errorText)}</div>` : ""}
+          ${toolsHtml}
+        </div>
+      `;
+    }
+
+    function renderNew(scene) {
+      const pct = Math.round((scene.doneSteps / Math.max(1, scene.totalSteps)) * 100);
+      const firstErrorLine = scene.error ? scene.error.split("\n")[0] : "";
+
+      const phasesHtml = scene.phases.map((p, idx) => {
+        const allItems = [];
+        let doneCount = 0;
+        let totalCount = 0;
+        let errCount = 0;
+
+        for (const s of p.steps) {
+          if (s.parallelGroup) {
+            for (const item of s.items) {
+              totalCount++;
+              if (item.status === "done") doneCount++;
+              if (item.status === "error") errCount++;
+            }
+          } else {
+            totalCount++;
+            if (s.status === "done") doneCount++;
+            if (s.status === "error") errCount++;
+            if (s.ownedTools) {
+              for (const t of s.ownedTools) {
+                totalCount++;
+                if (t.status === "done") doneCount++;
+                if (t.status === "error") errCount++;
+              }
+            }
+          }
+        }
+
+        const stepsHtml = p.steps.map((s) => {
+          if (s.parallelGroup) {
+            return `
+              <div class="wf-parallel-group" data-done="${s.done ? "true" : "false"}">
+                <div class="wf-parallel-label">${ICONS.parallel}<span>并行执行 · ${s.items.length} 项</span></div>
+                ${s.items.map(renderAgentRow).join("")}
+              </div>
+            `;
+          }
+          return renderAgentRow(s);
+        }).join("");
+
+        const errLogs = p.logs.filter((l) => l.level === "error").length;
+        const logsHtml = p.logs.length ? `
+          <div class="wf-logs" data-open="false">
+            <button type="button" class="wf-logs-head" data-toggle-logs aria-expanded="false">
+              ${ICONS.logs}
+              <span>运行日志</span>
+              <span class="wf-logs-count">${p.logs.length} 条</span>
+              ${errLogs ? `<span class="wf-logs-err-pill">${errLogs} 错误</span>` : ""}
+              <span class="wf-chev">${ICONS.chev}</span>
+            </button>
+            <ul class="wf-logs-list">
+              ${p.logs.map((l) => `
+                <li data-level="${l.level}">
+                  <time>+${esc(l.at)}</time>
+                  <span>${esc(l.msg)}</span>
+                </li>
+              `).join("")}
+            </ul>
+          </div>
+        ` : "";
+
+        const countText = p.tone === "running" ? `${doneCount}/${totalCount} 步` : `${totalCount} 步`;
+
+        return `
+          <section class="wf-phase" data-tone="${p.tone}" data-collapsed="${p.collapsedDefault ? "true" : "false"}">
+            <button type="button" class="wf-phase-head" data-toggle-phase aria-expanded="${!p.collapsedDefault}">
+              <span class="wf-phase-num" data-tone="${p.tone}">${String(idx + 1).padStart(2, "0")}</span>
+              <span class="wf-phase-title" title="${esc(p.title)}">${esc(p.title)}</span>
+              <span class="wf-phase-right">
+                ${errCount ? `<span class="wf-phase-badge is-err">${errCount} 失败</span>` : ""}
+                ${p.tone === "pending" ? `<span class="wf-phase-badge">待运行</span>` : `<span>${countText}</span>`}
+                ${p.duration ? `<span>${esc(p.duration)}</span>` : ""}
+                <span class="wf-chev">${ICONS.chev}</span>
+              </span>
+            </button>
+            <div class="wf-phase-body">
+              ${stepsHtml}
+              ${logsHtml}
+            </div>
+          </section>
+        `;
+      }).join("");
+
+      return `
+        <div class="wf" id="wfNewRoot">
+          <div class="wf-overview">
+            <div class="wf-ov-top">
+              <span class="wf-status-pill" data-tone="${scene.status}">
+                <i aria-hidden="true"></i>
+                ${scene.statusText}
+              </span>
+              <span class="wf-ov-progress">
+                <span class="wf-ov-bar" data-tone="${scene.status}"><span style="width:${pct}%"></span></span>
+                <span>${scene.doneSteps}/${scene.totalSteps}</span>
+              </span>
+              <span class="wf-ov-right">
+                <span class="wf-total-duration">${scene.duration}</span>
+                <button type="button" class="icon-ghost" data-toggle-all-phases title="全部收起 / 展开阶段" aria-label="全部收起或展开阶段">
+                  ${ICONS.fold}
+                </button>
+              </span>
+            </div>
+
+            <div class="wf-ov-meta">
+              <span class="wf-ov-counts">
+                <span>${scene.agentsCount} 智能体</span>
+                <span class="wf-dot-sep">·</span>
+                <span>${scene.toolsCount} 工具</span>
+                <span class="wf-dot-sep">·</span>
+                <span>${scene.phases.length} 阶段</span>
+              </span>
+              <span class="wf-metric-chip">峰值并发 ${scene.peakConcurrency}</span>
+              <span class="wf-metric-chip is-saved">省时 ${scene.saved}</span>
+              ${scene.failedCount > 0 ? `
+                <button type="button" class="wf-fail-jump" data-jump-failure>
+                  <span>${scene.failedCount} 处失败 · 定位</span>
+                </button>
+              ` : ""}
+            </div>
+          </div>
+
+          <div class="wf-scroll" id="wfNewScroll">
+            ${scene.error ? `
+              <div class="wf-error-banner" data-open="false">
+                <div class="wf-error-head" data-toggle-error role="button" tabindex="0" aria-expanded="false">
+                  <span style="display:inline-flex;flex:none">${ICONS.warn}</span>
+                  <span class="wf-error-summary" title="${esc(firstErrorLine)}">${esc(firstErrorLine)}</span>
+                  <span class="wf-error-actions">
+                    <button type="button" class="wf-mini-btn" data-jump-failure>定位失败</button>
+                    <span class="wf-chev wf-error-chev">${ICONS.chev}</span>
+                  </span>
+                </div>
+                <div class="wf-error-body">
+                  <pre class="wf-error-pre">${esc(scene.error)}</pre>
+                </div>
+              </div>
+            ` : ""}
+
+            <div class="wf-phases">${phasesHtml}</div>
+          </div>
+
+          <!-- 底部抽屉：默认收起 -->
+          <div class="wf-drawer" id="wfDrawer" data-open="false" data-kind="">
+            <div class="wf-drawer-head">
+              <div>
+                <span id="wfDrawerTitle">编排脚本</span>
+                <span class="wf-drawer-meta" id="wfDrawerMeta" style="margin-left:8px"></span>
+              </div>
+              <div style="display:flex;align-items:center;gap:2px">
+                <button type="button" class="icon-ghost" id="wfDrawerCopy" title="复制内容" aria-label="复制内容">${ICONS.copy}</button>
+                <button type="button" class="icon-ghost" id="wfDrawerClose" title="收起" aria-label="收起抽屉">${ICONS.close}</button>
+              </div>
+            </div>
+            <div class="wf-drawer-body">
+              <pre class="wf-code" id="wfDrawerCode"></pre>
+            </div>
+          </div>
+
+          <div class="wf-foot">
+            <div class="wf-foot-seg" role="group" aria-label="工作流产物与脚本">
+              ${scene.resultPreview ? `
+                <button type="button" class="wf-foot-btn" data-sheet="result" aria-expanded="false">
+                  ${ICONS.output}
+                  <span>执行结果</span>
+                  <i class="wf-ready-dot" aria-hidden="true"></i>
+                </button>
+              ` : ""}
+              <button type="button" class="wf-foot-btn" data-sheet="script" aria-expanded="false">
+                ${ICONS.braces}
+                <span>编排脚本</span>
+              </button>
+            </div>
+
+            <div class="wf-budget-wrap">
+              <button type="button" class="wf-budget-trigger" id="budgetBtn" aria-expanded="false">
+                ${ICONS.help}
+                <span>配额</span>
+              </button>
+              <div class="wf-budget-pop" id="budgetPop" data-open="false" role="dialog" aria-label="运行配额与限制">
+                <h4>工作流运行配额</h4>
+                <div class="wf-budget-row"><span>智能体调用</span><strong>${scene.budget.agents}</strong></div>
+                <div class="wf-budget-row"><span>工具调用</span><strong>${scene.budget.tools}</strong></div>
+                <div class="wf-budget-row"><span>并发上限</span><strong>${scene.budget.concurrency}</strong></div>
+                <div class="wf-budget-row"><span>总时限</span><strong>${scene.budget.timeout}</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindNewInteractions(scene) {
+      const root = document.getElementById("wfNewRoot");
+      if (!root) return;
+
+      // 阶段折叠/展开
+      root.querySelectorAll("[data-toggle-phase]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sec = btn.closest(".wf-phase");
+          const collapsed = sec.getAttribute("data-collapsed") === "true";
+          sec.setAttribute("data-collapsed", collapsed ? "false" : "true");
+          btn.setAttribute("aria-expanded", collapsed ? "true" : "false");
+        });
+      });
+
+      // 全部折叠/展开
+      const toggleAll = root.querySelector("[data-toggle-all-phases]");
+      if (toggleAll) {
+        toggleAll.addEventListener("click", () => {
+          const phases = Array.from(root.querySelectorAll(".wf-phase"));
+          const anyOpen = phases.some((p) => p.getAttribute("data-collapsed") !== "true");
+          phases.forEach((p) => {
+            p.setAttribute("data-collapsed", anyOpen ? "true" : "false");
+            p.querySelector("[data-toggle-phase]")?.setAttribute("aria-expanded", anyOpen ? "false" : "true");
+          });
+        });
+      }
+
+      // 阶段日志折叠
+      root.querySelectorAll("[data-toggle-logs]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const wrap = btn.closest(".wf-logs");
+          const open = wrap.getAttribute("data-open") === "true";
+          wrap.setAttribute("data-open", open ? "false" : "true");
+          btn.setAttribute("aria-expanded", open ? "false" : "true");
+        });
+      });
+
+      // 错误横幅展开
+      const errHead = root.querySelector("[data-toggle-error]");
+      if (errHead) {
+        errHead.addEventListener("click", (e) => {
+          if (e.target.closest("[data-jump-failure]")) return;
+          const banner = errHead.closest(".wf-error-banner");
+          const open = banner.getAttribute("data-open") === "true";
+          banner.setAttribute("data-open", open ? "false" : "true");
+          errHead.setAttribute("aria-expanded", open ? "false" : "true");
+        });
+      }
+
+      // 定位失败步骤
+      root.querySelectorAll("[data-jump-failure]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const target = root.querySelector('.wf-step[data-tone="error"]');
+          if (!target) return;
+          const phase = target.closest(".wf-phase");
+          if (phase && phase.getAttribute("data-collapsed") === "true") {
+            phase.setAttribute("data-collapsed", "false");
+            phase.querySelector("[data-toggle-phase]")?.setAttribute("aria-expanded", "true");
+          }
+          const detailTool = target.querySelector('details[data-tone="error"]');
+          if (detailTool) detailTool.open = true;
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.remove("is-flash");
+          void target.offsetWidth;
+          target.classList.add("is-flash");
+          showToast("已定位至首个失败步骤");
+        });
+      });
+
+      // 点击 Agent 打开子 Agent 详情模拟
+      root.querySelectorAll("[data-open-agent]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          showToast(`打开子智能体详情 Tab：${btn.getAttribute("data-open-agent")}`);
+        });
+      });
+
+      // 底部结果/脚本抽屉
+      const drawer = root.querySelector("#wfDrawer");
+      const drawerTitle = root.querySelector("#wfDrawerTitle");
+      const drawerMeta = root.querySelector("#wfDrawerMeta");
+      const drawerCode = root.querySelector("#wfDrawerCode");
+      const sheetBtns = Array.from(root.querySelectorAll("[data-sheet]"));
+
+      const setDrawer = (kind) => {
+        const isSame = drawer.getAttribute("data-open") === "true" && drawer.getAttribute("data-kind") === kind;
+        const nextKind = isSame || !kind ? "" : kind;
+        drawer.setAttribute("data-open", nextKind ? "true" : "false");
+        drawer.setAttribute("data-kind", nextKind);
+        sheetBtns.forEach((b) => b.setAttribute("aria-expanded", b.getAttribute("data-sheet") === nextKind ? "true" : "false"));
+        if (nextKind === "script") {
+          drawerTitle.textContent = "编排脚本";
+          drawerMeta.textContent = "JavaScript · 11 行";
+          drawerCode.textContent = SCRIPT_SAMPLE;
+        } else if (nextKind === "result") {
+          drawerTitle.textContent = "执行结果";
+          drawerMeta.textContent = "JSON · 返回值预览";
+          drawerCode.textContent = scene.resultPreview;
+        }
+      };
+
+      sheetBtns.forEach((btn) => {
+        btn.addEventListener("click", () => setDrawer(btn.getAttribute("data-sheet")));
+      });
+      root.querySelector("#wfDrawerClose")?.addEventListener("click", () => setDrawer(""));
+      root.querySelector("#wfDrawerCopy")?.addEventListener("click", () => {
+        navigator.clipboard?.writeText(drawerCode.textContent || "").catch(() => {});
+        showToast("已复制到剪贴板");
+      });
+
+      // 配额浮层
+      const budgetBtn = root.querySelector("#budgetBtn");
+      const budgetPop = root.querySelector("#budgetPop");
+      if (budgetBtn && budgetPop) {
+        budgetBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const open = budgetPop.getAttribute("data-open") === "true";
+          budgetPop.setAttribute("data-open", open ? "false" : "true");
+          budgetBtn.setAttribute("aria-expanded", open ? "false" : "true");
+        });
+        document.addEventListener("click", () => {
+          budgetPop.setAttribute("data-open", "false");
+          budgetBtn.setAttribute("aria-expanded", "false");
+        });
+      }
+    }
+
+    function renderAll() {
+      const scene = SCENES[currentScene];
+      document.getElementById("mountOld").innerHTML = renderOld(scene);
+      document.getElementById("mountNew").innerHTML = renderNew(scene);
+      bindNewInteractions(scene);
+    }
+
+    // 顶栏控制绑定
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.getAttribute("data-mode");
+        document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+        document.getElementById("colCurrent").classList.toggle("is-hidden", mode === "focus");
+      });
+    });
+
+    document.querySelectorAll("[data-scene]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentScene = btn.getAttribute("data-scene");
+        document.querySelectorAll("[data-scene]").forEach((b) => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll("[data-width]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const w = btn.getAttribute("data-width");
+        document.querySelectorAll("[data-width]").forEach((b) => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+        document.documentElement.style.setProperty("--panel-width", `${w}px`);
+      });
+    });
+
+    document.getElementById("themeToggle").addEventListener("click", (e) => {
+      const isDark = document.documentElement.classList.toggle("dark");
+      e.currentTarget.textContent = isDark ? "切换浅色" : "切换深色";
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

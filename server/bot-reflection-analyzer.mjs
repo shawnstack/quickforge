@@ -4,8 +4,11 @@ import { agentSessions } from './agent-session-store.mjs'
 import { streamSimpleWithAiHttpLogging } from './ai-http-logger.mjs'
 import { isBotOwnedSessionId } from './bots.mjs'
 import {
+  ALLOWED_STOP_REASONS,
+  buildReflectionDiagnostics,
   buildReflectionSystemPrompt,
   buildReflectionUserPrompt,
+  classifyReflectionError,
   parseReflectionOutput,
   sanitizeReflectionText,
 } from './bot-reflection-prompt.mjs'
@@ -28,6 +31,8 @@ export const REFLECTION_LIGHT_TIMEOUT_MS = 4 * 60 * 1000
 export const REFLECTION_DEEP_TIMEOUT_MS = 8 * 60 * 1000
 export const REFLECTION_LIGHT_MAX_TOOL_CALLS = 20
 export const REFLECTION_DEEP_MAX_TOOL_CALLS = 40
+export const REFLECTION_LIGHT_MAX_TOKENS = 2048
+export const REFLECTION_DEEP_MAX_TOKENS = 6144
 export const REFLECTION_FIRST_EVENT_TIMEOUT_MS = 120 * 1000
 export const REFLECTION_IDLE_TIMEOUT_MS = 180 * 1000
 export const REFLECTION_MAX_RETRIES = 2
@@ -39,10 +44,11 @@ const READ_ONLY_TOOL_NAMES = ['read_file', 'grep_files']
 const READ_WRITE_TOOL_NAMES = ['read_file', 'grep_files', 'edit_file', 'write_file', 'run_command']
 const WRITE_TOOL_SET = new Set(['edit_file', 'write_file', 'run_command'])
 
-function reflectionError(message, { stage = 'analyze', reason = null, cause = null } = {}) {
+function reflectionError(message, { diagnostics, cause = null } = {}) {
   const error = new Error(message)
-  error.reflectionStage = stage
-  error.reflectionReason = reason || message
+  error.reflectionStage = diagnostics?.failureStage || 'analyze'
+  error.reflectionReason = diagnostics?.errorCode || 'UNKNOWN_ERROR'
+  error.reflectionDiagnostics = diagnostics || null
   if (cause) error.cause = cause
   return error
 }
@@ -258,18 +264,12 @@ async function getApiKey(provider) {
   return keys?.[provider] || undefined
 }
 
-function findTerminalAssistantError(messages) {
+function findTerminalAssistantStopReason(messages) {
   const list = Array.isArray(messages) ? messages : []
   for (let i = list.length - 1; i >= 0; i -= 1) {
     const msg = list[i]
     if (msg?.role !== 'assistant') continue
-    if (msg.stopReason === 'error' || msg.stopReason === 'aborted') {
-      return {
-        stopReason: msg.stopReason,
-        errorMessage: sanitizeReflectionText(msg.errorMessage || msg.stopReason, 300),
-      }
-    }
-    return null
+    return ALLOWED_STOP_REASONS.has(msg.stopReason) ? msg.stopReason : null
   }
   return null
 }
@@ -288,8 +288,15 @@ export async function analyzeReflection(bot, source, {
   timeoutMs: customTimeoutMs = null,
   maxToolCalls: customMaxToolCalls = null,
 } = {}) {
+  const startedAt = Date.now()
   if (depth !== 'light' && depth !== 'deep') {
-    throw reflectionError('无效的自省深度参数。', { stage: 'validate', reason: 'invalid_depth' })
+    const diagnostics = buildReflectionDiagnostics({
+      failureStage: 'validate',
+      errorCode: 'INVALID_DEPTH',
+      elapsedMs: Date.now() - startedAt,
+    })
+    logger.warn('Bot reflection analysis failed', { botId: bot?.id ?? null, ...diagnostics })
+    throw reflectionError('无效的自省深度参数。', { diagnostics })
   }
   const allowWrite = mode !== 'review'
   const timeoutMs = Number.isFinite(customTimeoutMs) && customTimeoutMs > 0
@@ -299,7 +306,6 @@ export async function analyzeReflection(bot, source, {
     ? customMaxToolCalls
     : (depth === 'deep' ? REFLECTION_DEEP_MAX_TOOL_CALLS : REFLECTION_LIGHT_MAX_TOOL_CALLS)
 
-  const startedAt = Date.now()
   const deadline = startedAt + timeoutMs
   const timeoutController = new AbortController()
   let timedOut = false
@@ -312,6 +318,7 @@ export async function analyzeReflection(bot, source, {
   const combined = signal ? AbortSignal.any([signal, timeoutController.signal]) : timeoutController.signal
   const actions = []
   let agent = null
+  let resolvedModel = null
   const onCombinedAbort = () => {
     try {
       agent?.abort?.()
@@ -323,10 +330,17 @@ export async function analyzeReflection(bot, source, {
 
   try {
     combined.throwIfAborted()
-    const model = await reflectionModel(bot, combined)
+    resolvedModel = await reflectionModel(bot, combined)
     combined.throwIfAborted()
-    if (!model) {
-      throw reflectionError('请先配置可用的自省模型。', { stage: 'resolve_model', reason: 'no_model' })
+    if (!resolvedModel) {
+      throw reflectionError('请先配置可用的自省模型。', {
+        diagnostics: buildReflectionDiagnostics({
+          failureStage: 'resolve_model',
+          errorCode: 'NO_MODEL',
+          elapsedMs: Date.now() - startedAt,
+          depth,
+        }),
+      })
     }
 
     const guard = createReflectionToolGuard({
@@ -343,21 +357,30 @@ export async function analyzeReflection(bot, source, {
       },
     })
     const tools = buildReflectionTools(bot, { allowWrite, signal: combined, record: actions })
-    const reasoning = model.reasoning === true ? (depth === 'deep' ? 'medium' : 'low') : undefined
+    const reasoning = resolvedModel.reasoning === true ? 'low' : undefined
+    const desiredMaxTokens = depth === 'deep' ? REFLECTION_DEEP_MAX_TOKENS : REFLECTION_LIGHT_MAX_TOKENS
     const subagentSessionId = `bot-reflection:${bot.id}:${startedAt}`
 
     agent = new Agent({
       initialState: {
         systemPrompt: buildReflectionSystemPrompt({ depth, allowWrite }),
-        model,
+        model: resolvedModel,
         messages: [],
         tools,
       },
       streamFn: (streamModel, streamContext, streamOptions) => {
-        const remainingMs = Math.max(15_000, deadline - Date.now())
+        const remainingMs = deadline - Date.now()
+        if (remainingMs <= 0) {
+          throw new DOMException('Reflection subagent timeout', 'TimeoutError')
+        }
+        const modelMaxTokens = Number(streamModel?.maxTokens)
+        const maxTokens = Number.isFinite(modelMaxTokens) && modelMaxTokens > 0
+          ? Math.min(desiredMaxTokens, modelMaxTokens)
+          : desiredMaxTokens
         return streamSimpleWithAiHttpLogging(streamModel, streamContext, {
           ...streamOptions,
           ...(reasoning ? { reasoning } : {}),
+          maxTokens,
           maxRetries: REFLECTION_MAX_RETRIES,
           firstEventTimeoutMs: Math.min(REFLECTION_FIRST_EVENT_TIMEOUT_MS, remainingMs),
           idleTimeoutMs: Math.min(REFLECTION_IDLE_TIMEOUT_MS, remainingMs),
@@ -389,7 +412,8 @@ export async function analyzeReflection(bot, source, {
     if (signal?.aborted) signal.throwIfAborted()
 
     const replyText = lastAssistantText(agent.state.messages) || ''
-    const terminalError = findTerminalAssistantError(agent.state.messages)
+    const outputChars = replyText.length
+    const terminalStopReason = findTerminalAssistantStopReason(agent.state.messages)
 
     if (timedOut) {
       if (replyText || actions.length > 0) {
@@ -397,49 +421,104 @@ export async function analyzeReflection(bot, source, {
           botId: bot.id,
           depth,
           toolCalls: guard.state.toolCalls,
+          outputChars,
+          stopReason: terminalStopReason,
           elapsedMs: Date.now() - startedAt,
-          model: `${model.provider}/${model.id}`,
+          provider: resolvedModel.provider,
+          model: resolvedModel.id,
         })
       } else {
         throw reflectionError('自省代理执行超时，请稍后重试或调整模型配置。', {
-          stage: 'model_call',
-          reason: `timeout_after_${timeoutMs}ms`,
+          diagnostics: buildReflectionDiagnostics({
+            failureStage: 'model_call',
+            stopReason: terminalStopReason,
+            timeoutType: 'subagent_total',
+            errorCode: 'SUBAGENT_TIMEOUT',
+            elapsedMs: Date.now() - startedAt,
+            depth,
+            model: resolvedModel,
+          }),
         })
       }
     }
 
-    if (terminalError && !replyText && actions.length === 0) {
+    if ((terminalStopReason === 'error' || terminalStopReason === 'aborted') && !replyText && actions.length === 0) {
       throw reflectionError('自省模型调用失败，请检查模型配置后重试。', {
-        stage: 'model_call',
-        reason: `${terminalError.stopReason}: ${terminalError.errorMessage}`,
+        diagnostics: buildReflectionDiagnostics({
+          failureStage: 'stop_reason',
+          stopReason: terminalStopReason,
+          timeoutType: terminalStopReason === 'aborted' ? 'abort' : null,
+          errorCode: terminalStopReason === 'aborted' ? 'STOP_REASON_ABORTED' : 'STOP_REASON_ERROR',
+          elapsedMs: Date.now() - startedAt,
+          depth,
+          model: resolvedModel,
+        }),
       })
     }
 
-    const parsed = parseReflectionOutput(replyText, { actions, allowWrite })
+    let parsed
+    try {
+      parsed = parseReflectionOutput(replyText, {
+        actions,
+        allowWrite,
+        memory: source?.memory ?? null,
+        logContext: { botId: bot.id, depth, provider: resolvedModel.provider, model: resolvedModel.id },
+      })
+    } catch (parseError) {
+      const baseDiag = parseError?.reflectionDiagnostics || {}
+      const isLengthTruncated = terminalStopReason === 'length'
+      throw reflectionError(parseError?.message || '自省结果格式不符或包含不安全内容。', {
+        diagnostics: buildReflectionDiagnostics({
+          failureStage: isLengthTruncated ? 'stop_reason' : (baseDiag.failureStage || 'parse_output'),
+          stopReason: terminalStopReason,
+          outputChars,
+          fieldName: baseDiag.fieldName ?? null,
+          errorCode: isLengthTruncated ? 'STOP_REASON_LENGTH' : (baseDiag.errorCode || 'PARSE_OUTPUT_FAILED'),
+          elapsedMs: Date.now() - startedAt,
+          depth,
+          model: resolvedModel,
+        }),
+        cause: parseError,
+      })
+    }
+
     return {
       ...parsed,
       toolCalls: guard.state.toolCalls,
       writeCalls: guard.state.writeCalls,
       actions: actions.slice(0, 80),
-      model: `${model.provider}/${model.id}`,
+      model: `${resolvedModel.provider}/${resolvedModel.id}`,
       durationMs: Date.now() - startedAt,
       timedOut,
     }
   } catch (error) {
     if (signal?.aborted) throw signal.reason ?? error
-    if (timedOut && !error?.reflectionStage) {
-      throw reflectionError('自省代理执行超时，请稍后重试。', {
-        stage: 'model_call',
-        reason: `timeout_after_${timeoutMs}ms`,
-        cause: error,
+    const elapsedMs = Date.now() - startedAt
+    const wrapped = error?.reflectionDiagnostics
+      ? reflectionError(error.message, {
+        diagnostics: buildReflectionDiagnostics({
+          ...error.reflectionDiagnostics,
+          elapsedMs,
+          depth: error.reflectionDiagnostics.depth ?? depth,
+          model: resolvedModel || { provider: error.reflectionDiagnostics.provider, id: error.reflectionDiagnostics.model },
+        }),
+        cause: error.cause || error,
       })
-    }
-    if (error?.reflectionStage) throw error
-    throw reflectionError('自省模型调用失败，请检查模型配置后重试。', {
-      stage: 'model_call',
-      reason: sanitizeReflectionText(error?.message || String(error), 300),
-      cause: error,
-    })
+      : reflectionError(
+        timedOut ? '自省代理执行超时，请稍后重试。' : '自省模型调用失败，请检查模型配置后重试。',
+        {
+          diagnostics: buildReflectionDiagnostics({
+            failureStage: 'model_call',
+            ...classifyReflectionError(error, { timedOut }),
+            elapsedMs,
+            depth,
+            model: resolvedModel,
+          }),
+          cause: error,
+        },
+      )
+    logger.warn('Bot reflection analysis failed', { botId: bot?.id ?? null, ...wrapped.reflectionDiagnostics })
+    throw wrapped
   } finally {
     clearTimeout(timeoutTimer)
     combined.removeEventListener('abort', onCombinedAbort)

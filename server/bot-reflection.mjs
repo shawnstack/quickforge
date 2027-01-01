@@ -13,6 +13,7 @@ import {
 } from './bot-reflection-reports.mjs'
 import { collectReflectionSource } from './bot-reflection-source.mjs'
 import { analyzeReflection } from './bot-reflection-analyzer.mjs'
+import { extractSafeReflectionDiagnostics } from './bot-reflection-prompt.mjs'
 import {
   captureWorkspaceSnapshot,
   diffWorkspaceSnapshot,
@@ -133,6 +134,7 @@ export async function runReflection(id, { manual = false, analyze = analyzeRefle
     const refDir = reflectionDirectory(bot)
     let snapshot = null
     let enteredOrganize = false
+    let currentStage = 'collect'
 
     try {
       const source = await collectReflectionSource(bot)
@@ -155,10 +157,12 @@ export async function runReflection(id, { manual = false, analyze = analyzeRefle
       guard()
 
       if (settings.mode !== 'review') {
+        currentStage = 'snapshot'
         snapshot = await captureWorkspaceSnapshot(bot, refDir, run.id)
       }
       guard()
 
+      currentStage = 'analyze'
       run.advance('analyze')
       const analysis = await analyze(bot, source, {
         depth,
@@ -181,10 +185,12 @@ export async function runReflection(id, { manual = false, analyze = analyzeRefle
         run.advance('organize', { toolCallCount: Number.isFinite(analysis?.toolCalls) ? analysis.toolCalls : 0 })
       }
 
+      currentStage = 'diff'
       const { changes: workspaceChanges, memoryChange } = snapshot
         ? await diffWorkspaceSnapshot(bot, snapshot)
         : { changes: [], memoryChange: null }
 
+      currentStage = 'save'
       const report = await saveReflectionReport(bot, source, analysis, {
         depth,
         trigger,
@@ -215,22 +221,23 @@ export async function runReflection(id, { manual = false, analyze = analyzeRefle
         await run.finish('interrupted')
         throw reflectionBusy()
       }
-      const stage = error?.reflectionStage || 'unknown'
-      const reason = error?.reflectionReason || error?.message || String(error)
+      const elapsedMs = Date.now() - startedAt
+      const diagnostics = extractSafeReflectionDiagnostics(error, {
+        fallbackStage: currentStage,
+        depth,
+        elapsedMs,
+      })
       logger.warn('Bot reflection execution failed', {
         botId: bot.id,
         runId: run.id,
-        depth,
         trigger,
-        stage,
-        reason,
-        elapsedMs: Date.now() - startedAt,
+        ...diagnostics,
       })
       await run.finish('failed')
       await recordCheck(bot, 'failed')
       const wrapped = invalidReflection('自省失败，请检查模型配置、资料和工作区后重试。', 502)
-      wrapped.reflectionStage = stage
-      wrapped.reflectionReason = reason
+      wrapped.reflectionStage = diagnostics.failureStage
+      wrapped.reflectionDiagnostics = diagnostics
       throw wrapped
     }
   })

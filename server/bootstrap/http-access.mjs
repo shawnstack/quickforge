@@ -108,12 +108,31 @@ export function countGlobalStreams() {
   }
 }
 
+function readResponseContentType(res) {
+  if (!res) return ''
+  // Node.js res.writeHead(status, headers) writes straight to res._header without
+  // populating kOutHeaders when setHeader() was never called, leaving getHeader() undefined.
+  if (typeof res._header === 'string' && res._header) {
+    const headEnd = res._header.indexOf('\r\n\r\n')
+    const headerBlock = headEnd >= 0 ? res._header.slice(0, headEnd) : res._header
+    const match = headerBlock.match(/^content-type\s*:\s*([^\r\n]+)/im)
+    if (match) return match[1].trim()
+  }
+  if (typeof res.getHeader === 'function') {
+    const header = res.getHeader('content-type')
+    if (header !== undefined && header !== null && header !== '') {
+      return Array.isArray(header) ? header.join(',') : String(header)
+    }
+  }
+  return ''
+}
+
 // 识别 SSE/NDJSON 长连接响应，避免被慢请求统计误报。
 export function isStreamingResponse(res) {
   try {
-    const contentType = res.getHeader('content-type')
+    const contentType = readResponseContentType(res)
     if (!contentType) return false
-    const value = String(contentType).toLowerCase()
+    const value = contentType.toLowerCase()
     return value.includes('text/event-stream') || value.includes('application/x-ndjson')
   } catch {
     return false

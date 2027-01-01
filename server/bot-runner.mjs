@@ -1,5 +1,6 @@
 import { logger } from './utils/logger.mjs'
 import { beginHeartbeat, cancelReflections, endHeartbeat } from './bot-reflection-activity.mjs'
+import { extractSafeReflectionDiagnostics } from './bot-reflection-prompt.mjs'
 import { isDreamingRunning } from './dreaming/runner.mjs'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
@@ -347,12 +348,11 @@ function scheduleReflection(bot, now) {
   void import('./bot-reflection.mjs')
     .then(({ runReflection }) => scheduledReflections.has(bot.id) && runReflection(bot.id))
     .catch(error => {
-      if (error.statusCode !== 409 && error.statusCode !== 404) {
+      if (error?.statusCode !== 409 && error?.statusCode !== 404) {
         logger.warn('Bot reflection failed', {
           botId: bot.id,
-          status: error.statusCode,
-          stage: error.reflectionStage,
-          reason: error.reflectionReason || error.message,
+          status: error?.statusCode ?? null,
+          ...extractSafeReflectionDiagnostics(error),
         })
       }
     })

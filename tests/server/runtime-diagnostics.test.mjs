@@ -1,8 +1,12 @@
+import { createServer } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isStreamingResponse } from '../../server/bootstrap/http-access.mjs'
 
-const mocks = vi.hoisted(() => ({
-  logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() },
-}))
+const mocks = vi.hoisted(() => {
+  const logger = { debug: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() }
+  logger.child = vi.fn(() => logger)
+  return { logger }
+})
 
 vi.mock('../../server/utils/logger.mjs', () => ({ logger: mocks.logger }))
 
@@ -275,3 +279,196 @@ describe('runtime diagnostics', () => {
     }
   })
 })
+
+async function withInstrumentedServer(diagnostics, handler, run) {
+  const server = createServer((req, res) => {
+    const diagHandle = diagnostics.beginHttpRequest({ method: req.method, path: req.url })
+    res.on('finish', () => {
+      diagnostics.endHttpRequest(diagHandle, { status: res.statusCode, streaming: isStreamingResponse(res) })
+    })
+    res.on('close', () => {
+      diagnostics.endHttpRequest(diagHandle, {
+        status: res.statusCode,
+        streaming: isStreamingResponse(res),
+        aborted: !res.writableEnded,
+      })
+    })
+    handler(req, res)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  try {
+    await run(`http://127.0.0.1:${port}`)
+  } finally {
+    server.closeAllConnections?.()
+    await new Promise((resolve) => server.close(resolve))
+  }
+}
+
+async function waitForInFlightZero(diagnostics, timeoutMs = 1000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (diagnostics.getRuntimeDiagnosticsSnapshot().http.inFlightCount === 0) return
+    await sleep(10)
+  }
+}
+
+describe('HTTP streaming exemption with real ServerResponse', () => {
+  it('exempts slow SSE and NDJSON responses written via writeHead on normal close and client abort', async () => {
+    const diagnostics = await loadDiagnostics({ QUICKFORGE_DIAGNOSTICS_SLOW_REQUEST_MS: '5' })
+
+    await withInstrumentedServer(diagnostics, (req, res) => {
+      if (req.url === '/api/agents/events') {
+        res.writeHead(200, {
+          'content-type': 'text/event-stream',
+          'cache-control': 'no-cache, no-transform',
+          connection: 'keep-alive',
+        })
+        res.flushHeaders()
+        res.write(': ping\n\n')
+        return
+      }
+      if (req.url === '/api/ssh/events') {
+        res.writeHead(200, { 'Content-Type': 'TEXT/EVENT-STREAM; charset=utf-8' })
+        setTimeout(() => {
+          if (!res.writableEnded) res.end(': bye\n\n')
+        }, 20)
+        return
+      }
+      if (req.url === '/api/side-chat/stream') {
+        res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8' })
+        setTimeout(() => {
+          if (!res.writableEnded) res.end('{"type":"done"}\n')
+        }, 20)
+        return
+      }
+      res.writeHead(404, { 'content-type': 'application/json' })
+      res.end('{}')
+    }, async (baseUrl) => {
+      // 1) Long-lived SSE ended by client disconnect (res.on('close') with aborted: true)
+      const controller = new AbortController()
+      const sseRes = await fetch(`${baseUrl}/api/agents/events`, { signal: controller.signal })
+      expect(sseRes.status).toBe(200)
+      await sleep(25)
+      controller.abort()
+      await sseRes.body?.cancel().catch(() => {})
+
+      // 2) SSE ended by server (res.on('finish')), uppercase Content-Type with charset
+      const sshRes = await fetch(`${baseUrl}/api/ssh/events`)
+      expect(sshRes.status).toBe(200)
+      await sshRes.text()
+
+      // 3) NDJSON streaming response via writeHead
+      const ndjsonRes = await fetch(`${baseUrl}/api/side-chat/stream`, { method: 'POST' })
+      expect(ndjsonRes.status).toBe(200)
+      await ndjsonRes.text()
+
+      await waitForInFlightZero(diagnostics)
+    })
+
+    const snapshot = diagnostics.getRuntimeDiagnosticsSnapshot()
+    expect(snapshot.http.inFlightCount).toBe(0)
+    expect(snapshot.http.streamingSettledCount).toBe(3)
+    expect(snapshot.http.slowRequests).toEqual([])
+    expect(snapshot.http.paths).toEqual([])
+    expect(mocks.logger.warn).not.toHaveBeenCalled()
+  })
+
+  it('still warns on slow normal JSON HTTP responses written via writeHead', async () => {
+    const diagnostics = await loadDiagnostics({ QUICKFORGE_DIAGNOSTICS_SLOW_REQUEST_MS: '5' })
+
+    await withInstrumentedServer(diagnostics, (_req, res) => {
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ ok: true }))
+      }, 20)
+    }, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/projects`)
+      expect(response.status).toBe(200)
+      await response.json()
+      await waitForInFlightZero(diagnostics)
+    })
+
+    const snapshot = diagnostics.getRuntimeDiagnosticsSnapshot()
+    expect(snapshot.http.streamingSettledCount).toBe(0)
+    expect(snapshot.http.slowRequests).toHaveLength(1)
+    expect(snapshot.http.slowRequests[0]).toMatchObject({
+      method: 'GET',
+      path: '/api/projects',
+      status: 200,
+      aborted: false,
+    })
+
+    expect(mocks.logger.warn).toHaveBeenCalledTimes(1)
+    const [message, extra] = mocks.logger.warn.mock.calls[0]
+    expect(message).toMatch(/^Slow HTTP request GET \/api\/projects \d+ms$/)
+    expect(extra).toMatchObject({ method: 'GET', path: '/api/projects', status: 200 })
+    expect(extra.durationMs).toBeGreaterThanOrEqual(5)
+  })
+
+  it('still warns when an SSE endpoint returns a slow non-SSE JSON error response', async () => {
+    const diagnostics = await loadDiagnostics({ QUICKFORGE_DIAGNOSTICS_SLOW_REQUEST_MS: '5' })
+
+    await withInstrumentedServer(diagnostics, (req, res) => {
+      setTimeout(() => {
+        if (req.url === '/api/agents/events') {
+          res.writeHead(503, {
+            'content-type': 'application/json; charset=utf-8',
+            'x-custom-hint': 'text/event-stream',
+          })
+          res.end(JSON.stringify({ ok: false, maintenance: true }))
+          return
+        }
+        res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ error: 'Not found' }))
+      }, 20)
+    }, async (baseUrl) => {
+      const res503 = await fetch(`${baseUrl}/api/agents/events`)
+      expect(res503.status).toBe(503)
+      await res503.json()
+
+      const res404 = await fetch(`${baseUrl}/api/agents/missing-session/stream`)
+      expect(res404.status).toBe(404)
+      await res404.json()
+
+      await waitForInFlightZero(diagnostics)
+    })
+
+    const snapshot = diagnostics.getRuntimeDiagnosticsSnapshot()
+    expect(snapshot.http.streamingSettledCount).toBe(0)
+    expect(snapshot.http.slowRequests).toHaveLength(2)
+
+    expect(mocks.logger.warn).toHaveBeenCalledTimes(2)
+    expect(mocks.logger.warn.mock.calls[0][0]).toMatch(/^Slow HTTP request GET \/api\/agents\/events \d+ms$/)
+    expect(mocks.logger.warn.mock.calls[0][1]).toMatchObject({
+      method: 'GET',
+      path: '/api/agents/events',
+      status: 503,
+    })
+    expect(mocks.logger.warn.mock.calls[0][1].durationMs).toBeGreaterThanOrEqual(5)
+
+    expect(mocks.logger.warn.mock.calls[1][0]).toMatch(/^Slow HTTP request GET \/api\/agents\/missing-session\/stream \d+ms$/)
+    expect(mocks.logger.warn.mock.calls[1][1]).toMatchObject({
+      method: 'GET',
+      path: '/api/agents/missing-session/stream',
+      status: 404,
+    })
+    expect(mocks.logger.warn.mock.calls[1][1].durationMs).toBeGreaterThanOrEqual(5)
+  })
+
+  it('recognizes streaming content-type from both getHeader and serialized writeHead headers', () => {
+    expect(isStreamingResponse({ getHeader: () => 'text/event-stream' })).toBe(true)
+    expect(isStreamingResponse({ getHeader: () => 'TEXT/EVENT-STREAM; charset=utf-8' })).toBe(true)
+    expect(isStreamingResponse({ getHeader: () => 'application/json' })).toBe(false)
+    expect(isStreamingResponse({
+      getHeader: () => undefined,
+      _header: 'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n\r\n',
+    })).toBe(true)
+    expect(isStreamingResponse({
+      getHeader: () => undefined,
+      _header: 'HTTP/1.1 503 Service Unavailable\r\nX-Note: text/event-stream\r\nContent-Type: application/json\r\n\r\n',
+    })).toBe(false)
+    expect(isStreamingResponse(null)).toBe(false)
+  })
+})
+

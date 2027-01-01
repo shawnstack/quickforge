@@ -153,10 +153,26 @@ describe('bot reflection lifecycle', () => {
     expect(service.reflectionDue(await bots.getBotRecord(bot.id))).toBe(true)
   })
 
-  it('rolls back partial edits and reschedules on failure without persisting sensitive upstream details', async () => {
+  it('rolls back partial edits and reschedules on failure without persisting or logging sensitive upstream details', async () => {
+    const { logger } = await import('../../server/utils/logger.mjs')
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     analyze.mockImplementationOnce(async (currentBot) => {
       await fs.writeFile(currentBot.memoryFile, 'broken-partial\n', 'utf8')
-      throw new Error('sensitive upstream details')
+      const err = new Error('sensitive upstream details sk-secret-token-999')
+      err.reflectionStage = 'model_call'
+      err.reflectionDiagnostics = {
+        failureStage: 'model_call',
+        stopReason: null,
+        outputChars: 0,
+        fieldName: null,
+        timeoutType: 'stream_first_event',
+        errorCode: 'FIRST_EVENT_TIMEOUT',
+        elapsedMs: 120001,
+        depth: 'deep',
+        provider: 'mock',
+        model: 'gemini-test',
+      }
+      throw err
     })
     await due()
     await expect(service.runReflection(bot.id)).rejects.toMatchObject({ statusCode: 502 })
@@ -165,7 +181,43 @@ describe('bot reflection lifecycle', () => {
     expect(failed.settings.lastStatus).toBe('failed')
     expect((await timeline()).events[0].status).toBe('failed')
     expect(JSON.stringify(await timeline())).not.toContain('sensitive upstream details')
+    expect(warnSpy).toHaveBeenCalledWith(
+      'Bot reflection execution failed',
+      expect.objectContaining({
+        botId: bot.id,
+        failureStage: 'model_call',
+        timeoutType: 'stream_first_event',
+        errorCode: 'FIRST_EVENT_TIMEOUT',
+        provider: 'mock',
+        model: 'gemini-test',
+      }),
+    )
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('sensitive upstream details')
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('sk-secret-token-999')
     expect(Date.parse(failed.settings.nextRunAt)).toBeGreaterThan(Date.now())
+    warnSpy.mockRestore()
+  })
+
+  it('logs safe structured failure diagnostics in bot-runner without leaking raw upstream errors', async () => {
+    const { logger } = await import('../../server/utils/logger.mjs')
+    const { requestBotTick } = await import('../../server/bot-runner.mjs')
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    analyze.mockRejectedValueOnce(new Error('raw-provider-secret-message-xyz'))
+    await due()
+    await requestBotTick()
+    await vi.waitFor(() => {
+      expect(warnSpy).toHaveBeenCalledWith(
+        'Bot reflection failed',
+        expect.objectContaining({
+          botId: bot.id,
+          status: 502,
+          failureStage: expect.any(String),
+          errorCode: expect.any(String),
+        }),
+      )
+    })
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('raw-provider-secret-message-xyz')
+    warnSpy.mockRestore()
   })
 
   it('guards concurrent reflection and heartbeat requests', async () => {

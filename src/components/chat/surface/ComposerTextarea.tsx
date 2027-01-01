@@ -8,11 +8,13 @@ import {
   type CSSProperties,
   type ClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type MutableRefObject,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react'
 import { t, type AppTextKey } from '@/lib/i18n'
-import { isTouchMobileDevice } from '@/hooks/useMobileViewport'
+import { isTouchMobileDevice, useMobileViewport } from '@/hooks/useMobileViewport'
 import type { Attachment } from './ChatTypes'
 import { editedRange, expandPathBatches, splicePathBatches, type PathBatch } from './composer-path-chips'
 import { useComposerAttachments, useComposerText, type ComposerStore } from './composer-store'
@@ -131,6 +133,11 @@ export const ComposerTextarea = memo(function ComposerTextarea({
   })
   const hasGhostSuffix = Boolean(ghostSuffix)
   const isTouchMobile = isTouchMobileDevice()
+  const isMobileViewport = useMobileViewport()
+  const isMobilePrediction = isMobileViewport || isTouchMobile
+  const pointerDownRef = useRef<{ x: number; y: number } | null>(null)
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null)
+  const lastDoubleTapAcceptAtRef = useRef(0)
 
   const syncCaretAtEnd = useCallback((el: HTMLTextAreaElement | null) => {
     if (!el) {
@@ -242,6 +249,55 @@ export const ComposerTextarea = memo(function ComposerTextarea({
     })
   }, [onAcceptInlinePrediction, onInput, predictionSignature, predictionText, store, textareaRef])
 
+  const canAcceptPredictionOnDoubleTap = useCallback((el: HTMLTextAreaElement) => {
+    if (!hasGhostSuffix || readOnly || isComposing || !predictionText || !predictionSignature) return false
+    return el.value.length === 0 || (el.selectionStart === el.value.length && el.selectionEnd === el.value.length)
+  }, [hasGhostSuffix, isComposing, predictionSignature, predictionText, readOnly])
+
+  const handleTextareaPointerDown = (event: ReactPointerEvent<HTMLTextAreaElement>) => {
+    if (!isMobilePrediction || !hasGhostSuffix) {
+      pointerDownRef.current = null
+      return
+    }
+    pointerDownRef.current = { x: event.clientX, y: event.clientY }
+  }
+
+  const handleTextareaPointerUp = (event: ReactPointerEvent<HTMLTextAreaElement>) => {
+    const down = pointerDownRef.current
+    pointerDownRef.current = null
+    if (!isMobilePrediction || !down) return
+    if (event.pointerType === 'mouse') return
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 24) {
+      lastTapRef.current = null
+      return
+    }
+    const target = event.currentTarget
+    if (!canAcceptPredictionOnDoubleTap(target)) {
+      lastTapRef.current = null
+      return
+    }
+    const now = Date.now()
+    const prev = lastTapRef.current
+    if (prev && now - prev.time <= 320 && Math.hypot(event.clientX - prev.x, event.clientY - prev.y) <= 28) {
+      lastTapRef.current = null
+      lastDoubleTapAcceptAtRef.current = now
+      event.preventDefault()
+      acceptPrediction()
+      return
+    }
+    lastTapRef.current = { time: now, x: event.clientX, y: event.clientY }
+  }
+
+  const handleTextareaDoubleClick = (event: ReactMouseEvent<HTMLTextAreaElement>) => {
+    if (!isMobilePrediction || !canAcceptPredictionOnDoubleTap(event.currentTarget)) return
+    const now = Date.now()
+    if (now - lastDoubleTapAcceptAtRef.current <= 350) return
+    lastTapRef.current = null
+    lastDoubleTapAcceptAtRef.current = now
+    event.preventDefault()
+    acceptPrediction()
+  }
+
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (readOnly) {
       if (event.key === 'Enter' && !event.shiftKey) event.preventDefault()
@@ -282,6 +338,7 @@ export const ComposerTextarea = memo(function ComposerTextarea({
   }
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    lastTapRef.current = null
     const next = event.currentTarget.value
     syncCaretAtEnd(event.currentTarget)
     if (predictionSignature && predictionText && next.length > 0 && !predictionText.startsWith(next)) {
@@ -297,7 +354,7 @@ export const ComposerTextarea = memo(function ComposerTextarea({
   }
 
   return (<>
-    {batches.length > 0 && <div className="flex flex-wrap gap-1 px-4 pt-3">
+    {batches.length > 0 && <div className="quickforge-composer-path-chips flex flex-wrap gap-1 px-4 pt-3">
       {batches.flatMap(batch => batch.paths.map(({ id, path }) => (
         <span key={id} className="quickforge-context-chip" title={path}>
           <span className="quickforge-context-chip-label">{path.split(/[\\/]/).at(-1)}</span>
@@ -320,6 +377,9 @@ export const ComposerTextarea = memo(function ComposerTextarea({
       onChange={handleChange}
       onKeyDown={handleKeyDown}
       onKeyUp={event => syncCaretAtEnd(event.currentTarget)}
+      onPointerDown={handleTextareaPointerDown}
+      onPointerUp={handleTextareaPointerUp}
+      onDoubleClick={handleTextareaDoubleClick}
       onMouseUp={event => syncCaretAtEnd(event.currentTarget)}
       onSelect={event => syncCaretAtEnd(event.currentTarget)}
       onFocus={event => syncCaretAtEnd(event.currentTarget)}
@@ -335,12 +395,14 @@ export const ComposerTextarea = memo(function ComposerTextarea({
       <div
         ref={overlayRef}
         className="quickforge-inline-prediction-overlay"
-        aria-hidden={isTouchMobile ? undefined : 'true'}
+        data-mobile-prediction={isMobilePrediction ? 'true' : undefined}
+        data-empty={visible.length === 0 ? 'true' : undefined}
+        aria-hidden={isMobilePrediction ? undefined : 'true'}
       >
         <div className="quickforge-inline-prediction-line">
           {visible ? <span className="quickforge-inline-prediction-prefix">{visible}</span> : null}
           <span className="quickforge-inline-prediction-suffix">{ghostSuffix}</span>
-          {isTouchMobile ? (
+          {isMobilePrediction ? (
             <button
               type="button"
               className="quickforge-inline-prediction-kbd quickforge-inline-prediction-kbd--touch"
@@ -348,7 +410,7 @@ export const ComposerTextarea = memo(function ComposerTextarea({
               onPointerDown={(event) => event.preventDefault()}
               onMouseDown={(event) => event.preventDefault()}
               onClick={acceptPrediction}
-            >Tab</button>
+            >{t('nextIntentsMobileDoubleTapHint')}</button>
           ) : (
             <span className="quickforge-inline-prediction-kbd">Tab</span>
           )}

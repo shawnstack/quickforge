@@ -1,0 +1,2684 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>QuickForge · 手机 H5 极简重设计提案</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+
+:root{
+  --font-sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif;
+  --font-mono:'SF Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --ease:cubic-bezier(0.22,1,0.36,1);
+  --ease-spring:cubic-bezier(0.28,0.84,0.32,1.08);
+  --ease-fast:cubic-bezier(0.2,0,0,1);
+
+  /* Light — crisp paper canvas + restrained Apple Liquid Glass */
+  --stage:#eceff5;
+  --canvas:#f8f9fc;
+  --mist-1:rgba(147,197,253,0.22);
+  --mist-2:rgba(196,181,253,0.16);
+  --mist-3:rgba(165,243,252,0.15);
+
+  --surface:rgba(255,255,255,0.68);
+  --surface-solid:#ffffff;
+  --surface-soft:rgba(15,23,42,0.045);
+  --surface-press:rgba(15,23,42,0.065);
+
+  /* Liquid Glass & Tactile Skeuomorphic Tokens */
+  --glass-bg:linear-gradient(155deg,rgba(255,255,255,0.78) 0%,rgba(247,250,255,0.52) 52%,rgba(255,255,255,0.68) 100%);
+  --glass-bg-subtle:linear-gradient(155deg,rgba(255,255,255,0.58) 0%,rgba(248,250,255,0.36) 100%);
+  --glass-bg-sheet:linear-gradient(160deg,rgba(255,255,255,0.86) 0%,rgba(246,249,254,0.76) 100%);
+  --glass-border:rgba(255,255,255,0.86);
+  --glass-rim-bottom:rgba(15,23,42,0.075);
+  --glass-shadow:
+    0 10px 28px -10px rgba(24,42,74,0.14),
+    0 2px 6px rgba(24,42,74,0.055),
+    0 0 0 0.5px rgba(15,23,42,0.05),
+    inset 0 1px 0.5px rgba(255,255,255,0.96),
+    inset 0 -1px 1px rgba(15,23,42,0.045);
+  --glass-shadow-sm:
+    0 5px 16px -6px rgba(24,42,74,0.12),
+    0 1px 3px rgba(24,42,74,0.05),
+    0 0 0 0.5px rgba(15,23,42,0.045),
+    inset 0 1px 0.5px rgba(255,255,255,0.95),
+    inset 0 -0.5px 0.5px rgba(15,23,42,0.04);
+  --glass-shadow-sheet:
+    0 24px 54px -14px rgba(18,32,58,0.24),
+    0 3px 10px rgba(18,32,58,0.07),
+    0 0 0 0.5px rgba(15,23,42,0.06),
+    inset 0 1.25px 0.5px rgba(255,255,255,0.96),
+    inset 0 -1px 1px rgba(15,23,42,0.04);
+
+  --well-bg:rgba(15,23,42,0.048);
+  --well-shadow:
+    inset 0 1.5px 3px rgba(15,23,42,0.085),
+    inset 0 -1px 0 rgba(255,255,255,0.92);
+  --knob-bg:linear-gradient(180deg,rgba(255,255,255,0.98) 0%,rgba(244,247,252,0.94) 100%);
+  --knob-shadow:
+    0 2px 6px rgba(15,23,42,0.11),
+    0 0.5px 1px rgba(15,23,42,0.06),
+    inset 0 1px 0 #ffffff;
+
+  --bubble:linear-gradient(145deg,rgba(255,255,255,0.82) 0%,rgba(235,242,252,0.68) 100%);
+  --bubble-border:rgba(255,255,255,0.85);
+  --bubble-shadow:0 3px 12px -5px rgba(24,42,74,0.09),0 0 0 0.5px rgba(15,23,42,0.045),inset 0 1px 0 rgba(255,255,255,0.95);
+
+  --ink:#12151c;
+  --ink-2:#555e6e;
+  --ink-3:#8b94a3;
+  --line:rgba(17,22,34,0.075);
+  --line-strong:rgba(17,22,34,0.12);
+  --spec:rgba(255,255,255,0.94);
+
+  --primary-bg:linear-gradient(160deg,#343a47 0%,#14171f 72%);
+  --primary-shadow:0 5px 14px -4px rgba(15,23,42,0.34),inset 0 1px 0.75px rgba(255,255,255,0.28),inset 0 -1.5px 2px rgba(0,0,0,0.28);
+  --primary:#14171f;
+  --primary-fg:#ffffff;
+
+  --accent:#2563eb;
+  --amber:#b86408;
+  --amber-bg:rgba(217,119,6,0.10);
+  --ok:#15803d;
+  --ok-bg:rgba(22,163,74,0.10);
+  --danger:#dc2626;
+  --veil:rgba(15,22,36,0.24);
+  --frame-shadow:0 34px 74px -24px rgba(18,32,58,0.26),0 4px 18px -4px rgba(18,32,58,0.09);
+  color-scheme:light;
+}
+
+:root.dark{
+  --stage:#07090d;
+  --canvas:#0c0f15;
+  --mist-1:rgba(56,118,214,0.20);
+  --mist-2:rgba(109,88,196,0.15);
+  --mist-3:rgba(36,140,168,0.14);
+
+  --surface:rgba(28,33,44,0.62);
+  --surface-solid:#171a22;
+  --surface-soft:rgba(255,255,255,0.055);
+  --surface-press:rgba(255,255,255,0.09);
+
+  --glass-bg:linear-gradient(150deg,rgba(255,255,255,0.135) 0%,rgba(215,230,255,0.055) 54%,rgba(255,255,255,0.095) 100%);
+  --glass-bg-subtle:linear-gradient(150deg,rgba(255,255,255,0.09) 0%,rgba(215,230,255,0.035) 100%);
+  --glass-bg-sheet:linear-gradient(160deg,rgba(32,37,48,0.86) 0%,rgba(20,24,33,0.82) 100%);
+  --glass-border:rgba(255,255,255,0.16);
+  --glass-rim-bottom:rgba(255,255,255,0.07);
+  --glass-shadow:
+    0 14px 34px -8px rgba(0,0,0,0.64),
+    0 2px 8px rgba(0,0,0,0.34),
+    inset 0 1px 0.5px rgba(255,255,255,0.22),
+    inset 0 -1px 1px rgba(0,0,0,0.38);
+  --glass-shadow-sm:
+    0 6px 18px -5px rgba(0,0,0,0.52),
+    inset 0 1px 0.5px rgba(255,255,255,0.20),
+    inset 0 -0.5px 0.5px rgba(0,0,0,0.34);
+  --glass-shadow-sheet:
+    0 26px 64px -12px rgba(0,0,0,0.78),
+    inset 0 1px 0.75px rgba(255,255,255,0.20),
+    inset 0 -1px 1px rgba(0,0,0,0.35);
+
+  --well-bg:rgba(0,0,0,0.32);
+  --well-shadow:
+    inset 0 1.5px 3px rgba(0,0,0,0.54),
+    inset 0 -0.5px 0 rgba(255,255,255,0.10);
+  --knob-bg:linear-gradient(180deg,rgba(255,255,255,0.17) 0%,rgba(255,255,255,0.09) 100%);
+  --knob-shadow:
+    0 2px 8px rgba(0,0,0,0.46),
+    inset 0 1px 0 rgba(255,255,255,0.24);
+
+  --bubble:linear-gradient(145deg,rgba(255,255,255,0.115) 0%,rgba(147,197,253,0.085) 100%);
+  --bubble-border:rgba(255,255,255,0.13);
+  --bubble-shadow:0 4px 14px -6px rgba(0,0,0,0.42),inset 0 1px 0 rgba(255,255,255,0.16);
+
+  --ink:#f3f5fa;
+  --ink-2:#9da6b6;
+  --ink-3:#6b7485;
+  --line:rgba(255,255,255,0.08);
+  --line-strong:rgba(255,255,255,0.14);
+  --spec:rgba(255,255,255,0.18);
+
+  --primary-bg:linear-gradient(165deg,#ffffff 0%,#dce6f7 100%);
+  --primary-shadow:0 6px 16px -4px rgba(0,0,0,0.52),inset 0 1px 0.75px #ffffff,inset 0 -1px 2px rgba(24,42,74,0.16);
+  --primary:#f3f5fa;
+  --primary-fg:#0d1017;
+
+  --accent:#60a5fa;
+  --amber:#f5b041;
+  --amber-bg:rgba(245,176,65,0.14);
+  --ok:#4ade80;
+  --ok-bg:rgba(74,222,128,0.12);
+  --danger:#f87171;
+  --veil:rgba(0,0,0,0.52);
+  --frame-shadow:0 36px 84px -20px rgba(0,0,0,0.82),0 0 0 1px rgba(255,255,255,0.06);
+  color-scheme:dark;
+}
+
+body{
+  margin:0;
+  min-height:100dvh;
+  background:var(--stage);
+  color:var(--ink);
+  font:15px/1.55 var(--font-sans);
+  -webkit-font-smoothing:antialiased;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+button,input,textarea{
+  font:inherit;
+  color:inherit;
+  border:0;
+  background:none;
+  padding:0;
+  margin:0;
+}
+
+button{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  cursor:pointer;
+  touch-action:manipulation;
+  transition:transform 130ms var(--ease-fast),background-color 150ms ease,opacity 150ms ease,color 150ms ease;
+}
+
+button:active:not(:disabled){transform:scale(0.95)}
+button:disabled{cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+svg{
+  width:20px;
+  height:20px;
+  stroke:currentColor;
+  stroke-width:1.75;
+  fill:none;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  flex:none;
+}
+
+.cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.grow{flex:1;min-width:0}
+
+/* ===== Outer Showcase Stage ===== */
+.stage{
+  width:100%;
+  max-width:1280px;
+  padding:24px 28px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(28px,5vw,68px);
+}
+
+.rail{
+  width:296px;
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  gap:18px;
+}
+
+.rail-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+
+.brand{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  font-size:17px;
+  font-weight:650;
+  letter-spacing:-0.02em;
+}
+
+.brand svg{width:22px;height:22px}
+
+.tag{
+  font-size:11px;
+  font-weight:600;
+  letter-spacing:0.06em;
+  color:var(--ink-3);
+  text-transform:uppercase;
+}
+
+.rail-title{
+  margin:0;
+  font-size:24px;
+  line-height:1.25;
+  font-weight:680;
+  letter-spacing:-0.03em;
+}
+
+.rail-sub{
+  margin:-10px 0 0;
+  font-size:13.5px;
+  line-height:1.6;
+  color:var(--ink-2);
+}
+
+.metrics{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+}
+
+.metric{
+  padding:10px 10px 9px;
+  border-radius:14px;
+  background:var(--surface-solid);
+  border:1px solid var(--line);
+}
+
+.metric b{
+  display:block;
+  font-size:16px;
+  font-weight:680;
+  letter-spacing:-0.02em;
+  line-height:1.2;
+}
+
+.metric span{
+  display:block;
+  margin-top:3px;
+  font-size:11px;
+  color:var(--ink-3);
+}
+
+.seg-bar{
+  display:flex;
+  padding:3px;
+  border-radius:12px;
+  background:var(--surface-soft);
+  border:1px solid var(--line);
+}
+
+.seg-bar button{
+  flex:1;
+  min-height:34px;
+  border-radius:9px;
+  font-size:12.5px;
+  font-weight:520;
+  color:var(--ink-2);
+}
+
+.seg-bar button[aria-pressed="true"]{
+  background:var(--surface-solid);
+  color:var(--ink);
+  font-weight:600;
+  box-shadow:0 1px 3px rgba(0,0,0,0.08);
+}
+
+.scene-list{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+}
+
+.scene-btn{
+  justify-content:flex-start;
+  min-height:38px;
+  padding:0 11px;
+  border-radius:11px;
+  font-size:13px;
+  color:var(--ink-2);
+  background:transparent;
+  border:1px solid transparent;
+}
+
+.scene-btn:hover{background:var(--surface-press);color:var(--ink)}
+.scene-btn svg{width:15px;height:15px;opacity:0.72}
+.scene-btn[aria-pressed="true"]{
+  background:var(--surface-solid);
+  border-color:var(--line);
+  color:var(--ink);
+  font-weight:600;
+  box-shadow:0 1px 3px rgba(0,0,0,0.05);
+}
+.scene-btn[aria-pressed="true"] svg{opacity:1}
+
+.cuts-card{
+  padding:13px 14px;
+  border-radius:16px;
+  background:var(--surface-solid);
+  border:1px solid var(--line);
+}
+
+.cuts-card h3{
+  margin:0 0 8px;
+  font-size:12px;
+  font-weight:600;
+  color:var(--ink-3);
+  letter-spacing:0.03em;
+}
+
+.cuts-card ul{
+  margin:0;
+  padding:0;
+  list-style:none;
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  font-size:12.5px;
+  line-height:1.5;
+  color:var(--ink-2);
+}
+
+.cuts-card li{
+  display:flex;
+  gap:7px;
+}
+
+.cuts-card li::before{
+  content:'—';
+  color:var(--ink-3);
+  flex:none;
+}
+
+.rail-controls{
+  display:flex;
+  gap:8px;
+}
+
+.rail-foot{
+  font-size:11.5px;
+  color:var(--ink-3);
+  line-height:1.5;
+}
+
+/* ===== Phones Viewport Container ===== */
+.phones{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:28px;
+}
+
+.phone-col{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+}
+
+.phone-label{
+  display:none;
+  font-size:12.5px;
+  font-weight:600;
+  color:var(--ink-2);
+  align-items:center;
+  gap:6px;
+}
+
+.phones.compare .phone-label{display:inline-flex}
+.phone-col.before-col{display:none}
+.phones.compare .phone-col.before-col{display:flex}
+
+.pill-badge{
+  font-size:11px;
+  font-weight:600;
+  padding:2px 7px;
+  border-radius:999px;
+  background:var(--surface-soft);
+  color:var(--ink-2);
+}
+.pill-badge.new{background:var(--ok-bg);color:var(--ok)}
+
+/* ===== Realistic Slim Phone Shell ===== */
+.bezel{
+  position:relative;
+  padding:9px;
+  border-radius:52px;
+  background:linear-gradient(145deg,#2a2d35,#15171c 45%,#2c303a);
+  box-shadow:var(--frame-shadow);
+}
+
+:root.dark .bezel{
+  background:linear-gradient(145deg,#2a2d34,#121318 50%,#252830);
+}
+
+.phone{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  width:390px;
+  height:clamp(680px,calc(100dvh - 74px),824px);
+  border-radius:43px;
+  background:
+    radial-gradient(ellipse 76% 24% at 14% -2%,var(--mist-1),transparent 72%),
+    radial-gradient(ellipse 68% 22% at 88% 2%,var(--mist-2),transparent 70%),
+    radial-gradient(ellipse 66% 20% at 8% 102%,var(--mist-3),transparent 72%),
+    radial-gradient(ellipse 62% 20% at 92% 104%,var(--mist-2),transparent 72%),
+    var(--canvas);
+  --top:48px;
+  --bottom:24px;
+  --dock-h:72px;
+}
+
+.phones.compare .phone{
+  width:362px;
+  height:clamp(640px,calc(100dvh - 110px),774px);
+}
+
+/* Status bar */
+.statusbar{
+  position:absolute;
+  z-index:10;
+  inset:0 0 auto 0;
+  height:var(--top);
+  padding:0 28px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:14.5px;
+  font-weight:620;
+  letter-spacing:-0.02em;
+  pointer-events:none;
+}
+
+.statusbar::after{
+  content:'';
+  position:absolute;
+  left:50%;
+  top:10px;
+  transform:translateX(-50%);
+  width:98px;
+  height:27px;
+  border-radius:20px;
+  background:#090a0d;
+}
+
+.statusbar svg{width:64px;height:14px}
+
+.home-bar{
+  position:absolute;
+  z-index:12;
+  left:50%;
+  bottom:8px;
+  transform:translateX(-50%);
+  width:124px;
+  height:4px;
+  border-radius:4px;
+  background:var(--ink);
+  opacity:0.22;
+  pointer-events:none;
+}
+
+/* =========================================================
+   NEW MINIMAL H5 — THE CORE DESIGN
+   ========================================================= */
+.app-layer{
+  position:absolute;
+  inset:0;
+  transition:transform 320ms var(--ease),opacity 260ms ease,filter 260ms ease;
+}
+
+.app-layer.dimmed{
+  transform:scale(0.97);
+  opacity:0.82;
+}
+
+/* 1. Floating Translucent Minimal Header */
+.m-header{
+  position:absolute;
+  z-index:5;
+  top:calc(var(--top) + 4px);
+  left:0;
+  right:0;
+  height:44px;
+  padding:0 14px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  pointer-events:none;
+}
+
+.m-icon-btn{
+  pointer-events:auto;
+  position:relative;
+  width:40px;
+  height:40px;
+  border-radius:999px;
+  color:var(--ink);
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sm);
+  backdrop-filter:blur(22px) saturate(185%);
+  -webkit-backdrop-filter:blur(22px) saturate(185%);
+  transition:transform 160ms var(--ease-spring),box-shadow 160ms ease,background 160ms ease;
+}
+.m-icon-btn::after{content:'';position:absolute;inset:-4px}
+.m-icon-btn:active{
+  transform:scale(0.92);
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+}
+.m-icon-btn svg{width:19px;height:19px;stroke-width:1.8}
+
+.m-icon-btn .dot-badge{
+  position:absolute;
+  top:2px;
+  right:2px;
+  width:7.5px;
+  height:7.5px;
+  border-radius:50%;
+  background:var(--amber);
+  box-shadow:0 0 0 2px var(--canvas);
+}
+
+.m-title-btn{
+  pointer-events:auto;
+  max-width:calc(100% - 108px);
+  height:40px;
+  padding:0 15px;
+  border-radius:999px;
+  font-size:14.5px;
+  font-weight:590;
+  letter-spacing:-0.015em;
+  color:var(--ink);
+  gap:7px;
+  background:var(--glass-bg-subtle);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sm);
+  backdrop-filter:blur(22px) saturate(180%);
+  -webkit-backdrop-filter:blur(22px) saturate(180%);
+  transition:transform 160ms var(--ease-spring),background 200ms ease,box-shadow 200ms ease;
+}
+.m-header[data-scrolled="true"] .m-title-btn{
+  background:var(--glass-bg);
+  box-shadow:var(--glass-shadow);
+}
+.m-title-btn:active{
+  transform:scale(0.95);
+  box-shadow:var(--well-shadow);
+}
+.m-title-btn.is-ask{color:var(--amber)}
+
+.pulse-dot{
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--accent);
+  flex:none;
+  animation:pulse 1.6s ease-in-out infinite;
+}
+
+.pulse-dot.amber{background:var(--amber)}
+
+@keyframes pulse{
+  0%,100%{opacity:1;transform:scale(1)}
+  50%{opacity:0.35;transform:scale(0.8)}
+}
+
+.m-spacer{width:40px;height:40px;flex:none}
+
+/* 2. Pure Reading Stream — flows softly behind floating glass */
+.m-stream{
+  position:absolute;
+  inset:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:none;
+  padding:calc(var(--top) + 64px) 20px calc(var(--bottom) + var(--dock-h) + 26px);
+  mask-image:linear-gradient(to bottom,transparent 0,black calc(var(--top) + 18px),black calc(100% - var(--bottom) - 18px),transparent 100%);
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,black calc(var(--top) + 18px),black calc(100% - var(--bottom) - 18px),transparent 100%);
+  font-size:15.5px;
+  line-height:1.72;
+  overflow-wrap:anywhere;
+}
+.m-stream::-webkit-scrollbar{display:none}
+
+/* Empty State — 3 elements only */
+.m-empty{
+  min-height:100%;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding-bottom:36px;
+}
+
+.m-empty-mark{
+  color:var(--ink-3);
+  opacity:0.5;
+  margin-bottom:16px;
+}
+.m-empty-mark svg{width:28px;height:28px;stroke-width:1.6}
+
+.m-empty h2{
+  margin:0;
+  font-size:22px;
+  font-weight:620;
+  letter-spacing:-0.03em;
+  color:var(--ink);
+}
+
+.m-empty-project{
+  margin-top:8px;
+  min-height:36px;
+  padding:0 12px;
+  border-radius:999px;
+  font-size:13.5px;
+  color:var(--ink-3);
+  gap:4px;
+}
+.m-empty-project:hover{color:var(--ink-2)}
+.m-empty-project:active{background:var(--surface-press);color:var(--ink)}
+.m-empty-project svg{width:13px;height:13px;opacity:0.7}
+
+/* User Bubble — translucent tactile pill */
+.m-user{
+  width:fit-content;
+  max-width:82%;
+  margin:0 0 18px auto;
+  padding:10px 15px;
+  border-radius:20px 20px 6px 20px;
+  background:var(--bubble);
+  border:1px solid var(--bubble-border);
+  box-shadow:var(--bubble-shadow);
+  backdrop-filter:blur(16px) saturate(160%);
+  -webkit-backdrop-filter:blur(16px) saturate(160%);
+  color:var(--ink);
+  font-size:15px;
+  line-height:1.58;
+  white-space:pre-wrap;
+}
+
+/* Process Line — ultra-light, no icons/boxes */
+.m-process{
+  margin:0 0 10px;
+}
+
+.m-process-btn{
+  min-height:36px;
+  padding:4px 0;
+  font-size:13px;
+  color:var(--ink-3);
+  gap:4px;
+  justify-content:flex-start;
+}
+.m-process-btn:hover{color:var(--ink-2)}
+.m-process-btn svg{
+  width:13px;
+  height:13px;
+  transition:transform 180ms var(--ease);
+}
+.m-process.open .m-process-btn svg{transform:rotate(90deg)}
+
+.shimmer{
+  background:linear-gradient(90deg,var(--ink-3) 0%,var(--ink-3) 34%,var(--ink) 50%,var(--ink-3) 66%,var(--ink-3) 100%);
+  background-size:220% 100%;
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  animation:shimmer 2.1s linear infinite;
+}
+
+@keyframes shimmer{
+  from{background-position:200% 0}
+  to{background-position:-200% 0}
+}
+
+.m-trace{
+  margin:2px 0 12px 5px;
+  padding-left:13px;
+  border-left:1px solid var(--line-strong);
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  font-size:13px;
+  color:var(--ink-2);
+  animation:fadeIn 180ms var(--ease) both;
+}
+
+.m-trace-item{
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+.m-trace-dot{
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:var(--ink-3);
+  opacity:0.55;
+  flex:none;
+}
+.m-trace-dot.live{background:var(--accent);opacity:1;animation:pulse 1.4s infinite}
+
+/* Assistant Prose */
+.m-answer{
+  color:var(--ink);
+}
+.m-answer .lead{
+  margin:0 0 10px;
+  font-size:16.5px;
+  font-weight:600;
+  line-height:1.5;
+  letter-spacing:-0.015em;
+}
+.m-answer p{
+  margin:0 0 14px;
+  color:var(--ink);
+}
+.m-answer p:last-child{margin-bottom:0}
+.m-answer code{
+  font-family:var(--font-mono);
+  font-size:13px;
+  padding:1.5px 6px;
+  border-radius:7px;
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+}
+
+/* Quiet Inline Metric — light glass plate */
+.m-metric{
+  margin:14px 0;
+  padding:13px 15px;
+  border-radius:18px;
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  background:var(--glass-bg);
+  box-shadow:var(--glass-shadow-sm);
+  backdrop-filter:blur(20px) saturate(175%);
+  -webkit-backdrop-filter:blur(20px) saturate(175%);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  width:100%;
+  text-align:left;
+}
+.m-metric:active{transform:scale(0.98);box-shadow:var(--well-shadow)}
+.m-metric-left{display:flex;flex-direction:column;gap:2px}
+.m-metric-label{font-size:12px;color:var(--ink-3)}
+.m-metric-val{
+  font-size:19px;
+  font-weight:650;
+  letter-spacing:-0.025em;
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+}
+.m-metric-val s{
+  font-size:13px;
+  font-weight:450;
+  color:var(--ink-3);
+  text-decoration:line-through;
+}
+.m-metric-delta{
+  font-size:12.5px;
+  font-weight:600;
+  color:var(--ok);
+  padding:3px 9px;
+  border-radius:999px;
+  background:var(--ok-bg);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.45);
+}
+
+/* Quiet File Row — subtle frosted bar */
+.m-file{
+  width:100%;
+  margin:12px 0 4px;
+  padding:10px 13px;
+  border-radius:16px;
+  background:var(--glass-bg-subtle);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sm);
+  backdrop-filter:blur(18px) saturate(165%);
+  -webkit-backdrop-filter:blur(18px) saturate(165%);
+  justify-content:flex-start;
+  gap:10px;
+  text-align:left;
+  min-height:46px;
+}
+.m-file:active{transform:scale(0.98);box-shadow:var(--well-shadow)}
+.m-file svg{width:17px;height:17px;color:var(--ink-2)}
+.m-file-name{font-size:14px;font-weight:520;color:var(--ink)}
+.m-file-meta{font-size:12px;color:var(--ink-3);margin-left:auto}
+.m-file .chev{width:14px;height:14px;color:var(--ink-3)}
+
+/* Whisper-quiet single action (Copy only) */
+.m-msg-foot{
+  margin-top:6px;
+  margin-left:-10px;
+  display:flex;
+  align-items:center;
+}
+.m-copy-btn{
+  width:40px;
+  height:40px;
+  border-radius:999px;
+  color:var(--ink-3);
+  opacity:0.65;
+}
+.m-copy-btn:hover,.m-copy-btn:active{opacity:1;color:var(--ink)}
+.m-copy-btn svg{width:16px;height:16px}
+
+/* Cursor */
+.m-cursor{
+  display:inline-block;
+  width:2px;
+  height:16px;
+  vertical-align:-3px;
+  margin-left:3px;
+  background:var(--ink);
+  border-radius:2px;
+  animation:blink 1s steps(2,end) infinite;
+}
+@keyframes blink{50%{opacity:0}}
+
+/* Approval Card — Translucent glass decision plate */
+.m-approval{
+  margin-top:12px;
+  padding:16px;
+  border-radius:22px;
+  background:var(--glass-bg);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow);
+  backdrop-filter:blur(24px) saturate(180%);
+  -webkit-backdrop-filter:blur(24px) saturate(180%);
+}
+
+.m-approval-title{
+  font-size:15.5px;
+  font-weight:620;
+  color:var(--ink);
+  margin:0 0 10px;
+}
+
+.m-cmd-box{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:10px 12px;
+  border-radius:13px;
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+  font-family:var(--font-mono);
+  font-size:13px;
+  color:var(--ink);
+}
+
+.m-cmd-detail-btn{
+  margin-left:auto;
+  font-family:var(--font-sans);
+  font-size:12px;
+  color:var(--ink-3);
+  padding:4px 7px;
+  min-height:28px;
+  border-radius:8px;
+}
+.m-cmd-detail-btn:active{background:var(--surface-press);color:var(--ink)}
+
+.m-cmd-extra{
+  margin-top:8px;
+  padding:9px 12px;
+  border-radius:11px;
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+  font-family:var(--font-mono);
+  font-size:12px;
+  line-height:1.65;
+  color:var(--ink-2);
+  white-space:pre-wrap;
+}
+
+.m-approval-actions{
+  display:flex;
+  gap:9px;
+  margin-top:14px;
+}
+
+.m-btn{
+  flex:1;
+  min-height:44px;
+  border-radius:999px;
+  font-size:14.5px;
+  font-weight:580;
+  background:var(--glass-bg-subtle);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sm);
+  color:var(--ink);
+}
+.m-btn:active{transform:scale(0.96);box-shadow:var(--well-shadow)}
+
+.m-btn.primary{
+  border:0;
+  background:var(--primary-bg);
+  box-shadow:var(--primary-shadow);
+  color:var(--primary-fg);
+}
+
+/* 3. Single-Row Liquid Glass Pill Composer */
+.m-dock-wrap{
+  position:absolute;
+  z-index:5;
+  left:14px;
+  right:14px;
+  bottom:var(--bottom);
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+
+.m-queue-pill{
+  align-self:flex-start;
+  margin-left:6px;
+  min-height:32px;
+  padding:0 12px;
+  border-radius:999px;
+  background:var(--glass-bg);
+  backdrop-filter:blur(22px) saturate(185%);
+  -webkit-backdrop-filter:blur(22px) saturate(185%);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sm);
+  font-size:12.5px;
+  color:var(--ink-2);
+  gap:5px;
+}
+.m-queue-pill svg{width:13px;height:13px}
+
+.m-composer{
+  display:flex;
+  align-items:flex-end;
+  gap:5px;
+  padding:6px;
+  border-radius:26px;
+  background:var(--glass-bg);
+  backdrop-filter:blur(28px) saturate(195%);
+  -webkit-backdrop-filter:blur(28px) saturate(195%);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow);
+  transition:box-shadow 200ms ease,border-color 180ms ease;
+}
+
+.m-composer:focus-within{
+  box-shadow:var(--glass-shadow),0 0 0 2px var(--line-strong);
+}
+
+.m-plus{
+  position:relative;
+  width:38px;
+  height:38px;
+  border-radius:999px;
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+  color:var(--ink-2);
+  flex:none;
+  transition:transform 150ms var(--ease-spring),color 150ms ease;
+}
+.m-plus::after{content:'';position:absolute;inset:-4px}
+.m-plus:hover{color:var(--ink)}
+.m-plus:active{transform:scale(0.91);color:var(--ink)}
+.m-plus svg{width:19px;height:19px;stroke-width:1.9}
+
+.m-plus .warn-dot{
+  position:absolute;
+  top:2px;
+  right:2px;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--amber);
+  box-shadow:0 0 0 2px var(--canvas);
+}
+
+.m-composer textarea{
+  flex:1;
+  min-width:0;
+  resize:none;
+  outline:none;
+  background:transparent;
+  font-size:15.5px;
+  line-height:22px;
+  height:38px;
+  max-height:114px;
+  padding:8px 6px;
+  color:var(--ink);
+}
+.m-composer textarea::placeholder{color:var(--ink-3)}
+
+.m-queue-send{
+  height:34px;
+  margin-bottom:2px;
+  padding:0 11px;
+  border-radius:999px;
+  background:var(--knob-bg);
+  box-shadow:var(--knob-shadow);
+  color:var(--ink);
+  font-size:12.5px;
+  font-weight:580;
+  flex:none;
+  animation:fadeIn 150ms var(--ease) both;
+}
+
+.m-send{
+  position:relative;
+  width:36px;
+  height:36px;
+  margin:1px;
+  border-radius:999px;
+  background:var(--primary-bg);
+  box-shadow:var(--primary-shadow);
+  color:var(--primary-fg);
+  flex:none;
+  transition:transform 150ms var(--ease-spring),opacity 180ms ease,background 180ms ease,box-shadow 180ms ease;
+}
+.m-send::after{content:'';position:absolute;inset:-4px}
+.m-send svg{width:17px;height:17px;stroke-width:2.3}
+.m-send:active:not(:disabled){transform:scale(0.90)}
+.m-send:disabled{
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+  color:var(--ink-3);
+  opacity:0.75;
+}
+.m-send.is-stop svg{width:13px;height:13px;fill:currentColor;stroke:none}
+
+/* 4. Translucent Glass Sheets & Floating Drawer */
+.veil{
+  position:absolute;
+  inset:0;
+  z-index:20;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  background:var(--veil);
+  backdrop-filter:blur(7px);
+  -webkit-backdrop-filter:blur(7px);
+  animation:fadeIn 180ms ease both;
+}
+
+.veil.drawer-veil{
+  align-items:stretch;
+  justify-content:flex-start;
+  padding:calc(var(--top) + 4px) 10px max(12px,var(--bottom)) 10px;
+}
+
+.sheet{
+  width:calc(100% - 16px);
+  max-height:calc(100% - var(--top) - 24px);
+  margin:0 8px 12px;
+  border-radius:30px;
+  background:var(--glass-bg-sheet);
+  backdrop-filter:blur(34px) saturate(195%);
+  -webkit-backdrop-filter:blur(34px) saturate(195%);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sheet);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  animation:sheetUp 300ms var(--ease-spring) both;
+}
+
+.sheet-handle{
+  height:22px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  touch-action:none;
+  cursor:grab;
+}
+.sheet-handle::before{
+  content:'';
+  width:36px;
+  height:4px;
+  border-radius:4px;
+  background:var(--line-strong);
+}
+
+.sheet-body{
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:none;
+  padding:2px 14px 18px;
+}
+.sheet-body::-webkit-scrollbar{display:none}
+
+.sheet-subhead{
+  display:flex;
+  align-items:center;
+  gap:4px;
+  margin-bottom:8px;
+}
+.sheet-back{
+  width:34px;
+  height:34px;
+  margin-left:-4px;
+  border-radius:999px;
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+  color:var(--ink-2);
+}
+.sheet-back:active{transform:scale(0.92);color:var(--ink)}
+.sheet-heading{
+  font-size:16px;
+  font-weight:620;
+  letter-spacing:-0.015em;
+  padding:0 4px;
+}
+.sheet-caption{
+  font-size:12.5px;
+  color:var(--ink-3);
+  padding:0 4px 10px;
+}
+
+.sep{
+  height:1px;
+  background:var(--line);
+  margin:10px 4px;
+}
+
+/* Attachment 2-tile grid inside + sheet */
+.tile-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:9px;
+  margin-bottom:4px;
+}
+
+.tile-btn{
+  flex-direction:column;
+  gap:6px;
+  min-height:70px;
+  border-radius:18px;
+  background:var(--glass-bg-subtle);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sm);
+  font-size:13px;
+  font-weight:520;
+  color:var(--ink);
+}
+.tile-btn:active{transform:scale(0.96);box-shadow:var(--well-shadow)}
+.tile-btn svg{width:20px;height:20px;color:var(--ink-2)}
+
+/* Clean List Rows */
+.row-item{
+  width:100%;
+  min-height:48px;
+  padding:8px 10px;
+  border-radius:15px;
+  justify-content:flex-start;
+  text-align:left;
+  gap:11px;
+  font-size:15px;
+  color:var(--ink);
+  border:1px solid transparent;
+}
+.row-item:active{background:var(--surface-press)}
+.row-item.active{
+  background:var(--knob-bg);
+  border-color:var(--glass-border);
+  box-shadow:var(--knob-shadow);
+  font-weight:560;
+}
+.row-item svg{width:18px;height:18px;color:var(--ink-2)}
+.row-item .sub{display:block;font-size:12px;color:var(--ink-3);font-weight:400;margin-top:1px}
+.row-item .tail{
+  margin-left:auto;
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  font-size:13.5px;
+  color:var(--ink-3);
+  font-weight:450;
+}
+.row-item .tail.warn{color:var(--amber)}
+.row-item .tail svg{width:15px;height:15px;color:inherit}
+
+/* 4-column compact action bar inside title sheet */
+.icon-strip{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:7px;
+  margin-top:4px;
+}
+.strip-btn{
+  flex-direction:column;
+  gap:5px;
+  min-height:62px;
+  border-radius:16px;
+  background:var(--glass-bg-subtle);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sm);
+  font-size:12px;
+  color:var(--ink-2);
+}
+.strip-btn:active{transform:scale(0.95);box-shadow:var(--well-shadow)}
+.strip-btn svg{width:18px;height:18px;color:var(--ink)}
+
+/* Thinking effort segmented control — tactile well + floating glass knob */
+.effort-wrap{padding:6px 4px 2px}
+.effort-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  font-size:13.5px;
+  margin-bottom:10px;
+}
+.effort-head span{color:var(--ink-3);font-size:13px}
+.effort-seg{
+  display:grid;
+  grid-template-columns:repeat(5,1fr);
+  gap:3px;
+  padding:4px;
+  border-radius:16px;
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+}
+.effort-seg button{
+  min-height:36px;
+  border-radius:12px;
+  font-size:13px;
+  color:var(--ink-2);
+}
+.effort-seg button[aria-pressed="true"]{
+  background:var(--knob-bg);
+  color:var(--ink);
+  font-weight:600;
+  box-shadow:var(--knob-shadow);
+}
+
+/* Diff block */
+.diff-box{
+  padding:12px 14px;
+  border-radius:14px;
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+  font-family:var(--font-mono);
+  font-size:12.5px;
+  line-height:1.7;
+  white-space:pre-wrap;
+  margin:4px 0 10px;
+}
+.diff-del{color:var(--danger)}
+.diff-add{color:var(--ok)}
+
+/* Floating Liquid Glass Drawer — No logo, No X button, Flat stream */
+.drawer{
+  width:min(82%,304px);
+  height:100%;
+  border-radius:28px;
+  background:var(--glass-bg-sheet);
+  backdrop-filter:blur(34px) saturate(195%);
+  -webkit-backdrop-filter:blur(34px) saturate(195%);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sheet);
+  padding:14px 12px 12px;
+  display:flex;
+  flex-direction:column;
+  animation:drawerIn 290ms var(--ease-spring) both;
+}
+
+.drawer-top{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin-bottom:10px;
+}
+
+.search-pill{
+  flex:1;
+  min-width:0;
+  height:40px;
+  padding:0 12px;
+  border-radius:999px;
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+  display:flex;
+  align-items:center;
+  gap:8px;
+  color:var(--ink-3);
+}
+.search-pill svg{width:16px;height:16px}
+.search-pill input{
+  flex:1;
+  min-width:0;
+  outline:none;
+  font-size:14.5px;
+  color:var(--ink);
+}
+.search-pill input::placeholder{color:var(--ink-3)}
+
+.drawer-new{
+  width:40px;
+  height:40px;
+  border-radius:999px;
+  background:var(--glass-bg-subtle);
+  border:1px solid var(--glass-border);
+  border-bottom-color:var(--glass-rim-bottom);
+  box-shadow:var(--glass-shadow-sm);
+  color:var(--ink);
+  flex:none;
+}
+.drawer-new:active{transform:scale(0.92);box-shadow:var(--well-shadow)}
+
+.drawer-tabs{
+  display:inline-flex;
+  align-self:flex-start;
+  gap:3px;
+  padding:3px;
+  margin-bottom:10px;
+  border-radius:999px;
+  background:var(--well-bg);
+  box-shadow:var(--well-shadow);
+}
+.drawer-tab{
+  min-height:30px;
+  padding:0 14px;
+  border-radius:999px;
+  font-size:13px;
+  font-weight:540;
+  color:var(--ink-3);
+}
+.drawer-tab[aria-pressed="true"]{
+  background:var(--knob-bg);
+  color:var(--ink);
+  box-shadow:var(--knob-shadow);
+}
+
+.drawer-list{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  scrollbar-width:none;
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+}
+.drawer-list::-webkit-scrollbar{display:none}
+
+.session-row{
+  width:100%;
+  min-height:52px;
+  padding:8px 11px;
+  border-radius:15px;
+  justify-content:flex-start;
+  text-align:left;
+  gap:10px;
+  border:1px solid transparent;
+}
+.session-row:active{background:var(--surface-press)}
+.session-row.active{
+  background:var(--knob-bg);
+  border-color:var(--glass-border);
+  box-shadow:var(--knob-shadow);
+}
+.session-row .s-title{
+  display:block;
+  font-size:14.5px;
+  font-weight:520;
+  color:var(--ink);
+}
+.session-row .s-sub{
+  display:block;
+  font-size:12px;
+  color:var(--ink-3);
+  margin-top:1px;
+}
+.session-dot{
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  flex:none;
+}
+.session-dot.amber{background:var(--amber)}
+.session-dot.blue{background:var(--accent);animation:pulse 1.5s infinite}
+
+.drawer-foot{
+  margin-top:8px;
+  padding-top:10px;
+  border-top:1px solid var(--line);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+
+.host-pill{
+  min-height:38px;
+  padding:0 10px;
+  border-radius:10px;
+  font-size:13px;
+  color:var(--ink-2);
+  gap:7px;
+}
+.host-dot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+
+.drawer-settings{
+  width:40px;
+  height:40px;
+  border-radius:10px;
+  color:var(--ink-2);
+}
+.drawer-settings:active{background:var(--surface-press);color:var(--ink)}
+
+/* Toast */
+.toast{
+  position:absolute;
+  z-index:30;
+  left:50%;
+  bottom:calc(var(--bottom) + var(--dock-h) + 14px);
+  transform:translateX(-50%);
+  padding:9px 15px;
+  border-radius:999px;
+  background:var(--ink);
+  color:var(--canvas);
+  font-size:13px;
+  font-weight:500;
+  white-space:nowrap;
+  max-width:88%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  pointer-events:none;
+  animation:fadeIn 150ms ease both;
+}
+
+/* =========================================================
+   BEFORE (CURRENT H5 RECONSTRUCTION FOR COMPARISON)
+   ========================================================= */
+.old-phone{
+  background:
+    radial-gradient(ellipse 83% 32% at 85% -3%,rgba(188,174,255,0.34),transparent),
+    radial-gradient(ellipse 90% 32% at 8% 0,rgba(140,190,255,0.42),transparent),
+    radial-gradient(ellipse 72% 27% at 2% 100%,rgba(116,217,236,0.32),transparent),
+    radial-gradient(ellipse 80% 29% at 98% 107%,rgba(188,174,255,0.30),transparent),
+    #f6f8fc;
+}
+:root.dark .old-phone{
+  background:
+    radial-gradient(ellipse 83% 32% at 85% -3%,rgba(76,63,145,0.46),transparent),
+    radial-gradient(ellipse 90% 32% at 8% 0,rgba(32,91,150,0.52),transparent),
+    radial-gradient(ellipse 72% 27% at 2% 100%,rgba(24,111,133,0.40),transparent),
+    #0f1623;
+}
+
+.old-glass{
+  background:linear-gradient(152deg,rgba(255,255,255,0.92),rgba(240,246,255,0.82));
+  border:1px solid rgba(255,255,255,0.88);
+  box-shadow:0 8px 22px -8px rgba(39,71,118,0.22),0 1px 3px rgba(54,90,129,0.08),inset 0 1px 0 #fff;
+  backdrop-filter:blur(20px);
+}
+:root.dark .old-glass{
+  background:linear-gradient(145deg,rgba(217,232,255,0.16),rgba(100,125,165,0.14));
+  border:1px solid rgba(255,255,255,0.14);
+  box-shadow:0 10px 26px -8px rgba(0,0,0,0.55),inset 0 1px 0 rgba(255,255,255,0.15);
+}
+
+.old-head{
+  position:absolute;
+  top:calc(var(--top) + 6px);
+  left:10px;
+  right:10px;
+  z-index:4;
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+.old-orb{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:none}
+.old-pill{
+  flex:1;min-width:0;height:48px;border-radius:999px;padding:0 10px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.old-pill b{font-size:13px;font-weight:620;max-width:100%}
+.old-pill small{font-size:11px;color:var(--ink-2);max-width:100%;display:flex;align-items:center;gap:3px}
+.old-island{
+  height:42px;border-radius:999px;display:flex;align-items:center;padding:0 4px;gap:2px;flex:none;
+}
+.old-island span{width:36px;height:36px;display:grid;place-items:center}
+.old-head svg,.old-dock svg{width:17px;height:17px}
+
+.old-body{
+  position:absolute;
+  inset:0;
+  padding:calc(var(--top) + 74px) 16px 140px;
+  overflow:hidden;
+  font-size:14.5px;
+  line-height:1.65;
+  pointer-events:none;
+}
+
+.old-user{
+  width:fit-content;max-width:85%;margin:0 0 12px auto;padding:9px 13px;
+  border-radius:19px 19px 5px 19px;
+  background:linear-gradient(125deg,rgba(157,201,255,0.38),rgba(122,163,255,0.28));
+  border:1px solid rgba(59,130,246,0.22);
+  box-shadow:0 4px 12px -4px rgba(37,99,235,0.16);
+}
+
+.old-proc{
+  font-size:12.5px;color:var(--ink-2);display:flex;align-items:center;gap:5px;margin-bottom:8px;
+}
+.old-proc svg{width:14px;height:14px;color:var(--ok)}
+
+.old-file{
+  margin:10px 0 8px;padding:10px 12px;border-radius:16px;
+  display:flex;align-items:center;gap:10px;font-size:13.5px;
+}
+.old-paper{
+  width:32px;height:36px;border-radius:8px;display:grid;place-items:center;
+  background:linear-gradient(155deg,#fff,#bdd8ff);color:#1d4ed8;flex:none;
+}
+.old-actions{
+  display:flex;gap:12px;color:var(--ink-3);margin:6px 0 10px;
+}
+.old-actions svg{width:15px;height:15px}
+
+.old-dock{
+  position:absolute;
+  left:10px;right:10px;bottom:20px;
+  border-radius:26px;
+  padding:9px 9px 7px;
+  pointer-events:none;
+}
+.old-ta{
+  height:38px;padding:6px 10px;font-size:14.5px;color:var(--ink-3);
+}
+.old-tools{
+  display:flex;align-items:center;gap:6px;padding-top:4px;font-size:12px;color:var(--ink-2);
+}
+.old-plus{
+  width:32px;height:32px;border-radius:50%;display:grid;place-items:center;
+  background:rgba(15,23,42,0.06);
+}
+.old-chip{
+  display:inline-flex;align-items:center;gap:3px;padding:4px 7px;border-radius:999px;
+  background:rgba(15,23,42,0.045);font-size:11.5px;white-space:nowrap;
+}
+.old-send{
+  margin-left:auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+  background:rgba(15,23,42,0.07);color:var(--ink-3);
+}
+
+.old-empty{
+  height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+}
+.old-logo{
+  width:56px;height:56px;border-radius:18px;display:grid;place-items:center;color:#fff;margin-bottom:14px;
+  background:linear-gradient(145deg,#65c3ff,#247bfa 55%,#3b59ca);
+  box-shadow:0 8px 20px rgba(36,95,163,0.28);
+}
+.old-proj-chip{
+  margin-top:16px;padding:7px 14px;border-radius:999px;font-size:13px;display:inline-flex;align-items:center;gap:6px;
+}
+
+/* Mobile top bar for viewing this prototype on a real phone */
+.mobile-bar{display:none}
+
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes sheetUp{from{transform:translateY(36px);opacity:0}to{transform:none;opacity:1}}
+@keyframes drawerIn{from{transform:translateX(-100%)}to{transform:none}}
+
+@media(max-width:1120px){
+  .phones.compare .phone{width:336px}
+  .rail{width:260px}
+}
+
+@media(max-width:900px){
+  .stage{flex-direction:column;padding:12px 14px 20px;gap:12px}
+  .rail{display:none}
+  .phones.compare .phone-col.before-col{display:none}
+  .phones.compare .phone-label{display:none}
+  .mobile-bar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    width:100%;
+    max-width:390px;
+    gap:8px;
+  }
+  .mobile-bar b{font-size:14px;font-weight:620}
+  .mobile-bar button{
+    min-height:36px;
+    padding:0 11px;
+    border-radius:999px;
+    background:var(--surface-solid);
+    border:1px solid var(--line);
+    font-size:12.5px;
+    color:var(--ink-2);
+  }
+  .mobile-bar button svg{width:15px;height:15px}
+  .phone{width:min(390px,calc(100vw - 24px));height:clamp(560px,calc(100dvh - 84px),820px)}
+}
+
+@media(max-width:460px){
+  .stage{padding:0;gap:0}
+  .mobile-bar{
+    max-width:none;
+    padding:calc(env(safe-area-inset-top) + 6px) 12px 6px;
+    background:var(--stage);
+    border-bottom:1px solid var(--line);
+  }
+  .bezel{padding:0;border-radius:0;box-shadow:none;background:none;width:100%}
+  .statusbar,.home-bar{display:none}
+  .phone{
+    width:100vw;
+    height:calc(100dvh - 49px - env(safe-area-inset-top));
+    border-radius:0;
+    --top:4px;
+    --bottom:max(12px,env(safe-area-inset-bottom));
+  }
+}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="stage">
+  <!-- Desktop Showcase Rail -->
+  <aside class="rail">
+    <div class="rail-head">
+      <div class="brand" id="railBrand"></div>
+      <span class="tag">Minimal Glass</span>
+    </div>
+
+    <h1 class="rail-title">极简骨架，轻透玻璃</h1>
+    <p class="rail-sub">保持极致减法的信息密度，只在悬浮控制层与触感控件上点缀一点苹果式透明拟物毛玻璃。</p>
+
+    <div class="metrics">
+      <div class="metric"><b>4 → 2</b><span>顶栏按钮</span></div>
+      <div class="metric"><b>114 → 50</b><span>底栏高度 px</span></div>
+      <div class="metric"><b>−60%</b><span>主屏视觉元素</span></div>
+    </div>
+
+    <div class="seg-bar" id="viewSwitch" role="group" aria-label="视图模式"></div>
+
+    <div class="scene-list" id="sceneList" role="group" aria-label="场景切换"></div>
+
+    <div class="cuts-card">
+      <h3>这一刀砍掉了什么</h3>
+      <ul id="cutNotes"></ul>
+    </div>
+
+    <div class="rail-controls">
+      <div class="seg-bar grow" id="themeSwitch" role="group" aria-label="深浅外观"></div>
+    </div>
+
+    <div class="rail-foot">提示：上下滑动对话流，可看文字从顶栏和底部毛玻璃胶囊后柔焦穿过。本地静态原型。</div>
+  </aside>
+
+  <!-- Mobile Top Switcher -->
+  <div class="mobile-bar">
+    <b>极简 H5 提案</b>
+    <div style="display:flex;gap:6px">
+      <button data-a="openPresets" id="mobileSceneBtn"></button>
+      <button data-a="toggleTheme" id="mobileThemeBtn" aria-label="切换外观"></button>
+    </div>
+  </div>
+
+  <!-- Phone Stage -->
+  <div class="phones" id="phones">
+    <!-- Before (Current) -->
+    <div class="phone-col before-col">
+      <div class="phone-label">当前现状 <span class="pill-badge">重装饰 · 双排输入</span></div>
+      <div class="bezel">
+        <div class="phone old-phone" id="beforePhone" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <!-- After (Minimal Proposal) -->
+    <div class="phone-col">
+      <div class="phone-label">极简提案 <span class="pill-badge new">可交互</span></div>
+      <div class="bezel">
+        <div class="phone" id="afterPhone">
+          <div class="statusbar" aria-hidden="true">
+            <span>9:41</span>
+            <svg viewBox="0 0 64 14"><path d="M2 11V9m4 2V7m4 4V5m4 6V3" stroke-width="2.2"/><path d="M20 5q7-5 14 0m-11 3q4-3 8 0m-5 2.5q1.5-1.5 3 0" stroke-width="1.8"/><rect x="40" y="2" width="20" height="10" rx="2.8" stroke-width="1.2" opacity=".6"/><rect x="42" y="4" width="15" height="6" rx="1.4" fill="currentColor" stroke="none"/><path d="M62 5.5v3" stroke-width="1.6"/></svg>
+          </div>
+
+          <div class="app-layer" id="appLayer">
+            <header class="m-header" id="mHeader"></header>
+            <main class="m-stream" id="mStream"></main>
+            <div class="m-dock-wrap" id="mDockWrap">
+              <div id="mQueueSlot"></div>
+              <div class="m-composer" id="mComposer">
+                <button class="m-plus" data-a="openPlus" aria-label="添加与设置" id="mPlusBtn"></button>
+                <textarea id="mInput" rows="1" placeholder="发消息…" aria-label="输入消息"></textarea>
+                <button class="m-queue-send" data-a="queueSend" id="mQueueSend" hidden>排队</button>
+                <button class="m-send" data-a="send" id="mSendBtn" aria-label="发送"></button>
+              </div>
+            </div>
+          </div>
+
+          <div id="mOverlay"></div>
+          <div class="toast" id="mToast" hidden role="status"></div>
+          <div class="home-bar" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s)
+const paths = {
+  brand: 'M12 2 21 7v10l-9 5-9-5V7zM13 6l-5 7h4l-1 5 5-7h-4z',
+  menu: 'M4 7h16M4 12h16M4 17h10',
+  edit: 'M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M10.5 13.5l1-4 7.8-7.8 3 3-7.8 7.8z',
+  more: 'M5 12h.1m6.9 0h.1m6.9 0h.1',
+  plus: 'M12 5v14M5 12h14',
+  up: 'M12 19V5m-6 6 6-6 6 6',
+  stop: 'M7 7h10v10H7z',
+  right: 'M9 6l6 6-6 6',
+  left: 'M15 6l-6 6 6 6',
+  down: 'M6 9l6 6 6-6',
+  copy: 'M9 9h10v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
+  check: 'M5 12l5 5L19 7',
+  file: 'M6 3h8l4 4v14H6zM14 3v5h4',
+  pic: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+  search: 'M16.5 10.5a6 6 0 1 1-12 0 6 6 0 0 1 12 0m-1.5 4.5 5 5',
+  sliders: 'M4 7h6m4 0h6M4 17h10m4 0h2M12 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
+  shield: 'M12 3 5 6v5.5c0 4.5 2.9 8.2 7 9.5 4.1-1.3 7-5 7-9.5V6z',
+  pin: 'M12 17v5M9 11V5l-2-2h10l-2 2v6l3 3H6z',
+  share: 'M12 3v12m-5-5 5-5 5 5M5 17v3h14v-3',
+  archive: 'M3 6h18v4H3zM5 10v10h14V10M10 14h4',
+  diff: 'M5 7h8M9 3v8M11 17h8',
+  folder: 'M3 6h7l2 2h9v11H3z',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L14.8 3h-5.6l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7.4 7.4 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h5.6l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4-2-1.5c.1-.3.1-.7.1-1Z',
+  sun: 'M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M5.6 18.4 7 17m10-10 1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  moon: 'M19.5 14A8 8 0 0 1 10 4.5a8.5 8.5 0 1 0 9.5 9.5Z',
+  spark: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z',
+  chat: 'M4 5h16v12H9l-5 4z',
+  bot: 'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Zm7 0V4M9 4h6M9 13v2m6-2v2',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v4l3 2',
+  rename: 'M4 20h4l10.5-10.5-4-4L4 16v4z'
+}
+
+const ic = (k, cls = '') => `<svg aria-hidden="true" class="${cls}" viewBox="0 0 24 24" style="${k === 'more' ? 'stroke-width:3' : k === 'stop' ? 'fill:currentColor;stroke:none' : ''}"><path d="${paths[k]}"/></svg>`
+const esc = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
+const SCENES = [
+  {
+    id: 'result',
+    label: '对话结果',
+    icon: 'chat',
+    cuts: [
+      '顶栏只留两枚透明玻璃圆钮 + 单行轻透标题胶囊，上下滚动时文字从毛玻璃背后柔焦穿过',
+      '底栏压成 50px 单行液态玻璃胶囊，左侧微凹 + 井、右侧微凸陶瓷发送钮，手感利落',
+      '画布保留极轻冷银微雾供玻璃折射，不抢正文，回答区仅留极淡复制钮'
+    ]
+  },
+  {
+    id: 'new',
+    label: '新对话',
+    icon: 'edit',
+    cuts: [
+      '新对话顶栏彻底隐去「新对话」废话标题与右侧按钮，只剩左上角 ☰',
+      '砍掉大块蓝渐变拟物 Logo、项目边框胶囊、分支/Worktree 与引导卡',
+      '中央只留问候语 + 极淡可点项目名，点击直接切换'
+    ]
+  },
+  {
+    id: 'run',
+    label: '执行中',
+    icon: 'clock',
+    cuts: [
+      '顶栏用 6px 脉冲微点替代转圈图标与 2/3 分数噪音，点击标题可看完整步骤',
+      '过程行用流动微光文字替代进度卡片，不贴「点上方查看」的废话提示',
+      '打字时平滑浮现「排队」，始终保留右侧停止按钮不误触'
+    ]
+  },
+  {
+    id: 'ask',
+    label: '等待确认',
+    icon: 'shield',
+    cuts: [
+      '砍掉重复的警告头、「本机 · QuickForge」与冗长免责说明',
+      '审批卡只留：做什么 + 单行命令 + 拒绝 / 允许一次，参数收在命令尾「参数」',
+      '无任何多余视觉干扰，一眼完成决策'
+    ]
+  },
+  {
+    id: 'drawer',
+    label: '会话抽屉',
+    icon: 'menu',
+    cuts: [
+      '砍掉抽屉顶部品牌名与圆形 × 按钮（点遮罩或左滑即关）',
+      '砍掉桌面端搬过来的多级项目折叠树与行内操作图标，改为扁平时间流',
+      '底部压成单行：主机状态点 + 设置图标'
+    ]
+  },
+  {
+    id: 'plus',
+    label: '+ 菜单与模型',
+    icon: 'sliders',
+    cuts: [
+      '把低频的模型、思考强度与权限统一收进 + 浮层，还主屏幕极致干净',
+      '切模型/调思考强度在同一 Sheet 内原地切换，零弹窗跳转感',
+      '砍掉浮层顶部笨重标题栏与 × 按钮，下拉把手或点遮罩即关'
+    ]
+  }
+]
+
+const MODELS = ['Sonnet 4', 'GPT-5', 'Opus 4']
+const EFFORTS = ['关', '低', '中', '高', '极高']
+const PROJECTS = ['QuickForge', 'Website', '无项目']
+
+let state = {
+  scene: 'result',
+  compare: false,
+  dark: false,
+  model: 0,
+  effort: 3,
+  fullAccess: false,
+  project: 'QuickForge',
+  pinned: false,
+  traceOpen: false,
+  cmdExtraOpen: false,
+  customPrompt: '',
+  decision: '',
+  queue: [],
+  modal: null, // null | 'plus' | 'model' | 'access' | 'confirmFull' | 'title' | 'diff' | 'report' | 'project' | 'drawer' | 'queueList' | 'presets'
+  diffIndex: 0,
+  drawerTab: 'chat',
+  searchQuery: ''
+}
+
+let toastTimer = null
+let dragState = null
+
+const headerEl = $('#mHeader')
+const streamEl = $('#mStream')
+const overlayEl = $('#mOverlay')
+const appLayerEl = $('#appLayer')
+const inputEl = $('#mInput')
+const sendBtn = $('#mSendBtn')
+const plusBtn = $('#mPlusBtn')
+const queueSendBtn = $('#mQueueSend')
+const queueSlot = $('#mQueueSlot')
+const toastEl = $('#mToast')
+const phoneEl = $('#afterPhone')
+
+function showToast(msg) {
+  clearTimeout(toastTimer)
+  toastEl.textContent = msg
+  toastEl.hidden = false
+  toastTimer = setTimeout(() => { toastEl.hidden = true }, 1800)
+}
+
+function renderRail() {
+  $('#railBrand').innerHTML = ic('brand') + '<span>QuickForge</span>'
+
+  $('#viewSwitch').innerHTML = `
+    <button data-a="view:single" aria-pressed="${!state.compare}">单机沉浸</button>
+    <button data-a="view:compare" aria-pressed="${state.compare}">现状 vs 极简</button>
+  `
+
+  $('#themeSwitch').innerHTML = `
+    <button data-a="theme:light" aria-pressed="${!state.dark}">${ic('sun')}浅色</button>
+    <button data-a="theme:dark" aria-pressed="${state.dark}">${ic('moon')}深色</button>
+  `
+
+  const activeSceneId = state.modal === 'drawer' ? 'drawer'
+    : ['plus', 'model', 'access', 'confirmFull'].includes(state.modal) ? 'plus'
+    : state.scene
+
+  $('#sceneList').innerHTML = SCENES.map(s => `
+    <button class="scene-btn" data-a="scene:${s.id}" aria-pressed="${activeSceneId === s.id}">
+      ${ic(s.icon)}<span>${s.label}</span>
+    </button>
+  `).join('')
+
+  const cur = SCENES.find(s => s.id === activeSceneId) || SCENES[0]
+  $('#cutNotes').innerHTML = cur.cuts.map(c => `<li><span>${c}</span></li>`).join('')
+  $('#mobileSceneBtn').innerHTML = `${cur.label}${ic('down')}`
+  $('#mobileThemeBtn').innerHTML = ic(state.dark ? 'sun' : 'moon')
+  $('#phones').classList.toggle('compare', state.compare)
+}
+
+function renderBeforePhone() {
+  const isNew = state.scene === 'new'
+  const isRun = state.scene === 'run'
+  const isAsk = state.scene === 'ask'
+  const titleText = isNew ? '新对话' : isRun ? '执行中 · 2/3' : isAsk ? '等待你的确认' : '首页性能优化'
+  const subText = isNew ? state.project : 'QuickForge · 3 项变更'
+
+  $('#beforePhone').innerHTML = `
+    <div class="statusbar">
+      <span>9:41</span>
+      <svg viewBox="0 0 64 14"><path d="M2 11V9m4 2V7m4 4V5m4 6V3" stroke-width="2.2"/><path d="M20 5q7-5 14 0m-11 3q4-3 8 0" stroke-width="1.8"/><rect x="40" y="2" width="20" height="10" rx="2.8" stroke-width="1.2" opacity=".6"/><rect x="42" y="4" width="15" height="6" rx="1.4" fill="currentColor" stroke="none"/></svg>
+    </div>
+    <div class="old-head">
+      <div class="old-orb old-glass">${ic('menu')}</div>
+      <div class="old-pill old-glass">
+        <b class="cut">${titleText}</b>
+        <small class="cut">${subText} ${ic('down')}</small>
+      </div>
+      <div class="old-island old-glass">
+        <span>${ic('edit')}</span>
+        <span>${ic('more')}</span>
+      </div>
+    </div>
+    <div class="old-body">
+      ${isNew ? `
+        <div class="old-empty">
+          <div class="old-logo">${ic('brand')}</div>
+          <div style="font-size:20px;font-weight:700">今天想完成什么？</div>
+          <div style="font-size:12.5px;color:var(--ink-2);margin-top:4px">${state.project} · ${MODELS[state.model]}</div>
+          <div class="old-proj-chip old-glass">${ic('folder')} ${state.project} ×</div>
+        </div>
+      ` : `
+        <div class="old-user">首页优化得怎么样了？帮我对比一下首屏速度。</div>
+        <div class="old-proc">${ic('check')} <span>${isRun ? '正在验证加载速度…' : '8 次工具调用 · 32 秒 ›'}</span></div>
+        ${isAsk ? `
+          <div style="padding:12px;border-radius:18px" class="old-glass">
+            <div style="font-size:12px;color:var(--amber);font-weight:600;margin-bottom:4px">⚠ 等待确认</div>
+            <div style="font-weight:650;margin-bottom:6px">运行首屏性能测试？</div>
+            <div style="padding:8px;border-radius:10px;background:rgba(15,23,42,0.06);font-family:var(--font-mono);font-size:12px;margin-bottom:6px">npm run test:perf</div>
+            <div style="font-size:11.5px;color:var(--ink-2);margin-bottom:8px">本机 · QuickForge<br>执行项目脚本，可能写入测试缓存和报告。</div>
+            <div style="font-size:11.5px;color:var(--ink-3);margin-bottom:10px">▸ 完整参数</div>
+            <div style="display:flex;gap:8px"><div style="flex:1;height:36px;border-radius:12px;display:grid;place-items:center;background:rgba(15,23,42,0.07);font-size:13px">拒绝</div><div style="flex:1;height:36px;border-radius:12px;display:grid;place-items:center;background:#1d2b42;color:#fff;font-size:13px">允许一次</div></div>
+          </div>
+        ` : isRun ? `
+          <div style="font-weight:650;font-size:16px;margin-bottom:6px">正在对比首屏加载时间</div>
+          <p style="margin:0 0 12px;color:var(--ink-2)">已完成图片压缩和脚本拆分，正在重新测量冷启动表现。</p>
+          <div style="border-top:1px solid var(--line);padding-top:10px;font-size:12px;color:var(--ink-3)">点上方任务岛查看进度</div>
+        ` : `
+          <div style="font-weight:680;font-size:17px;margin-bottom:6px">首屏快了约 42%</div>
+          <p style="margin:0 0 10px;color:var(--ink-2)">加载时间从 2.40 秒降到了 1.40 秒。主要改善来自压缩首屏图片与延后加载脚本。</p>
+          <div class="old-file old-glass">
+            <div class="old-paper">${ic('file')}</div>
+            <div class="grow"><div style="font-weight:600">首页性能对比报告</div><div style="font-size:11px;color:var(--ink-3)">HTML · 28 KB</div></div>
+            ${ic('right')}
+          </div>
+          <div class="old-actions">${ic('copy')}${ic('more')}</div>
+          <div style="border-top:1px solid var(--line);padding-top:8px;font-size:11.5px;color:var(--ink-3)">测试说明 · 相同网络下 5 次冷启动中位数</div>
+        `}
+      `}
+    </div>
+    <div class="old-dock old-glass">
+      <div class="old-ta">${isNew ? '描述你的任务…' : '继续追问…'}</div>
+      <div class="old-tools">
+        <div class="old-plus">${ic('plus')}</div>
+        <div class="old-chip">${ic('spark')} ${MODELS[state.model]} · ${EFFORTS[state.effort]}</div>
+        <div class="old-chip">${ic('shield')} ${state.fullAccess ? '完全访问' : '默认权限'}</div>
+        <div class="old-send">${ic(isRun ? 'stop' : 'up')}</div>
+      </div>
+    </div>
+    <div class="home-bar"></div>
+  `
+}
+
+function renderHeader() {
+  const isNew = state.scene === 'new'
+  const isRun = state.scene === 'run'
+  const isAsk = state.scene === 'ask' && !state.decision
+
+  const leftBtn = `
+    <button class="m-icon-btn" data-a="openDrawer" aria-label="会话列表">
+      ${ic('menu')}
+      ${isAsk ? '<i class="dot-badge" aria-hidden="true"></i>' : ''}
+    </button>
+  `
+
+  if (isNew) {
+    headerEl.innerHTML = `${leftBtn}<div class="m-spacer"></div><div class="m-spacer"></div>`
+    return
+  }
+
+  const titleInner = isAsk
+    ? `<i class="pulse-dot amber"></i><span class="cut">需要确认</span>`
+    : isRun
+      ? `<i class="pulse-dot"></i><span class="cut">${state.customPrompt ? '处理中…' : '正在验证性能'}</span>`
+      : `<span class="cut">首页性能优化</span>`
+
+  headerEl.innerHTML = `
+    ${leftBtn}
+    <button class="m-title-btn ${isAsk ? 'is-ask' : ''}" data-a="openTitle" aria-label="会话详情与操作">
+      ${titleInner}
+    </button>
+    <button class="m-icon-btn" data-a="scene:new" aria-label="新对话">
+      ${ic('edit')}
+    </button>
+  `
+}
+
+function renderStream() {
+  const isNew = state.scene === 'new'
+  const isRun = state.scene === 'run'
+  const isAsk = state.scene === 'ask'
+
+  if (isNew) {
+    streamEl.innerHTML = `
+      <section class="m-empty">
+        <div class="m-empty-mark">${ic('brand')}</div>
+        <h2>今天想做什么？</h2>
+        <button class="m-empty-project" data-a="openProject" aria-label="切换项目">
+          <span>${esc(state.project)}</span>${ic('down')}
+        </button>
+      </section>
+    `
+    return
+  }
+
+  const question = state.customPrompt || '首页优化得怎么样了？帮我对比一下首屏速度。'
+
+  const traceSteps = isRun
+    ? [['读取首屏组件与打包配置', false], ['Hero 图片转为 WebP（−74%）', false], ['运行冷启动性能回归…', true]]
+    : isAsk
+      ? [['读取首屏组件与打包配置', false], ['Hero 图片转为 WebP（−74%）', false]]
+      : [['读取首屏组件与打包配置', false], ['Hero 图片转为 WebP（−74%）', false], ['拆分非首屏统计脚本', false], ['5 次冷启动测速完成', false]]
+
+  const processLabel = isRun
+    ? `<span class="shimmer">${state.customPrompt ? '正在分析你的指令…' : '正在运行首屏测速…'}</span>`
+    : isAsk
+      ? `已完成 2 步`
+      : `已执行 8 步`
+
+  const processHtml = `
+    <div class="m-process ${state.traceOpen ? 'open' : ''}">
+      <button class="m-process-btn" data-a="toggleTrace" aria-expanded="${state.traceOpen}">
+        ${processLabel}${ic('right')}
+      </button>
+      ${state.traceOpen ? `
+        <div class="m-trace">
+          ${traceSteps.map(([text, live]) => `
+            <div class="m-trace-item">
+              <i class="m-trace-dot ${live ? 'live' : ''}"></i>
+              <span>${text}</span>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `
+
+  let bodyHtml = ''
+  if (isRun) {
+    bodyHtml = `
+      <div class="m-answer">
+        <p>${state.customPrompt ? '已收到你的新指令（本地模拟），正在整理上下文并准备执行。' : '已完成首屏图片压缩与脚本拆分，正在相同弱网条件下重新测量冷启动耗时。'}<span class="m-cursor"></span></p>
+      </div>
+    `
+  } else if (isAsk) {
+    bodyHtml = `
+      <div class="m-answer">
+        <p>改动已就绪，需要运行性能脚本做最后验证。</p>
+        ${state.decision ? `
+          <p style="color:${state.decision === 'allow' ? 'var(--ok)' : 'var(--ink-2)'};font-weight:520">
+            ${state.decision === 'allow' ? '已允许本次运行，验证已通过。' : '已拒绝执行，命令未运行。'}
+          </p>
+        ` : `
+          <section class="m-approval" aria-label="确认执行">
+            <h3 class="m-approval-title">运行首屏性能测试</h3>
+            <div class="m-cmd-box">
+              <span class="cut">npm run test:perf</span>
+              <button class="m-cmd-detail-btn" data-a="toggleCmdExtra" aria-expanded="${state.cmdExtraOpen}">
+                ${state.cmdExtraOpen ? '收起' : '参数'}
+              </button>
+            </div>
+            ${state.cmdExtraOpen ? `<div class="m-cmd-extra">目录：~/Projects/QuickForge\n超时：90s · 本机执行</div>` : ''}
+            <div class="m-approval-actions">
+              <button class="m-btn" data-a="reject">拒绝</button>
+              <button class="m-btn primary" data-a="approve">允许一次</button>
+            </div>
+          </section>
+        `}
+      </div>
+    `
+  } else {
+    bodyHtml = `
+      <div class="m-answer">
+        <p class="lead">首屏快了 42%，从 2.40s 降到 1.40s。</p>
+        <p>主要收益来自首屏大图转为 WebP（426 KB → 112 KB）以及将非首屏统计脚本延后到空闲时加载。</p>
+        <button class="m-metric" data-a="openReport">
+          <div class="m-metric-left">
+            <span class="m-metric-label">首屏加载 · LCP</span>
+            <span class="m-metric-val">1.40s <s>2.40s</s></span>
+          </div>
+          <span class="m-metric-delta">↓ 41.7%</span>
+        </button>
+        <button class="m-file" data-a="openReport">
+          ${ic('file')}
+          <span class="m-file-name cut">首页性能对比报告.html</span>
+          <span class="m-file-meta">28 KB</span>
+          ${ic('right', 'chev')}
+        </button>
+        <div class="m-msg-foot">
+          <button class="m-copy-btn" data-a="copyAnswer" aria-label="复制回答">${ic('copy')}</button>
+        </div>
+        <div class="m-user" style="margin-top:20px">图片压缩后在视网膜屏上会糊吗？</div>
+        <div class="m-answer">
+          <p>不会。首屏图按 2× 分辨率导出 WebP（quality 82），肉眼几乎无损，同时把解码时间缩短了 60%。</p>
+          <p style="color:var(--ink-2)">如果需要进一步压低弱网首屏，下一步可以给首屏 Hero 加上 <code>fetchpriority="high"</code> 并在构建期自动内联关键字体子集。</p>
+          <div class="m-msg-foot">
+            <button class="m-copy-btn" data-a="copyAnswer" aria-label="复制回答">${ic('copy')}</button>
+          </div>
+        </div>
+      </div>
+    `
+  }
+
+  streamEl.innerHTML = `<div class="m-user">${esc(question)}</div>${processHtml}${bodyHtml}`
+}
+
+function renderComposer() {
+  const isRun = state.scene === 'run'
+  const isAsk = state.scene === 'ask' && !state.decision
+  const hasText = inputEl.value.trim().length > 0
+
+  plusBtn.innerHTML = ic('plus') + (state.fullAccess ? '<i class="warn-dot" aria-hidden="true"></i>' : '')
+  inputEl.placeholder = state.scene === 'new' ? '发消息…' : isRun ? '补充一句，排到下一条…' : isAsk ? '等待确认，可先写草稿…' : '继续追问…'
+
+  queueSendBtn.hidden = !(isRun && hasText)
+
+  if (isRun) {
+    sendBtn.dataset.a = 'stop'
+    sendBtn.disabled = false
+    sendBtn.classList.add('is-stop')
+    sendBtn.setAttribute('aria-label', '停止')
+    sendBtn.innerHTML = ic('stop')
+  } else {
+    sendBtn.dataset.a = 'send'
+    sendBtn.disabled = !hasText || isAsk
+    sendBtn.classList.remove('is-stop')
+    sendBtn.setAttribute('aria-label', '发送')
+    sendBtn.innerHTML = ic('up')
+  }
+
+  queueSlot.innerHTML = isRun && state.queue.length
+    ? `<button class="m-queue-pill" data-a="openQueueList">${ic('clock')}已排队 ${state.queue.length} 条${ic('right')}</button>`
+    : ''
+
+  inputEl.style.height = '38px'
+  inputEl.style.height = Math.min(114, Math.max(38, inputEl.scrollHeight)) + 'px'
+  const dockH = $('#mDockWrap').offsetHeight || 56
+  phoneEl.style.setProperty('--dock-h', dockH + 'px')
+}
+
+function renderOverlay() {
+  if (!state.modal) {
+    overlayEl.replaceChildren()
+    appLayerEl.classList.remove('dimmed')
+    appLayerEl.inert = false
+    return
+  }
+
+  appLayerEl.classList.add('dimmed')
+  appLayerEl.inert = true
+
+  if (state.modal === 'drawer') {
+    const isBot = state.drawerTab === 'bot'
+    const q = state.searchQuery.trim().toLowerCase()
+    const items = isBot
+      ? [
+          { id: 'bot1', title: '代码评审助手', sub: '随时可用', dot: '', act: 'pickBot' },
+          { id: 'bot2', title: '日报整理 Bot', sub: '每日 18:00', dot: '', act: 'pickBot' }
+        ]
+      : [
+          { id: 'ask', title: '首页性能优化', sub: 'QuickForge · 待确认', dot: 'amber', act: 'scene:ask', active: state.scene === 'ask' },
+          { id: 'run', title: '冷启动回归测试', sub: 'QuickForge · 运行中', dot: 'blue', act: 'scene:run', active: state.scene === 'run' },
+          { id: 'result', title: '打包体积瘦身', sub: 'Website · 昨天', dot: '', act: 'scene:result', active: state.scene === 'result' },
+          { id: 'old1', title: '登录页闪白排查', sub: 'QuickForge · 周三', dot: '', act: 'scene:result', active: false }
+        ]
+    const filtered = q ? items.filter(i => (i.title + i.sub).toLowerCase().includes(q)) : items
+
+    overlayEl.innerHTML = `
+      <div class="veil drawer-veil" data-veil="true">
+        <aside class="drawer" role="dialog" aria-modal="true" aria-label="会话列表">
+          <div class="drawer-top">
+            <label class="search-pill">
+              ${ic('search')}
+              <input id="drawerSearch" type="search" placeholder="搜索…" value="${esc(state.searchQuery)}" aria-label="搜索会话">
+            </label>
+            <button class="drawer-new" data-a="scene:new" aria-label="新对话">${ic('edit')}</button>
+          </div>
+          <div class="drawer-tabs">
+            <button class="drawer-tab" data-a="drawerTab:chat" aria-pressed="${!isBot}">对话</button>
+            <button class="drawer-tab" data-a="drawerTab:bot" aria-pressed="${isBot}">Bot</button>
+          </div>
+          <div class="drawer-list">
+            ${filtered.length ? filtered.map(it => `
+              <button class="session-row ${it.active ? 'active' : ''}" data-a="${it.act}">
+                ${it.dot ? `<i class="session-dot ${it.dot}"></i>` : ''}
+                <span class="grow cut">
+                  <span class="s-title cut">${it.title}</span>
+                  <span class="s-sub cut">${it.sub}</span>
+                </span>
+              </button>
+            `).join('') : `<div style="padding:24px 10px;font-size:13px;color:var(--ink-3);text-align:center">无匹配记录</div>`}
+          </div>
+          <div class="drawer-foot">
+            <button class="host-pill" data-a="demo:本机已连接"><i class="host-dot"></i><span>MacBook Pro</span></button>
+            <button class="drawer-settings" data-a="demo:打开设置" aria-label="设置">${ic('settings')}</button>
+          </div>
+        </aside>
+      </div>
+    `
+    const sInput = $('#drawerSearch')
+    if (sInput) {
+      sInput.oninput = e => {
+        state.searchQuery = e.target.value
+        renderOverlay()
+        const el = $('#drawerSearch')
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) }
+      }
+    }
+    return
+  }
+
+  let body = ''
+  let label = '操作面板'
+
+  if (state.modal === 'plus') {
+    label = '添加与设置'
+    body = `
+      <div class="tile-grid">
+        <button class="tile-btn" data-a="demo:已选择相册">${ic('pic')}<span>照片</span></button>
+        <button class="tile-btn" data-a="demo:已选择文件">${ic('file')}<span>文件</span></button>
+      </div>
+      <div class="sep"></div>
+      <button class="row-item" data-a="modal:model">
+        ${ic('sliders')}
+        <span>模型与思考</span>
+        <span class="tail">${MODELS[state.model]} · ${EFFORTS[state.effort]}${ic('right')}</span>
+      </button>
+      <button class="row-item" data-a="modal:access">
+        ${ic('shield')}
+        <span>执行权限</span>
+        <span class="tail ${state.fullAccess ? 'warn' : ''}">${state.fullAccess ? '完全访问' : '默认'}${ic('right')}</span>
+      </button>
+    `
+  } else if (state.modal === 'model') {
+    label = '模型与思考'
+    body = `
+      <div class="sheet-subhead">
+        <button class="sheet-back" data-a="modal:plus" aria-label="返回">${ic('left')}</button>
+        <span class="sheet-heading">模型与思考</span>
+      </div>
+      ${MODELS.map((m, i) => `
+        <button class="row-item ${i === state.model ? 'active' : ''}" data-a="pickModel:${i}">
+          <span class="grow">${m}</span>
+          ${i === state.model ? `<span class="tail" style="color:var(--ink)">${ic('check')}</span>` : ''}
+        </button>
+      `).join('')}
+      <div class="sep"></div>
+      <div class="effort-wrap">
+        <div class="effort-head"><b>思考强度</b><span>${EFFORTS[state.effort]}</span></div>
+        <div class="effort-seg">
+          ${EFFORTS.map((lv, i) => `<button data-a="pickEffort:${i}" aria-pressed="${i === state.effort}">${lv}</button>`).join('')}
+        </div>
+      </div>
+    `
+  } else if (state.modal === 'access') {
+    label = '执行权限'
+    body = `
+      <div class="sheet-subhead">
+        <button class="sheet-back" data-a="modal:plus" aria-label="返回">${ic('left')}</button>
+        <span class="sheet-heading">执行权限</span>
+      </div>
+      <button class="row-item ${!state.fullAccess ? 'active' : ''}" data-a="setAccess:default">
+        <span class="grow">默认权限<span class="sub">运行命令或改动前请求确认</span></span>
+        ${!state.fullAccess ? `<span class="tail" style="color:var(--ink)">${ic('check')}</span>` : ''}
+      </button>
+      <button class="row-item ${state.fullAccess ? 'active' : ''}" data-a="setAccess:full">
+        <span class="grow" style="color:${state.fullAccess ? 'var(--amber)' : 'inherit'}">完全访问<span class="sub">在工作区内自动执行工具</span></span>
+        ${state.fullAccess ? `<span class="tail warn">${ic('check')}</span>` : ''}
+      </button>
+    `
+  } else if (state.modal === 'confirmFull') {
+    label = '确认切换权限'
+    body = `
+      <div class="sheet-heading" style="margin-bottom:6px">切换为完全访问？</div>
+      <div class="sheet-caption" style="padding-bottom:14px">开启后工具将自动执行；+ 按钮右上角会亮起琥珀微点提醒。</div>
+      <div class="m-approval-actions" style="margin-top:0">
+        <button class="m-btn" data-a="modal:access">取消</button>
+        <button class="m-btn primary" data-a="confirmFull">确认开启</button>
+      </div>
+    `
+  } else if (state.modal === 'title') {
+    label = '会话详情'
+    const isRun = state.scene === 'run'
+    const isAsk = state.scene === 'ask' && !state.decision
+    const steps = ['分析性能瓶颈', '压缩图片与拆分脚本', '验证首屏性能']
+    body = `
+      <div class="sheet-heading">首页性能优化</div>
+      <div class="sheet-caption">${esc(state.project)} · ${MODELS[state.model]}</div>
+      ${(isRun || isAsk) ? `
+        <div style="margin-bottom:6px">
+          ${steps.map((s, i) => `
+            <div class="row-item" style="min-height:40px;pointer-events:none;font-size:14px">
+              <i class="m-trace-dot ${i === 2 && isRun ? 'live' : ''}" style="background:${i < 2 ? 'var(--ok)' : i === 2 && isAsk ? 'var(--amber)' : ''};opacity:1"></i>
+              <span style="color:${i < 2 ? 'var(--ink-2)' : 'var(--ink)'}">${s}</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="sep"></div>
+      ` : ''}
+      <button class="row-item" data-a="modal:diff">
+        ${ic('diff')}
+        <span>文件变更</span>
+        <span class="tail">3 个文件${ic('right')}</span>
+      </button>
+      <div class="sep"></div>
+      <div class="icon-strip">
+        <button class="strip-btn" data-a="togglePin">${ic('pin')}<span>${state.pinned ? '取消置顶' : '置顶'}</span></button>
+        <button class="strip-btn" data-a="demo:重命名会话">${ic('rename')}<span>重命名</span></button>
+        <button class="strip-btn" data-a="demo:已生成分享链接">${ic('share')}<span>分享</span></button>
+        <button class="strip-btn" data-a="demo:已归档会话">${ic('archive')}<span>归档</span></button>
+      </div>
+    `
+  } else if (state.modal === 'diff') {
+    label = '文件变更'
+    const files = [
+      ['Home.tsx', '<span class="diff-del">- import HeavyChart from "./Chart"</span>\n<span class="diff-add">+ const HeavyChart = lazy(() => import("./Chart"))</span>'],
+      ['hero.webp', '<span class="diff-del">- hero.png  426 KB</span>\n<span class="diff-add">+ hero.webp 112 KB (−73.7%)</span>'],
+      ['entry.ts', '<span class="diff-del">- initAnalytics()</span>\n<span class="diff-add">+ requestIdleCallback(initAnalytics)</span>']
+    ]
+    const [fname, code] = files[state.diffIndex]
+    body = `
+      <div class="sheet-subhead">
+        <button class="sheet-back" data-a="modal:title" aria-label="返回">${ic('left')}</button>
+        <span class="sheet-heading">文件变更 · 3</span>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;overflow-x:auto">
+        ${files.map(([f], i) => `
+          <button class="drawer-tab" data-a="pickDiff:${i}" aria-pressed="${i === state.diffIndex}">${f}</button>
+        `).join('')}
+      </div>
+      <div class="diff-box">${code}</div>
+      <div style="font-size:12px;color:var(--ink-3);padding:0 4px">${fname} · 示例变更</div>
+    `
+  } else if (state.modal === 'report') {
+    label = '首页性能对比报告'
+    body = `
+      <div class="sheet-heading" style="margin-bottom:4px">首页性能对比报告</div>
+      <div class="sheet-caption">移动端 4G 冷启动 · 5 次中位数</div>
+      <div class="diff-box">LCP 首屏加载    2.40s → 1.40s  (−41.7%)\n首屏图片体积    426 KB → 112 KB (−73.7%)\n主线程阻塞      310 ms → 118 ms (−61.9%)</div>
+      <button class="row-item" data-a="modal:diff">
+        ${ic('diff')}<span>查看 3 个变更文件</span><span class="tail">${ic('right')}</span>
+      </button>
+    `
+  } else if (state.modal === 'project') {
+    label = '切换项目'
+    body = `
+      <div class="sheet-heading" style="margin-bottom:8px">工作项目</div>
+      ${PROJECTS.map(p => `
+        <button class="row-item ${state.project === p ? 'active' : ''}" data-a="pickProject:${p}">
+          <span class="grow">${p}</span>
+          ${state.project === p ? `<span class="tail" style="color:var(--ink)">${ic('check')}</span>` : ''}
+        </button>
+      `).join('')}
+    `
+  } else if (state.modal === 'queueList') {
+    label = '排队消息'
+    body = `
+      <div class="sheet-heading" style="margin-bottom:8px">排队消息 · ${state.queue.length}</div>
+      ${state.queue.map(q => `<div class="diff-box" style="font-family:var(--font-sans)">${esc(q)}</div>`).join('')}
+      <button class="m-btn" style="width:100%" data-a="clearQueue">清空队列</button>
+    `
+  } else if (state.modal === 'presets') {
+    label = '切换演示场景'
+    body = `
+      <div class="sheet-heading" style="margin-bottom:8px">演示场景</div>
+      ${SCENES.map(s => `
+        <button class="row-item ${state.scene === s.id ? 'active' : ''}" data-a="scene:${s.id}">
+          ${ic(s.icon)}<span class="grow">${s.label}</span>
+          ${state.scene === s.id ? `<span class="tail" style="color:var(--ink)">${ic('check')}</span>` : ''}
+        </button>
+      `).join('')}
+    `
+  }
+
+  overlayEl.innerHTML = `
+    <div class="veil" data-veil="true">
+      <section class="sheet" role="dialog" aria-modal="true" aria-label="${label}">
+        <div class="sheet-handle" data-handle="true"></div>
+        <div class="sheet-body">${body}</div>
+      </section>
+    </div>
+  `
+}
+
+function renderAll() {
+  document.documentElement.classList.toggle('dark', state.dark)
+  renderRail()
+  renderBeforePhone()
+  renderHeader()
+  renderStream()
+  renderComposer()
+  renderOverlay()
+}
+
+function handleAction(action) {
+  if (action.startsWith('scene:')) {
+    const id = action.slice(6)
+    if (id === 'drawer') { state.modal = 'drawer'; renderRail(); renderOverlay(); return }
+    if (id === 'plus') { state.modal = 'plus'; renderRail(); renderOverlay(); return }
+    state.scene = id
+    state.modal = null
+    state.traceOpen = false
+    state.cmdExtraOpen = false
+    state.decision = ''
+    if (id !== 'run') state.customPrompt = ''
+    renderAll()
+    streamEl.scrollTop = 0
+    headerEl.dataset.scrolled = 'false'
+    return
+  }
+  if (action.startsWith('view:')) {
+    state.compare = action === 'view:compare'
+    renderRail()
+    return
+  }
+  if (action.startsWith('theme:')) {
+    state.dark = action === 'theme:dark'
+    renderAll()
+    return
+  }
+  if (action === 'toggleTheme') {
+    state.dark = !state.dark
+    renderAll()
+    return
+  }
+  if (action.startsWith('modal:')) {
+    state.modal = action.slice(6)
+    renderRail()
+    renderOverlay()
+    return
+  }
+  if (action.startsWith('pickModel:')) {
+    state.model = +action.slice(10)
+    renderBeforePhone()
+    renderOverlay()
+    showToast(`已切换至 ${MODELS[state.model]}`)
+    return
+  }
+  if (action.startsWith('pickEffort:')) {
+    state.effort = +action.slice(11)
+    renderBeforePhone()
+    renderOverlay()
+    return
+  }
+  if (action.startsWith('setAccess:')) {
+    const next = action.slice(10)
+    if (next === 'full' && !state.fullAccess) {
+      state.modal = 'confirmFull'
+      renderOverlay()
+    } else if (next === 'default') {
+      state.fullAccess = false
+      state.modal = 'plus'
+      renderComposer()
+      renderBeforePhone()
+      renderOverlay()
+    }
+    return
+  }
+  if (action === 'confirmFull') {
+    state.fullAccess = true
+    state.modal = null
+    renderComposer()
+    renderBeforePhone()
+    renderOverlay()
+    showToast('已开启完全访问 · + 按钮亮起微点提醒')
+    return
+  }
+  if (action.startsWith('pickProject:')) {
+    state.project = action.slice(12)
+    state.modal = null
+    renderAll()
+    return
+  }
+  if (action.startsWith('pickDiff:')) {
+    state.diffIndex = +action.slice(9)
+    renderOverlay()
+    return
+  }
+  if (action.startsWith('drawerTab:')) {
+    state.drawerTab = action.slice(10)
+    renderOverlay()
+    return
+  }
+  if (action.startsWith('demo:')) {
+    state.modal = null
+    renderOverlay()
+    renderRail()
+    showToast(action.slice(5))
+    return
+  }
+
+  switch (action) {
+    case 'openDrawer': state.modal = 'drawer'; renderRail(); renderOverlay(); break
+    case 'openPlus': state.modal = 'plus'; renderRail(); renderOverlay(); break
+    case 'openTitle': state.modal = 'title'; renderOverlay(); break
+    case 'openProject': state.modal = 'project'; renderOverlay(); break
+    case 'openReport': state.modal = 'report'; renderOverlay(); break
+    case 'openQueueList': state.modal = 'queueList'; renderOverlay(); break
+    case 'openPresets': state.modal = 'presets'; renderOverlay(); break
+    case 'toggleTrace': state.traceOpen = !state.traceOpen; renderStream(); break
+    case 'toggleCmdExtra': state.cmdExtraOpen = !state.cmdExtraOpen; renderStream(); break
+    case 'approve': state.decision = 'allow'; renderHeader(); renderStream(); renderComposer(); showToast('已允许一次（模拟）'); break
+    case 'reject': state.decision = 'reject'; renderHeader(); renderStream(); renderComposer(); showToast('已拒绝执行（模拟）'); break
+    case 'copyAnswer': showToast('已复制回答'); break
+    case 'togglePin': state.pinned = !state.pinned; renderOverlay(); showToast(state.pinned ? '已置顶会话' : '已取消置顶'); break
+    case 'pickBot': state.modal = null; state.scene = 'new'; renderAll(); showToast('已切换至 Bot 对话'); break
+    case 'clearQueue': state.queue = []; state.modal = null; renderComposer(); renderOverlay(); break
+    case 'send': {
+      const txt = inputEl.value.trim()
+      if (!txt) return
+      state.customPrompt = txt
+      inputEl.value = ''
+      state.scene = 'run'
+      state.traceOpen = false
+      renderAll()
+      break
+    }
+    case 'stop':
+      state.scene = 'result'
+      state.customPrompt = ''
+      renderAll()
+      showToast('已停止生成')
+      break
+    case 'queueSend': {
+      const txt = inputEl.value.trim()
+      if (!txt) return
+      state.queue.push(txt)
+      inputEl.value = ''
+      renderComposer()
+      showToast('已加入下一条队列')
+      break
+    }
+  }
+}
+
+document.addEventListener('click', e => {
+  if (e.target.dataset?.veil === 'true') {
+    state.modal = null
+    renderRail()
+    renderOverlay()
+    return
+  }
+  const btn = e.target.closest('[data-a]')
+  if (btn && !btn.disabled) handleAction(btn.dataset.a)
+})
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && state.modal) {
+    state.modal = null
+    renderRail()
+    renderOverlay()
+  }
+})
+
+inputEl.addEventListener('input', renderComposer)
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault()
+    if (state.scene === 'run') handleAction('queueSend')
+    else if (!sendBtn.disabled) handleAction('send')
+  }
+})
+
+/* Pull down sheet / swipe left drawer */
+overlayEl.addEventListener('pointerdown', e => {
+  const sheet = overlayEl.querySelector('.sheet')
+  const drawer = overlayEl.querySelector('.drawer')
+  if (sheet && e.target.closest('[data-handle="true"]')) {
+    dragState = { el: sheet, mode: 'down', x: e.clientX, y: e.clientY, d: 0, id: e.pointerId }
+    sheet.setPointerCapture(e.pointerId)
+    sheet.style.animation = 'none'
+  } else if (drawer && !e.target.closest('input,button')) {
+    dragState = { el: drawer, mode: 'left', x: e.clientX, y: e.clientY, d: 0, id: e.pointerId }
+    drawer.setPointerCapture(e.pointerId)
+    drawer.style.animation = 'none'
+  }
+})
+
+overlayEl.addEventListener('pointermove', e => {
+  if (!dragState || dragState.id !== e.pointerId) return
+  if (dragState.mode === 'down') {
+    dragState.d = Math.max(0, e.clientY - dragState.y)
+    dragState.el.style.transform = `translateY(${dragState.d}px)`
+  } else {
+    dragState.d = Math.max(0, dragState.x - e.clientX)
+    dragState.el.style.transform = `translateX(${-dragState.d}px)`
+  }
+})
+
+function endDrag(e) {
+  if (!dragState || dragState.id !== e.pointerId) return
+  const { el, d } = dragState
+  dragState = null
+  if (e.type === 'pointerup' && d > 60) {
+    state.modal = null
+    renderRail()
+    renderOverlay()
+  } else {
+    el.style.transition = 'transform 240ms var(--ease)'
+    el.style.transform = 'none'
+  }
+}
+
+overlayEl.addEventListener('pointerup', endDrag)
+overlayEl.addEventListener('pointercancel', endDrag)
+
+streamEl.addEventListener('scroll', () => {
+  headerEl.dataset.scrolled = streamEl.scrollTop > 12 ? 'true' : 'false'
+})
+
+renderAll()
+</script>
+</body>
+</html>

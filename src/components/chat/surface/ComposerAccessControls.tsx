@@ -66,6 +66,7 @@ export const AgentAccessTrigger = forwardRef<HTMLButtonElement, AgentAccessTrigg
   { mode, expanded, disabled = false, onToggle }: AgentAccessTriggerProps,
   ref,
 ) {
+  const mobileViewport = useMobileViewport()
   const full = mode === 'full-access'
   const title = agentAccessTitle(mode)
   return (
@@ -79,15 +80,20 @@ export const AgentAccessTrigger = forwardRef<HTMLButtonElement, AgentAccessTrigg
       aria-expanded={expanded}
       data-quickforge-agent-access-mode={mode}
       disabled={disabled}
-      onPointerDown={(event) => {
+      onPointerDown={mobileViewport ? undefined : (event) => {
         event.preventDefault()
         event.stopPropagation()
         if (disabled) return
         onToggle()
       }}
       onClick={(event) => {
-        event.preventDefault()
         event.stopPropagation()
+        if (!mobileViewport) {
+          event.preventDefault()
+          return
+        }
+        if (disabled) return
+        onToggle()
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'ArrowDown') return

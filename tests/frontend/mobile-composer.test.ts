@@ -3,6 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMessageQueuePanelController } from '@/components/chat/panel-decoration/message-queue'
+import { ComposerPlusPopover, ComposerPlusTrigger, useComposerPlusMenu } from '@/components/chat/surface/ComposerPlusMenu'
 import { MessageEditor } from '@/components/chat/surface/MessageEditor'
 import { createComposerStore } from '@/components/chat/surface/composer-store'
 import { showAlert } from '@/components/ui/confirm-dialog'
@@ -173,5 +174,56 @@ describe('mobile composer queue controls', () => {
     isAskPending.mockReturnValue(false)
     expect(enter().defaultPrevented).toBe(true)
     expect(controller.getState().items).toMatchObject([{ text: 'draft' }])
+  })
+
+  it('houses model selector, permissions, and full-access warning dot in the mobile + sheet', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0)
+      return 1
+    })
+    const onPickAttachment = vi.fn()
+    const onOpenModelSelector = vi.fn()
+    const onOpenAccessMenu = vi.fn()
+    function Harness() {
+      const plus = useComposerPlusMenu()
+      return createElement(
+        'div',
+        null,
+        createElement(ComposerPlusTrigger, { controller: plus, showAccessWarning: true }),
+        createElement(ComposerPlusPopover, {
+          controller: plus,
+          attachmentsEnabled: true,
+          pluginsEnabled: false,
+          availablePluginRows: () => [],
+          selectPluginCapability: vi.fn(),
+          onPickAttachment,
+          mobileModelLabel: 'Sonnet 4 · 高',
+          onOpenModelSelector,
+          showAccessControl: true,
+          agentAccessMode: 'full-access',
+          onOpenAccessMenu,
+        }),
+      )
+    }
+    act(() => root.render(createElement(Harness)))
+    const trigger = panel.querySelector<HTMLButtonElement>('.quickforge-plus-inline')!
+    expect(trigger.querySelector('.quickforge-plus-warn-dot')).not.toBeNull()
+
+    // Mobile "+" trigger opens on click (not pointerdown) so lifting the finger cannot click-through onto the bottom permissions row.
+    act(() => { trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
+    expect(document.body.querySelector('.quickforge-mobile-sheet')).toBeNull()
+
+    act(() => { trigger.click() })
+    const modelRow = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.quickforge-mobile-plus-row'))[0]!
+    expect(modelRow.textContent).toContain('Sonnet 4 · 高')
+    act(() => modelRow.click())
+    expect(onOpenModelSelector).toHaveBeenCalledTimes(1)
+
+    act(() => { trigger.click() })
+    const accessRow = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.quickforge-mobile-plus-row'))[1]!
+    expect(accessRow.textContent).toContain(t('agentAccessFullLabel'))
+    act(() => accessRow.click())
+    expect(onOpenAccessMenu).toHaveBeenCalledTimes(1)
   })
 })

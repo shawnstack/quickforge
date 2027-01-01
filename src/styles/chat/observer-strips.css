@@ -32,6 +32,11 @@
   line-height: 1.5;
 }
 
+.quickforge-composer-stack > .quickforge-lease-strip {
+  max-width: 100%;
+  margin: 0 0 0.5rem;
+}
+
 .quickforge-lease-strip-row {
   display: flex;
   align-items: center;

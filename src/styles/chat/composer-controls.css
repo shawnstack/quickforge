@@ -901,12 +901,22 @@ html.dark .quickforge-background-command-badge {
   align-items: flex-end;
   justify-content: center;
   padding: 0.75rem 0.625rem max(0.625rem, env(safe-area-inset-bottom));
+}
+
+.quickforge-model-sheet-backdrop::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
   background: var(--qf-glass-backdrop-dim, rgb(15 23 42 / 0.34));
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .quickforge-model-sheet {
+  position: relative;
+  z-index: 1;
   display: flex;
   width: min(100%, 34rem);
   max-height: min(74dvh, calc(100dvh - 1.5rem));

@@ -24,7 +24,11 @@ export function MobileBottomSheet({
   onClose,
   children,
 }: MobileBottomSheetProps) {
-  const pointerDownInsideSheetRef = useRef(false)
+  // Track whether the current tap's press started on the backdrop or inside the sheet.
+  // Prevents a trigger that opens this sheet on pointerdown from having its trailing
+  // synthetic click either dismiss the backdrop or click-through onto a bottom item.
+  const backdropPointerDownRef = useRef(false)
+  const sheetPointerDownRef = useRef(false)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const sheetRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
@@ -43,7 +47,8 @@ export function MobileBottomSheet({
   useEffect(() => {
     if (!open) return undefined
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    pointerDownInsideSheetRef.current = false
+    backdropPointerDownRef.current = false
+    sheetPointerDownRef.current = false
     dragStateRef.current = null
     const focusFirst = () => {
       const first = sheetRef.current?.querySelector<HTMLElement>(
@@ -137,13 +142,13 @@ export function MobileBottomSheet({
       className="quickforge-mobile-sheet-backdrop"
       onPointerDown={(event) => {
         event.stopPropagation()
-        pointerDownInsideSheetRef.current = event.target !== event.currentTarget
+        backdropPointerDownRef.current = event.target === event.currentTarget
       }}
       onClick={(event) => {
         event.stopPropagation()
-        const startedInsideSheet = pointerDownInsideSheetRef.current
-        pointerDownInsideSheetRef.current = false
-        if (!startedInsideSheet && event.target === event.currentTarget) {
+        const startedOnBackdrop = backdropPointerDownRef.current
+        backdropPointerDownRef.current = false
+        if (startedOnBackdrop && event.target === event.currentTarget) {
           closeSheet()
         }
       }}
@@ -158,8 +163,27 @@ export function MobileBottomSheet({
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
+        onPointerDownCapture={() => {
+          sheetPointerDownRef.current = true
+        }}
+        onTouchStartCapture={() => {
+          sheetPointerDownRef.current = true
+        }}
+        onPointerCancelCapture={() => {
+          sheetPointerDownRef.current = false
+        }}
+        onClickCapture={(event) => {
+          const startedInside = sheetPointerDownRef.current
+          sheetPointerDownRef.current = false
+          // Block real pointer/touch click-through whose press did not start inside this sheet,
+          // while allowing keyboard/programmatic clicks (detail === 0).
+          if (event.detail > 0 && !startedInside) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}
         onPointerDown={(event) => {
-          pointerDownInsideSheetRef.current = true
+          backdropPointerDownRef.current = false
           event.stopPropagation()
         }}
         onClick={(event) => event.stopPropagation()}

@@ -1,148 +1,198 @@
+.quickforge-plus-warn-dot {
+  display: none;
+}
+
 @media (max-width: 767px) {
   .qf-chat-panel .quickforge-composer-shell .qf-message-editor.quickforge-composer > div:first-child {
-    isolation: isolate;
-    padding: 0.5rem 0.5rem 0.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.3125rem;
+    padding: 0.375rem;
     border-color: var(--qf-glass-border) !important;
-    border-radius: 30px !important;
-    background: transparent !important;
+    border-bottom-color: var(--qf-glass-hairline) !important;
+    border-radius: 1.625rem !important;
+    background: var(--qf-glass-bg) !important;
+    backdrop-filter: blur(28px) saturate(170%) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
     box-shadow: var(--qf-glass-shadow) !important;
   }
 
-  .qf-chat-panel .quickforge-composer-shell .qf-message-editor.quickforge-composer > div:first-child::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-    background: var(--qf-glass-bg-strong);
-    backdrop-filter: blur(18px) saturate(170%);
-    -webkit-backdrop-filter: blur(18px) saturate(170%);
-    transform: translateZ(0);
-  }
-
   .qf-chat-panel .quickforge-composer-shell .qf-message-editor.quickforge-composer:focus-within > div:first-child {
+    border-color: var(--qf-glass-border) !important;
+    border-bottom-color: var(--qf-glass-hairline) !important;
     box-shadow: var(--qf-glass-shadow), 0 0 0 2px var(--qf-glass-hairline) !important;
   }
 
-  .qf-chat-panel .qf-message-editor.quickforge-composer textarea {
-    display: block;
-    padding: 0.5rem 0.75rem !important;
-    border-radius: 21px;
-    font-size: 16px !important;
-    line-height: 1.5;
+  .qf-chat-panel .quickforge-composer .quickforge-composer-attachments,
+  .qf-chat-panel .quickforge-composer .quickforge-composer-path-chips {
+    order: 0;
+    flex: 0 0 100%;
+    width: 100%;
+    padding: 0.25rem 0.45rem 0.15rem !important;
   }
 
-  .qf-message-editor.quickforge-composer textarea:focus {
+  .qf-chat-panel .qf-message-editor.quickforge-composer textarea {
+    order: 2;
+    flex: 1 1 0%;
+    width: auto !important;
+    min-width: 0;
+    display: block;
+    min-height: 38px !important;
+    max-height: min(30dvh, 114px) !important;
+    padding: 7px 6px !important;
+    border-radius: 14px;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 16px !important;
+    line-height: 24px;
+  }
+
+  .qf-chat-panel .quickforge-composer .quickforge-inline-prediction-overlay[data-mobile-prediction="true"][data-empty="true"] {
+    display: flex;
+    align-items: center;
+    font-size: 13.5px !important;
+    line-height: 20px !important;
+  }
+
+  .qf-chat-panel .quickforge-composer .quickforge-inline-prediction-overlay[data-mobile-prediction="true"][data-empty="true"] .quickforge-inline-prediction-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .qf-chat-panel .quickforge-composer .quickforge-inline-prediction-overlay[data-mobile-prediction="true"][data-empty="true"] .quickforge-inline-prediction-suffix {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .qf-chat-panel .quickforge-composer .quickforge-inline-prediction-overlay[data-mobile-prediction="true"] .quickforge-inline-prediction-kbd--touch {
+    flex: none;
+    margin-left: 0;
+    padding: 1px 6px;
+    border-radius: 9999px;
+    border-color: var(--qf-glass-hairline);
     background: var(--qf-glass-well-bg);
-    box-shadow: var(--qf-glass-well-shadow);
+    color: var(--muted-foreground);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .qf-chat-panel .quickforge-composer .quickforge-inline-prediction-overlay[data-mobile-prediction="true"]:not([data-empty="true"]) .quickforge-inline-prediction-kbd--touch {
+    margin-left: 0.35rem;
   }
 
   .qf-chat-panel .quickforge-composer > div:first-child > .quickforge-composer-toolbar.px-2.pb-2 {
-    min-height: 46px;
-    padding: 0 !important;
-    gap: 0.1875rem;
+    display: contents !important;
   }
 
   .quickforge-composer > div:first-child > .quickforge-composer-toolbar.px-2.pb-2::before {
     display: none;
   }
 
-  .quickforge-composer-toolbar > .flex.gap-2.items-center {
-    display: contents;
-  }
-
-  .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-model-trigger {
+  .quickforge-composer-toolbar > .flex.items-center.gap-2:first-child {
     order: 1;
-    flex: 0 1 auto;
-    width: auto;
-    min-width: 0;
-    max-width: 14rem;
-    min-height: 44px;
-    gap: 0.125rem;
-    padding-inline: 0.25rem !important;
-    border: none !important;
-    background: transparent !important;
-    box-shadow: none;
-    color: var(--foreground) !important;
-    font-size: 14px;
-    font-weight: 560;
-  }
-
-  .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-model-trigger > span.ml-1 {
-    position: static;
-    width: auto;
-    min-width: 0;
-    height: auto;
-    margin: 0 !important;
-    overflow: hidden;
-    clip: auto;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-model-trigger::before,
-  .quickforge-composer-toolbar .quickforge-model-trigger-thinking,
-  .quickforge-composer-toolbar .quickforge-agent-access-chevron {
-    display: none;
-  }
-
-  .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-model-trigger::after {
-    display: block;
-  }
-
-  .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-agent-access-inline {
-    display: inline-flex !important;
-    order: 2;
     flex: none;
-    width: auto;
-    min-height: 44px;
-    padding-inline: 0.25rem !important;
     gap: 0.25rem;
   }
 
-  .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-agent-access-inline .quickforge-agent-access-label {
+  .quickforge-composer-toolbar > .flex.items-center.gap-2:last-child {
+    order: 3;
+    flex: none;
+    gap: 0.25rem;
+  }
+
+  /* Model and permission controls move into the "+" bottom sheet on mobile to keep the bar single-row. */
+  .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-model-trigger,
+  .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-agent-access-inline {
+    display: none !important;
+  }
+
+  .quickforge-plus-warn-dot {
     display: block;
-    max-width: min(22vw, 105px);
-    font-size: 13px;
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: var(--quickforge-warn-strong);
+    box-shadow: 0 0 0 2px var(--qf-glass-canvas);
   }
 
   .quickforge-composer-toolbar .quickforge-composer-queue-action {
-    order: 3;
-    min-width: 44px;
+    min-height: 34px;
+    height: 34px;
+    margin-bottom: 2px;
+    padding-inline: 0.7rem;
+    border-radius: 9999px;
+    background: var(--qf-glass-knob-bg);
+    box-shadow: var(--qf-glass-knob-shadow);
+    color: var(--foreground);
+    font-size: 12.5px;
+    font-weight: 580;
     flex: none;
-    margin-left: auto;
-    padding-inline: 0.375rem;
-    min-height: 44px;
-    color: var(--qf-glass-accent);
-    font-size: 13px;
-    font-weight: 600;
   }
 
   .quickforge-composer-toolbar :is(.quickforge-send-button, .quickforge-stop-button) {
-    order: 4;
-    margin-left: auto;
-  }
-
-  .quickforge-composer-toolbar .quickforge-composer-queue-action + :is(.quickforge-send-button, .quickforge-stop-button) {
-    margin-left: 0 !important;
-  }
-
-  .quickforge-composer-toolbar :is(.quickforge-send-button, .quickforge-stop-button, .quickforge-plus-inline) {
     position: relative;
     flex: none;
-    width: 39px !important;
-    min-width: 39px !important;
-    height: 39px !important;
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    margin: 1px;
+  }
+
+  .quickforge-composer-toolbar .quickforge-plus-inline {
+    position: relative;
+    flex: none;
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    border-radius: 9999px !important;
+    background: var(--qf-glass-well-bg) !important;
+    box-shadow: var(--qf-glass-well-shadow) !important;
+    color: var(--muted-foreground) !important;
+  }
+
+  /* Keep tactile well steady when expanded on mobile instead of flashing desktop accent tint. */
+  .quickforge-composer .quickforge-composer-toolbar .quickforge-plus-inline[aria-expanded="true"],
+  .quickforge-composer .quickforge-composer-toolbar .quickforge-plus-inline:hover:not(:disabled) {
+    background: var(--qf-glass-well-bg) !important;
+    box-shadow: var(--qf-glass-well-shadow) !important;
+    color: var(--foreground) !important;
+  }
+
+  .quickforge-composer-toolbar .quickforge-stop-button {
+    background: var(--qf-glass-accent-bg) !important;
+    color: var(--qf-glass-accent-fg) !important;
+    box-shadow: var(--qf-glass-accent-shadow) !important;
+  }
+
+  .quickforge-composer-toolbar .quickforge-stop-button svg {
+    width: 13px;
+    height: 13px;
   }
 
   .quickforge-composer-toolbar :is(.quickforge-send-button, .quickforge-stop-button, .quickforge-plus-inline)::after {
     position: absolute;
     content: '';
-    inset: -2.5px;
+    inset: -4px;
   }
 
-  .quickforge-composer-toolbar :is(.quickforge-send-button, .quickforge-stop-button, .quickforge-plus-inline) svg {
+  .quickforge-composer-toolbar :is(.quickforge-send-button, .quickforge-stop-button) svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .quickforge-composer-toolbar .quickforge-plus-inline svg {
     width: 19px;
     height: 19px;
   }
@@ -166,25 +216,6 @@
     color: var(--qf-glass-accent-fg);
     background: var(--qf-glass-accent-bg);
     box-shadow: var(--qf-glass-accent-shadow);
-  }
-}
-
-@media (max-width: 355px) {
-  .qf-chat-panel .quickforge-composer > div:first-child > .quickforge-composer-toolbar.px-2.pb-2 {
-    gap: 0;
-  }
-
-  .quickforge-composer-toolbar .quickforge-agent-access-inline svg {
-    display: none;
-  }
-
-  .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-model-trigger {
-    font-size: 13px;
-  }
-
-  .quickforge-composer-toolbar .quickforge-composer-queue-action {
-    padding-inline: 0.25rem;
-    font-size: 12px;
   }
 }
 

@@ -20,7 +20,7 @@ export const ComposerAttachmentRow = memo(function ComposerAttachmentRow({
   const attachments = useComposerAttachments(store)
   if (attachments.length === 0) return null
   return (
-    <div className="flex flex-wrap gap-2 px-4 pb-2 pt-3">
+    <div className="quickforge-composer-attachments flex flex-wrap gap-2 px-4 pb-2 pt-3">
       {attachments.map((attachment) => (
         <AttachmentTile
           key={attachment.id}

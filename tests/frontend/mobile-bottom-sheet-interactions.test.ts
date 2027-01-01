@@ -98,7 +98,8 @@ function assertSheetChromeSafeAndBackdropClosesOnClick() {
   const titleEl = () => sheet()?.querySelector<HTMLElement>('.font-semibold')
 
   expect(sheet()).not.toBeNull()
-  for (const target of [handleBar()!, titleEl()!, body()!]) {
+  const chromeTargets = [handleBar()!, ...(titleEl() ? [titleEl()!] : []), body()!]
+  for (const target of chromeTargets) {
     act(() => {
       dispatchPointerDown(target)
       dispatchClick(target)
@@ -308,17 +309,51 @@ describe('MobileBottomSheet interactions and responsive viewport sync', () => {
       assertSheetChromeSafeAndBackdropClosesOnClick()
     })
 
+    it('opens mobile + sheet on click instead of pointerdown and blocks ghost click-through on backdrop and items', () => {
+      installMatchMedia(true)
+      const onPickAttachment = vi.fn()
+      act(() => { root.render(createElement(PlusHarness, { onPickAttachment })) })
+      const plusTrigger = container.querySelector<HTMLButtonElement>('.quickforge-plus-inline')!
+
+      // Pressing down on mobile "+" must not mount the sheet early (prevents finger-up click landing on bottom items).
+      act(() => { dispatchPointerDown(plusTrigger) })
+      expect(document.body.querySelector('.quickforge-mobile-sheet')).toBeNull()
+
+      act(() => { dispatchClick(plusTrigger) })
+      const backdrop = document.body.querySelector<HTMLElement>('.quickforge-mobile-sheet-backdrop')!
+      expect(backdrop).not.toBeNull()
+
+      // Even if a stray pointer click (detail > 0) lands on a sheet item without a preceding pointerdown inside the sheet, block it.
+      const firstItem = document.body.querySelector<HTMLButtonElement>('.quickforge-plus-popover-item')!
+      act(() => {
+        firstItem.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+      })
+      expect(onPickAttachment).not.toHaveBeenCalled()
+      expect(document.body.querySelector('.quickforge-mobile-sheet')).not.toBeNull()
+
+      // A trailing backdrop click without backdrop pointerdown also does not dismiss the sheet.
+      act(() => { dispatchClick(backdrop) })
+      expect(document.body.querySelector('.quickforge-mobile-sheet')).not.toBeNull()
+
+      // A genuine tap starting on the backdrop still dismisses the sheet.
+      act(() => {
+        dispatchPointerDown(backdrop)
+        dispatchClick(backdrop)
+      })
+      expect(document.body.querySelector('.quickforge-mobile-sheet')).toBeNull()
+    })
+
     it('keeps ComposerPlusPopover sheet open when pressing handle, header, or body padding', () => {
       installMatchMedia(true)
       act(() => { root.render(createElement(PlusHarness)) })
-      act(() => { dispatchPointerDown(container.querySelector('.quickforge-plus-inline')!) })
+      act(() => { dispatchClick(container.querySelector('.quickforge-plus-inline')!) })
       assertSheetChromeSafeAndBackdropClosesOnClick()
     })
 
     it('keeps AgentAccessMenu sheet open when pressing handle, header, or body padding', () => {
       installMatchMedia(true)
       act(() => { root.render(createElement(AccessHarness)) })
-      act(() => { dispatchPointerDown(container.querySelector('.quickforge-agent-access-inline')!) })
+      act(() => { dispatchClick(container.querySelector('.quickforge-agent-access-inline')!) })
       assertSheetChromeSafeAndBackdropClosesOnClick()
     })
   })
@@ -330,7 +365,7 @@ describe('MobileBottomSheet interactions and responsive viewport sync', () => {
       const selectPluginCapability = vi.fn()
 
       act(() => { root.render(createElement(PlusHarness, { onPickAttachment, selectPluginCapability })) })
-      act(() => { dispatchPointerDown(container.querySelector('.quickforge-plus-inline')!) })
+      act(() => { dispatchClick(container.querySelector('.quickforge-plus-inline')!) })
 
       const items = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>('.quickforge-plus-popover-item'))
       let downEvent!: MouseEvent
@@ -488,7 +523,7 @@ describe('MobileBottomSheet interactions and responsive viewport sync', () => {
 
       expect(document.body.querySelectorAll('.quickforge-mobile-sheet')).toHaveLength(1)
 
-      act(() => { dispatchPointerDown(container.querySelector('.quickforge-plus-inline')!) })
+      act(() => { dispatchClick(container.querySelector('.quickforge-plus-inline')!) })
       expect(document.body.querySelectorAll('.quickforge-mobile-sheet')).toHaveLength(2)
 
       act(() => { container.querySelector<HTMLElement>('.quickforge-empty-project-chip')!.click() })

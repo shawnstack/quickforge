@@ -75,6 +75,20 @@ describe('Mobile Apple frosted-glass H5 experience', () => {
     expect(mobileCss).toContain('.quickforge-mobile-glass-btn')
     expect(mobileCss).toContain('.user-message-container:not(.quickforge-inline-editor-host)')
     expect(mobileCss).toContain('@media (prefers-reduced-motion: reduce) and (max-width: 767px)')
+    expect(mobileCss).toContain('.quickforge-lease-strip {')
+    expect(mobileCss).toContain('.qf-chat-panel:has(.quickforge-lease-strip, .quickforge-unreachable-strip)')
+    expect(mobileCss).not.toMatch(/\.quickforge-chat-panel-empty-host\s+\.quickforge-composer-dock\s*\{[^}]*padding:\s*0\s*!important/s)
+    expect(mobileCss).toMatch(/\.quickforge-chat-panel-empty-host\s+\.quickforge-composer-dock\s*\{[^}]*padding:\s*0\s+14px\s+max\([^)]*--qf-safe-bottom/s)
+
+    const mobileComposerCss = readFileSync(resolve(process.cwd(), 'src/styles/mobile-composer.css'), 'utf8')
+    expect(mobileComposerCss).not.toContain('isolation: isolate;')
+    expect(mobileComposerCss).toMatch(/\.quickforge-composer > div:first-child \{[^}]*backdrop-filter: blur\(28px\) saturate\(170%\) !important;/s)
+    expect(mobileCss).toContain('.quickforge-mobile-sheet-backdrop::before {')
+
+    const chatSurfaceSource = readFileSync(resolve(process.cwd(), 'src/components/chat/surface/ChatSurface.tsx'), 'utf8')
+    const stackIndex = chatSurfaceSource.indexOf('quickforge-composer-stack')
+    expect(stackIndex).toBeGreaterThan(-1)
+    expect(chatSurfaceSource.slice(stackIndex)).toContain('<ChatSessionLeaseBanner')
     expect(mobileCss).not.toContain('#eef2f7')
     expect(mobileCss).not.toContain('#007aff')
     expect(mobileCss).not.toContain('#0071f2')
@@ -87,8 +101,12 @@ describe('Mobile Apple frosted-glass H5 experience', () => {
     expect(sidebarNavSource).toContain('quickforge-mobile-drawer-action')
   })
 
-  it('opens workspace changes from the mobile glass title pill and action sheet', () => {
+  it('opens workspace changes and session actions from the minimal single-row title pill sheet', () => {
     const onOpenChanges = vi.fn()
+    const onTogglePinned = vi.fn()
+    const onRename = vi.fn()
+    const onShare = vi.fn()
+    const onArchive = vi.fn()
     const onClose = vi.fn()
     act(() => {
       root.render(
@@ -101,6 +119,10 @@ describe('Mobile Apple frosted-glass H5 experience', () => {
             gitDirtyCount: 3,
             canOpenWorkspace: true,
             onOpenChanges,
+            onTogglePinned,
+            onRename,
+            onShare,
+            onArchive,
           }),
           createElement(MobileConversationActionSheet, {
             title: '移动端改版',
@@ -121,11 +143,19 @@ describe('Mobile Apple frosted-glass H5 experience', () => {
 
     const titlePill = container.querySelector<HTMLButtonElement>('button.quickforge-mobile-title-pill')!
     expect(titlePill).not.toBeNull()
-    expect(titlePill.textContent).toContain('3')
+    expect(titlePill.textContent).toBe('移动端改版')
     act(() => titlePill.click())
     expect(onOpenChanges).not.toHaveBeenCalled()
-    act(() => document.querySelector<HTMLButtonElement>('.quickforge-task-island button')!.click())
+    const island = document.querySelector<HTMLElement>('.quickforge-task-island')!
+    expect(island.textContent).toContain('3')
+    act(() => island.querySelector<HTMLButtonElement>('.quickforge-island-row')!.click())
     expect(onOpenChanges).toHaveBeenCalledTimes(1)
+
+    act(() => titlePill.click())
+    const quickButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.quickforge-mobile-strip-btn'))
+    expect(quickButtons).toHaveLength(4)
+    act(() => quickButtons[0]?.click())
+    expect(onTogglePinned).toHaveBeenCalledTimes(1)
 
     const menuItems = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
     expect(menuItems[0]?.textContent).toContain('gitWorkbenchTabLocal')
@@ -155,7 +185,8 @@ describe('Mobile Apple frosted-glass H5 experience', () => {
     render('A')
     const header = container.querySelector('header')!
     const trigger = header.querySelector('button')!
-    expect(trigger.textContent).toContain('1/2')
+    expect(trigger.dataset.status).toBe('running')
+    expect(trigger.querySelector('.quickforge-mobile-pulse-dot')).not.toBeNull()
     const [inactive, active] = container.querySelectorAll('.qf-scroll-container')
     const scroll = (el: Element, top: number) => {
       el.scrollTop = top

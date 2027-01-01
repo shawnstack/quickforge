@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Archive, ChevronDown, ChevronRight, FileDiff, Loader2, Pencil, Pin, PinOff, Share2, ShieldAlert, SquarePen } from 'lucide-react'
+import { Archive, ChevronRight, FileDiff, Loader2, Pencil, Pin, PinOff, Share2, ShieldAlert, SquarePen } from 'lucide-react'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
 import { ExportMenuAccordionItem } from '@/components/chat/export/ExportMenuPopover'
 import type { TodoWriteItem } from '@/components/chat/panel-decoration/todo-write-summary'
@@ -35,7 +35,20 @@ function readStatus(agent: MobileActivity['agent']) {
 }
 
 export function MobileConversationTitlePill({
-  activity, title, projectName, gitDirtyCount, canOpenWorkspace, onOpenChanges,
+  activity,
+  title,
+  projectName,
+  gitDirtyCount,
+  canOpenWorkspace,
+  onOpenChanges,
+  isBotSession,
+  currentSessionPinned = false,
+  onTogglePinned,
+  onRename,
+  onShare,
+  exporting,
+  onExport,
+  onArchive,
 }: {
   activity?: MobileActivity
   title: string
@@ -43,6 +56,14 @@ export function MobileConversationTitlePill({
   gitDirtyCount: number
   canOpenWorkspace: boolean
   onOpenChanges: (path?: string) => void
+  isBotSession?: boolean
+  currentSessionPinned?: boolean
+  onTogglePinned?: () => void
+  onRename?: () => void
+  onShare?: () => void
+  exporting?: boolean
+  onExport?: (options?: { includeQuestions?: boolean }) => void
+  onArchive?: () => void
 }) {
   const agent = activity?.agent ?? null
   const subscribe = useCallback((notify: () => void) => agent?.subscribe(notify) ?? (() => {}), [agent])
@@ -57,8 +78,8 @@ export function MobileConversationTitlePill({
     const selector = activePanel + ' > .qf-scroll-container'
     const sync = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement) || !target.matches(selector)) return
-      if (target.scrollTop > 34) header.dataset.compact = 'true'
-      else if (target.scrollTop < 10) delete header.dataset.compact
+      if (target.scrollTop > 12) header.dataset.compact = 'true'
+      else if (target.scrollTop < 6) delete header.dataset.compact
     }
     const scroll = (event: Event) => sync(event.target)
     sync(shell.querySelector(selector))
@@ -71,9 +92,7 @@ export function MobileConversationTitlePill({
   const todos = activity?.todos ?? []
   const running = status === 'running'
   const waiting = status === 'ask' || status === 'approval'
-  const completed = todos.filter(todo => todo.status === 'completed').length
   const label = waiting ? t(status === 'ask' ? 'askUserTitle' : 'botMascotStateWaiting') : running ? t('taskRunning') : title
-  const subtitle = waiting || running ? title : projectName
   const locate = () => {
     close()
     const selector = status === 'ask' ? '.quickforge-ask-card' : '.quickforge-approval-card'
@@ -83,44 +102,97 @@ export function MobileConversationTitlePill({
     emitReadingIntent(target)
     target.scrollIntoView({ block: 'center' })
   }
+  const runAction = (action: () => void) => {
+    close()
+    action()
+  }
+  const hasQuickActions = Boolean((!isBotSession && onTogglePinned) || onRename || onShare || (!isBotSession && onArchive))
   return (
     <>
       <button ref={trigger} type="button" className="quickforge-mobile-title-pill" data-status={status}
         aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className="flex max-w-full items-center gap-1 text-sm font-semibold">
-          {running ? <Loader2 className="size-4 shrink-0 motion-safe:animate-spin" /> : null}
-          {waiting ? <ShieldAlert className="size-4 shrink-0" /> : null}
+        <span className="flex max-w-full items-center gap-1.5 text-sm font-semibold">
+          {running || waiting ? (
+            <span
+              className={`quickforge-mobile-pulse-dot${waiting ? ' quickforge-mobile-pulse-dot--warn' : ''}`}
+              aria-hidden="true"
+            />
+          ) : null}
           <span className="truncate">{label}</span>
-          {running && todos.length > completed ? <span className="shrink-0 tabular-nums">{completed}/{todos.length}</span> : null}
         </span>
-        {subtitle ? <span className="quickforge-island-subtitle">
-          <span className="truncate">{subtitle}</span>
-          {status === 'idle' && canOpenWorkspace && gitDirtyCount > 0 ? <span className="shrink-0">· {t('mobileChangesCount', { count: gitDirtyCount })}</span> : null}
-          <ChevronDown className="size-3 shrink-0" />
-        </span> : null}
       </button>
       {open ? (
-        <MobileBottomSheet open title={title} ariaLabel={title} onClose={close}>
+        <MobileBottomSheet open ariaLabel={title} onClose={close}>
           <div className="quickforge-task-island">
-            {projectName ? <div className="break-all px-2 text-xs text-muted-foreground">{projectName}</div> : null}
-            {waiting ? <button type="button" className="quickforge-island-row text-amber-700 dark:text-amber-300" onClick={locate}>
-              <ShieldAlert />{label}<ChevronRight className="ml-auto" />
-            </button> : null}
-            {running ? <div className="quickforge-island-row"><Loader2 className="motion-safe:animate-spin" />{label}</div> : null}
-            {!running && !waiting && !todos.length && !canOpenWorkspace ? <div className="break-words px-2 py-3">{title}</div> : null}
-            {todos.length ? <ol aria-label={t('todoWriteTitle')}>
-              {todos.map(({ content, status }, index) => (
-                <li key={index} className="quickforge-island-row" data-status={status}>
-                  <TodoStatusIcon status={status} /><span className="sr-only">{t(TODO_STATUS_LABEL_KEY[status])}</span>{content}
-                </li>
-              ))}
-            </ol> : null}
-            {canOpenWorkspace ? <>
-              <button type="button" className="quickforge-island-row border-t border-border font-medium" onClick={() => { close(); onOpenChanges() }}>
-                <FileDiff />{t('gitWorkbenchTabLocal')} · {gitDirtyCount}<ChevronRight className="ml-auto" />
+            <div className="px-1.5 pt-0.5 pb-2">
+              <div className="truncate text-[16px] font-semibold leading-snug text-foreground">{title}</div>
+              {projectName ? <div className="mt-0.5 truncate text-xs text-muted-foreground">{projectName}</div> : null}
+            </div>
+            {waiting ? (
+              <button type="button" className="quickforge-island-row text-amber-700 dark:text-amber-300" onClick={locate}>
+                <ShieldAlert /><span className="min-w-0 flex-1 truncate">{label}</span><ChevronRight className="ml-auto opacity-60" />
               </button>
-
-            </> : null}
+            ) : null}
+            {running && !todos.length ? (
+              <div className="quickforge-island-row"><Loader2 className="motion-safe:animate-spin" />{label}</div>
+            ) : null}
+            {todos.length ? (
+              <ol aria-label={t('todoWriteTitle')} className="mb-1">
+                {todos.map(({ content, status: todoStatus }, index) => (
+                  <li key={index} className="quickforge-island-row" data-status={todoStatus}>
+                    <TodoStatusIcon status={todoStatus} /><span className="sr-only">{t(TODO_STATUS_LABEL_KEY[todoStatus])}</span><span className="min-w-0 flex-1">{content}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            {canOpenWorkspace ? (
+              <button type="button" className="quickforge-island-row quickforge-island-row-sep font-medium" onClick={() => { close(); onOpenChanges() }}>
+                <FileDiff />
+                <span className="min-w-0 flex-1 truncate">{t('gitWorkbenchTabLocal')}</span>
+                {gitDirtyCount > 0 ? <span className="text-xs text-muted-foreground">{t('mobileChangesCount', { count: gitDirtyCount })}</span> : null}
+                <ChevronRight className="opacity-60" />
+              </button>
+            ) : null}
+            {hasQuickActions ? (
+              <div className="quickforge-mobile-icon-strip" role="menu" aria-label={t('moreOptions')}>
+                {!isBotSession && onTogglePinned ? (
+                  <button type="button" role="menuitem" className="quickforge-mobile-strip-btn" onClick={() => runAction(onTogglePinned)}>
+                    {currentSessionPinned ? <PinOff className="size-[18px]" /> : <Pin className="size-[18px]" />}
+                    <span>{currentSessionPinned ? t('mobileActionUnpin') : t('mobileActionPin')}</span>
+                  </button>
+                ) : null}
+                {onRename ? (
+                  <button type="button" role="menuitem" className="quickforge-mobile-strip-btn" onClick={() => runAction(onRename)}>
+                    <Pencil className="size-[18px]" />
+                    <span>{t('mobileActionRename')}</span>
+                  </button>
+                ) : null}
+                {onShare ? (
+                  <button type="button" role="menuitem" className="quickforge-mobile-strip-btn" onClick={() => runAction(onShare)}>
+                    <Share2 className="size-[18px]" />
+                    <span>{t('mobileActionShare')}</span>
+                  </button>
+                ) : null}
+                {!isBotSession && onArchive ? (
+                  <button type="button" role="menuitem" className="quickforge-mobile-strip-btn" onClick={() => runAction(onArchive)}>
+                    <Archive className="size-[18px]" />
+                    <span>{t('mobileActionArchive')}</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {onExport ? (
+              <div className="mt-2">
+                <ExportMenuAccordionItem
+                  mobile
+                  exporting={exporting}
+                  onSelect={(includeQuestions) => {
+                    close()
+                    onExport({ includeQuestions })
+                  }}
+                />
+              </div>
+            ) : null}
           </div>
         </MobileBottomSheet>
       ) : null}

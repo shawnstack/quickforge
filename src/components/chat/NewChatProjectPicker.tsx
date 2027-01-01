@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Check, Folder, Loader2, Plus, Search, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Folder, Loader2, Plus, Search, X } from 'lucide-react'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
 import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { NewChatProjectBranchControl, type NewChatBranchMenuOptions } from './NewChatProjectBranchControl'
@@ -329,6 +329,17 @@ export function NewChatProjectPicker({
             </button>
           ) : null}
 
+          {isMobileViewport && selectedProjectId ? (
+            <button
+              type="button"
+              className="quickforge-project-picker-item text-muted-foreground"
+              onClick={() => { setOpen(false); setBranchMenuOpen(false); onClearProject() }}
+              role="menuitem"
+            >
+              <X className="size-4 quickforge-project-picker-item-leading" aria-hidden="true" />
+              <span className="truncate">{t('useNoProject')}</span>
+            </button>
+          ) : null}
           {onCreateProject ? (
             <button
               type="button"
@@ -338,23 +349,14 @@ export function NewChatProjectPicker({
             >
               <Plus className="size-4 quickforge-project-picker-item-leading" aria-hidden="true" />
               <span className="truncate">{t('newProjectInWorkspace')}</span>
-              {workspacePath ? (
-                <span className="quickforge-project-picker-item-hint">{t('newProjectInWorkspaceHint')}</span>
-              ) : null}
+              {workspacePath ? <span className="quickforge-project-picker-item-hint">{t('newProjectInWorkspaceHint')}</span> : null}
             </button>
           ) : null}
         </>
       ) : (
         <div className="quickforge-project-create">
           <div className="quickforge-project-create-head">
-            <button
-              type="button"
-              className="quickforge-project-create-back"
-              onClick={backToProjectList}
-              aria-label={t('back')}
-              title={t('back')}
-              disabled={creating}
-            >
+            <button type="button" className="quickforge-project-create-back" onClick={backToProjectList} aria-label={t('back')} title={t('back')} disabled={creating}>
               <ArrowLeft className="size-4" aria-hidden="true" />
             </button>
             <div className="quickforge-project-create-heading">
@@ -362,7 +364,6 @@ export function NewChatProjectPicker({
               <div className="quickforge-project-create-subtitle">{t('newProjectInWorkspaceDescription')}</div>
             </div>
           </div>
-
           <div className="quickforge-project-create-field">
             <label htmlFor="quickforge-new-project-name">{t('projectNameLabel')}</label>
             <input
@@ -370,10 +371,7 @@ export function NewChatProjectPicker({
               ref={nameInputRef}
               className="quickforge-project-create-input"
               value={projectName}
-              onChange={(event) => {
-                setProjectName(event.target.value)
-                if (createError) setCreateError('')
-              }}
+              onChange={(event) => { setProjectName(event.target.value); if (createError) setCreateError('') }}
               onKeyDown={handleNameKeyDown}
               placeholder={t('projectNamePlaceholder')}
               autoComplete="off"
@@ -383,87 +381,50 @@ export function NewChatProjectPicker({
               aria-describedby="quickforge-new-project-message"
             />
           </div>
-
           <div className="quickforge-project-create-path" title={workspacePreview}>
             <Folder className="size-3" aria-hidden="true" />
             <span className="truncate">{workspacePreview}</span>
           </div>
-
-          <div
-            id="quickforge-new-project-message"
-            className={cn(
-              'quickforge-project-create-message',
-              (nameValidation.error || createError) && 'quickforge-project-create-message-error',
-            )}
-            role="status"
-          >
-            {createError || nameValidation.error || (
-              trimmedProjectName ? t('createProjectReady') : t('createProjectHint')
-            )}
+          <div id="quickforge-new-project-message" className={cn('quickforge-project-create-message', (nameValidation.error || createError) && 'quickforge-project-create-message-error')} role="status">
+            {createError || nameValidation.error || (trimmedProjectName ? t('createProjectReady') : t('createProjectHint'))}
             {nameValidation.duplicate ? (
               <>
                 {' '}
-                <button
-                  type="button"
-                  className="quickforge-project-create-link"
-                  onClick={() => handleSelectProject(nameValidation.duplicate as ProjectInfo)}
-                >
+                <button type="button" className="quickforge-project-create-link" onClick={() => handleSelectProject(nameValidation.duplicate as ProjectInfo)}>
                   {t('useExistingProject')}
                 </button>
               </>
             ) : null}
           </div>
-
           <div className="quickforge-project-create-actions">
-            <button
-              type="button"
-              className="quickforge-project-create-cancel"
-              onClick={backToProjectList}
-              disabled={creating}
-            >
-              {t('cancel')}
-            </button>
-            <button
-              type="button"
-              className="quickforge-project-create-submit"
-              onClick={() => void handleCreateProject()}
-              disabled={creating || !nameValidation.ok}
-            >
-              {creating ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                  <span>{t('creatingProject')}</span>
-                </>
-              ) : (
-                <span>{t('createProjectAction')}</span>
-              )}
+            <button type="button" className="quickforge-project-create-cancel" onClick={backToProjectList} disabled={creating}>{t('cancel')}</button>
+            <button type="button" className="quickforge-project-create-submit" onClick={() => void handleCreateProject()} disabled={creating || !nameValidation.ok}>
+              {creating ? <><Loader2 className="size-3.5 animate-spin" aria-hidden="true" /><span>{t('creatingProject')}</span></> : <span>{t('createProjectAction')}</span>}
             </button>
           </div>
         </div>
       )
 
   const popover = open && !isMobileViewport && popoverStyle ? (
-    <div ref={popoverRef} className="quickforge-project-picker-popover quickforge-menu-in" style={popoverStyle} role="menu">
-      {pickerContent}
-    </div>
+    <div ref={popoverRef} className="quickforge-project-picker-popover quickforge-menu-in" style={popoverStyle} role="menu">{pickerContent}</div>
   ) : null
 
   return (
     <div ref={rootRef} className={cn('quickforge-empty-project-picker', open ? 'quickforge-empty-project-picker-open' : undefined, className)}>
       <div className="quickforge-empty-project-trigger">
-        {selectedProjectId ? (
+        {isMobileViewport ? (
+          <span className={selectedProjectId ? 'quickforge-empty-project-chip' : 'quickforge-empty-project-pill'} {...triggerProps}>
+            <span className="truncate">{selectedProjectId ? shownProject?.name : t('chooseProject')}</span>
+            <ChevronDown className="size-3.5 shrink-0 opacity-65" aria-hidden="true" />
+          </span>
+        ) : selectedProjectId ? (
           <span className="quickforge-empty-project-chip" {...triggerProps}>
             <span className="quickforge-empty-project-chip-action">
               <Folder className="size-3.5 quickforge-empty-project-chip-folder" aria-hidden="true" />
               <button
                 type="button"
                 className="quickforge-empty-project-chip-clear"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setOpen(false)
-                  setBranchMenuOpen(false)
-                  onClearProject()
-                }}
+                onClick={(event) => { event.stopPropagation(); setOpen(false); setBranchMenuOpen(false); onClearProject() }}
                 aria-label={t('useNoProject')}
                 title={t('useNoProject')}
               >
@@ -479,13 +440,7 @@ export function NewChatProjectPicker({
           </span>
         )}
         {!isMobileViewport ? (
-          <NewChatProjectBranchControl
-            branch={shownBranch}
-            branchMenu={branchMenu}
-            open={branchMenuOpen}
-            onToggle={toggleBranchMenu}
-            onClose={closeBranchMenu}
-          />
+          <NewChatProjectBranchControl branch={shownBranch} branchMenu={branchMenu} open={branchMenuOpen} onToggle={toggleBranchMenu} onClose={closeBranchMenu} />
         ) : null}
         {!isMobileViewport && worktreeSettings.enabled && selectedProjectId && shownBranch && onChangeWorktreeRequest ? (
           <NewChatProjectWorktreeControl
@@ -494,26 +449,14 @@ export function NewChatProjectPicker({
             worktreeRequest={worktreeRequest}
             onChangeWorktreeRequest={onChangeWorktreeRequest}
             open={worktreeMenuOpen}
-            onToggle={() => {
-              setOpen(false)
-              setBranchMenuOpen(false)
-              setWorktreeMenuOpen((prev) => !prev)
-            }}
+            onToggle={() => { setOpen(false); setBranchMenuOpen(false); setWorktreeMenuOpen((prev) => !prev) }}
             onClose={() => setWorktreeMenuOpen(false)}
           />
         ) : null}
       </div>
       {isMobileViewport ? (
-        <MobileBottomSheet
-          open={open}
-          title={view === 'create' ? t('newProjectInWorkspace') : t('chooseProject')}
-          ariaLabel={t('chooseProject')}
-          contentRef={popoverRef}
-          onClose={() => setOpen(false)}
-        >
-          <div className="quickforge-project-picker-popover quickforge-mobile-sheet-popover" role="menu">
-            {pickerContent}
-          </div>
+        <MobileBottomSheet open={open} title={view === 'create' ? t('newProjectInWorkspace') : undefined} ariaLabel={t('chooseProject')} contentRef={popoverRef} onClose={() => setOpen(false)}>
+          <div className="quickforge-project-picker-popover quickforge-mobile-sheet-popover" role="menu">{pickerContent}</div>
         </MobileBottomSheet>
       ) : (
         typeof document !== 'undefined' ? createPortal(popover, document.body) : null

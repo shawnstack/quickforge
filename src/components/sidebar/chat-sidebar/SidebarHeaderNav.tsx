@@ -39,27 +39,11 @@ export function SidebarHeaderNav({
 
   if (isMobile) {
     return (
-      <div className="shrink-0 px-3 pt-2.5 pb-2">
-        <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
-            <QuickForgeBrandIcon className="size-5 shrink-0" />
-            <span className="truncate text-sm font-semibold tracking-tight text-foreground">QuickForge</span>
-          </div>
+      <div className="shrink-0 px-3 pt-3 pb-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            className={cn(iconButtonClass, 'quickforge-mobile-glass-btn inline-flex size-[44px] shrink-0 items-center justify-center')}
-            onClick={onToggleSidebar}
-            aria-label={t('close')}
-            title={t('close')}
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-
-        <div className="mt-2.5 flex items-center gap-2">
-          <button
-            type="button"
-            className="quickforge-mobile-drawer-search flex min-h-[44px] min-w-0 flex-1 items-center gap-2 px-3.5 text-base text-muted-foreground"
+            className="quickforge-mobile-drawer-search flex min-h-[44px] min-w-0 flex-1 items-center gap-2 px-3.5 text-sm text-muted-foreground"
             onClick={onOpenSearch}
             aria-label={t('searchDialog')}
             aria-haspopup="dialog"
@@ -74,7 +58,16 @@ export function SidebarHeaderNav({
             aria-label={t('startNewChat')}
             title={t('startNewChat')}
           >
-            <MessageSquarePlus className="size-5" />
+            <MessageSquarePlus className="size-[19px]" />
+          </button>
+          <button
+            type="button"
+            className={cn(iconButtonClass, 'quickforge-mobile-glass-btn inline-flex size-[44px] shrink-0 items-center justify-center')}
+            onClick={onToggleSidebar}
+            aria-label={t('close')}
+            title={t('close')}
+          >
+            <X className="size-4" />
           </button>
         </div>
         <div className="mt-1.5">

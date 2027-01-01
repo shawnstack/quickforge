@@ -1,9 +1,11 @@
 /* eslint-disable react-refresh/only-export-components -- exports the two menu halves (trigger + popover) plus their shared controller hook. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { ChevronRight, Shield, SlidersHorizontal } from 'lucide-react'
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
 import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { t } from '@/lib/i18n'
+import type { AgentAccessMode } from '@/lib/types'
 import type { CapabilitySuggestion } from '../capability-suggestions'
 
 const PlusIcon = (
@@ -94,29 +96,36 @@ export function useComposerPlusMenu(onBeforeOpen?: () => void): ComposerPlusMenu
 export type ComposerPlusTriggerProps = {
   controller: ComposerPlusMenuController
   disabled?: boolean
+  showAccessWarning?: boolean
 }
 
-export function ComposerPlusTrigger({ controller, disabled = false }: ComposerPlusTriggerProps) {
+export function ComposerPlusTrigger({ controller, disabled = false, showAccessWarning = false }: ComposerPlusTriggerProps) {
   const { open, triggerRef, toggle } = controller
+  const mobileViewport = useMobileViewport()
   return (
     <button
       ref={triggerRef}
       type="button"
-      className="quickforge-plus-inline inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-muted-foreground"
+      className="quickforge-plus-inline relative inline-flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-muted-foreground"
       title={t('composerAddMenu')}
       aria-label={t('composerAddMenu')}
       aria-haspopup="menu"
       aria-expanded={open}
       disabled={disabled}
-      onPointerDown={(event) => {
+      onPointerDown={mobileViewport ? undefined : (event) => {
         event.preventDefault()
         event.stopPropagation()
         if (disabled) return
         toggle()
       }}
       onClick={(event) => {
-        event.preventDefault()
         event.stopPropagation()
+        if (!mobileViewport) {
+          event.preventDefault()
+          return
+        }
+        if (disabled) return
+        toggle()
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'ArrowDown') return
@@ -127,6 +136,7 @@ export function ComposerPlusTrigger({ controller, disabled = false }: ComposerPl
       }}
     >
       {PlusIcon}
+      {showAccessWarning ? <span className="quickforge-plus-warn-dot" aria-hidden="true" /> : null}
     </button>
   )
 }
@@ -229,6 +239,11 @@ export type ComposerPlusPopoverProps = {
   availablePluginRows: () => CapabilitySuggestion[]
   selectPluginCapability: (pluginName: string) => void
   onPickAttachment: () => void
+  mobileModelLabel?: string
+  onOpenModelSelector?: () => void
+  showAccessControl?: boolean
+  agentAccessMode?: AgentAccessMode
+  onOpenAccessMenu?: () => void
 }
 
 export function ComposerPlusPopover({
@@ -238,6 +253,11 @@ export function ComposerPlusPopover({
   availablePluginRows,
   selectPluginCapability,
   onPickAttachment,
+  mobileModelLabel,
+  onOpenModelSelector,
+  showAccessControl = false,
+  agentAccessMode = 'default',
+  onOpenAccessMenu,
 }: ComposerPlusPopoverProps) {
   const { open, view, setView, close, triggerRef } = controller
   const popoverRef = useRef<HTMLDivElement | null>(null)
@@ -360,11 +380,94 @@ export function ComposerPlusPopover({
   )
 
   if (mobileViewport) {
+    const pluginRows = pluginsEnabled ? availablePluginRows() : []
+    const hasPlugins = pluginRows.length > 0
+    const hasTiles = attachmentsEnabled || hasPlugins
+    const hasSettingsRows = Boolean(onOpenModelSelector || (showAccessControl && onOpenAccessMenu))
+    const isFullAccess = agentAccessMode === 'full-access'
     return (
-      <MobileBottomSheet open title={menuTitle} ariaLabel={menuTitle} contentRef={popoverRef} onClose={close}>
-        <div role="menu" aria-label={menuTitle} className="flex flex-col py-1">
-          {menuItems}
-        </div>
+      <MobileBottomSheet open ariaLabel={menuTitle} contentRef={popoverRef} onClose={close}>
+        {view === 'main' ? (
+          <div role="menu" aria-label={menuTitle} className="flex flex-col py-1">
+            {hasTiles ? (
+              <div className={`quickforge-mobile-plus-tiles${attachmentsEnabled && hasPlugins ? '' : ' quickforge-mobile-plus-tiles--single'}`}>
+                {attachmentsEnabled ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="quickforge-plus-popover-item quickforge-mobile-plus-tile"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      close()
+                      onPickAttachment()
+                    }}
+                  >
+                    {AttachmentIcon}
+                    <span>{t('composerAddAttachment')}</span>
+                  </button>
+                ) : null}
+                {hasPlugins ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="quickforge-plus-popover-item quickforge-mobile-plus-tile"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      setView('plugins')
+                    }}
+                  >
+                    {PluginsIcon}
+                    <span>{t('composerAddPlugins')}</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {hasTiles && hasSettingsRows ? <div className="quickforge-mobile-sheet-sep" aria-hidden="true" /> : null}
+            {onOpenModelSelector ? (
+              <button
+                type="button"
+                role="menuitem"
+                className="quickforge-plus-popover-item quickforge-mobile-plus-row"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  close()
+                  // Delay until the current sheet unmounts so modal inert isolation settles cleanly.
+                  window.requestAnimationFrame(() => onOpenModelSelector())
+                }}
+              >
+                <SlidersHorizontal className="size-[18px] shrink-0 text-muted-foreground" />
+                <span className="shrink-0 font-medium text-foreground">{t('mobileModelAndThinking')}</span>
+                <span className="ml-auto flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                  {mobileModelLabel ? <span className="truncate">{mobileModelLabel}</span> : null}
+                  <ChevronRight className="size-4 shrink-0 opacity-70" />
+                </span>
+              </button>
+            ) : null}
+            {showAccessControl && onOpenAccessMenu ? (
+              <button
+                type="button"
+                role="menuitem"
+                className="quickforge-plus-popover-item quickforge-mobile-plus-row"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  close()
+                  window.requestAnimationFrame(() => onOpenAccessMenu())
+                }}
+              >
+                <Shield className="size-[18px] shrink-0 text-muted-foreground" />
+                <span className="shrink-0 font-medium text-foreground">{t('mobileAccessLabel')}</span>
+                <span className={`ml-auto flex min-w-0 items-center gap-1 text-xs ${isFullAccess ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
+                  <span className="truncate">{isFullAccess ? t('agentAccessFullLabel') : t('agentAccessDefaultLabel')}</span>
+                  <ChevronRight className="size-4 shrink-0 opacity-70" />
+                </span>
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <div role="menu" aria-label={menuTitle} className="flex flex-col py-1">
+            {menuItems}
+          </div>
+        )}
       </MobileBottomSheet>
     )
   }

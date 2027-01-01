@@ -188,8 +188,12 @@ describe('ComposerTextarea inline prediction DOM behavior', () => {
     window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
     const mobile = mountEditor({ onAcceptInlinePrediction: onAcceptMobile })
     try {
+      const overlay = mobile.container.querySelector<HTMLElement>('.quickforge-inline-prediction-overlay')
+      expect(overlay?.dataset.mobilePrediction).toBe('true')
+      expect(overlay?.dataset.empty).toBe('true')
       const btn = mobile.container.querySelector<HTMLButtonElement>('button.quickforge-inline-prediction-kbd--touch')
       expect(btn).not.toBeNull()
+      expect(btn?.textContent).not.toBe('Tab')
       act(() => {
         btn!.click()
       })
@@ -197,6 +201,77 @@ describe('ComposerTextarea inline prediction DOM behavior', () => {
       expect(mobile.store.getText()).toBe('跑下测试看看')
     } finally {
       mobile.unmount()
+    }
+  })
+
+  it('accepts inline prediction on mobile double-tap and double-click without hijacking desktop dblclick or drags', () => {
+    const dispatchPointer = (el: HTMLElement, type: 'pointerdown' | 'pointerup', x: number, y: number, pointerType = 'touch') => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })
+      Object.defineProperty(event, 'pointerType', { value: pointerType })
+      el.dispatchEvent(event)
+      return event
+    }
+
+    // Mobile double-tap via touch pointer events (and ignores trailing dblclick deduplication)
+    const onAcceptTouch = vi.fn()
+    window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    const touchMounted = mountEditor({ onAcceptInlinePrediction: onAcceptTouch })
+    try {
+      const textarea = touchMounted.container.querySelector('textarea')!
+      // A drag gesture (> 24px) does not arm double-tap
+      act(() => {
+        dispatchPointer(textarea, 'pointerdown', 100, 100)
+        dispatchPointer(textarea, 'pointerup', 140, 100)
+        dispatchPointer(textarea, 'pointerdown', 140, 100)
+        dispatchPointer(textarea, 'pointerup', 140, 100)
+      })
+      expect(onAcceptTouch).not.toHaveBeenCalled()
+
+      // Two quick taps within threshold accept immediately
+      act(() => {
+        dispatchPointer(textarea, 'pointerdown', 140, 100)
+        dispatchPointer(textarea, 'pointerup', 142, 101)
+      })
+      expect(onAcceptTouch).toHaveBeenCalledTimes(1)
+      expect(onAcceptTouch).toHaveBeenCalledWith('1:a1')
+      expect(touchMounted.store.getText()).toBe('跑下测试看看')
+
+      // Trailing synthetic dblclick within dedup window does not fire a second time
+      act(() => {
+        textarea.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
+      })
+      expect(onAcceptTouch).toHaveBeenCalledTimes(1)
+    } finally {
+      touchMounted.unmount()
+    }
+
+    // Mobile dblclick fallback (e.g. narrow H5 with mouse)
+    const onAcceptDblClick = vi.fn()
+    const dblMounted = mountEditor({ onAcceptInlinePrediction: onAcceptDblClick })
+    try {
+      const textarea = dblMounted.container.querySelector('textarea')!
+      act(() => {
+        textarea.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
+      })
+      expect(onAcceptDblClick).toHaveBeenCalledWith('1:a1')
+      expect(dblMounted.store.getText()).toBe('跑下测试看看')
+    } finally {
+      dblMounted.unmount()
+    }
+
+    // Desktop dblclick stays native and does not accept prediction
+    const onAcceptDesktop = vi.fn()
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    const desktopMounted = mountEditor({ onAcceptInlinePrediction: onAcceptDesktop })
+    try {
+      const textarea = desktopMounted.container.querySelector('textarea')!
+      act(() => {
+        textarea.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
+      })
+      expect(onAcceptDesktop).not.toHaveBeenCalled()
+      expect(desktopMounted.store.getText()).toBe('')
+    } finally {
+      desktopMounted.unmount()
     }
   })
 

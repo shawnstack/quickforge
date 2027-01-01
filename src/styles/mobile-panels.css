@@ -1,6 +1,6 @@
 .quickforge-mobile-drawer-panel,
 .quickforge-model-sheet {
-  border-radius: 31px;
+  border-radius: 28px;
   transition: translate 260ms var(--qf-glass-ease-spring);
 }
 
@@ -11,12 +11,12 @@
 }
 
 .quickforge-mobile-drawer-panel {
-  width: min(85vw, 328px);
+  width: min(84vw, 316px);
   touch-action: pan-y pinch-zoom;
 }
 
 .quickforge-mobile-drawer-search {
-  border-radius: 1.125rem;
+  border-radius: 9999px;
   background: var(--qf-glass-well-bg);
   box-shadow: var(--qf-glass-well-shadow);
   transition: transform 150ms var(--qf-glass-ease-spring);
@@ -24,8 +24,8 @@
 
 [data-mobile-sidebar="true"] .quickforge-mobile-drawer-action {
   min-height: 44px;
-  border-radius: 999px !important;
-  background: var(--qf-glass-bg) !important;
+  border-radius: 9999px !important;
+  background: var(--qf-glass-bg-subtle) !important;
 }
 
 .quickforge-mobile-drawer-search:active,
@@ -78,8 +78,8 @@
 
 .quickforge-model-sheet-model-list .quickforge-model-menu-item[aria-checked="true"] {
   border-color: var(--qf-glass-border);
-  background: var(--qf-glass-bg) !important;
-  box-shadow: inset 0 1px var(--qf-glass-specular);
+  background: var(--qf-glass-knob-bg) !important;
+  box-shadow: var(--qf-glass-knob-shadow);
 }
 
 .quickforge-model-sheet .quickforge-model-menu-item-check-slot,

@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ExportMenuAccordionItem } from '@/components/chat/export/ExportMenuPopover'
-import { MobileConversationActionSheet, MobileConversationTitlePill } from '@/components/app/MobileConversationHeaderControls'
+import { MobileConversationTitlePill } from '@/components/app/MobileConversationHeaderControls'
 import { PluginSlot } from '@/components/plugins/PluginSlot'
 import { WorkbenchPortal } from '@/components/workbench/WorkbenchAnalog'
 import { GitBranchMenu } from '@/components/git/GitBranchMenu'
@@ -205,7 +205,7 @@ export function ConversationHeader({
       <Button
         variant="ghost"
         size="icon"
-        className={cn('md:hidden shrink-0', isMobileViewport && 'quickforge-mobile-glass-btn size-10')}
+        className={cn('md:hidden shrink-0', isMobileViewport && 'quickforge-mobile-glass-btn size-[40px]')}
         onClick={() => setMobileSidebarOpen(true)}
         aria-label={t('toggleSidebar')}
       >
@@ -213,17 +213,31 @@ export function ConversationHeader({
       </Button>
 
       <div className="min-w-0 flex-1">
-        <div className="flex max-w-full min-w-0 items-center gap-2">
+        <div className={cn('flex max-w-full min-w-0 items-center gap-2', isMobileViewport && 'justify-between')}>
           {isMobileViewport ? (
-            <MobileConversationTitlePill
-              key={sessionId}
-              activity={mobileActivity}
-              title={displayTitle}
-              projectName={projectName}
-              gitDirtyCount={gitDirtyCount}
-              canOpenWorkspace={canOpenMobileWorkspace}
-              onOpenChanges={mobileActivity?.openChanges ?? onOpenChanges}
-            />
+            conversationMenuDisabled ? (
+              <div className="flex-1" aria-hidden="true" />
+            ) : (
+              <div className="flex min-w-0 flex-1 justify-center">
+                <MobileConversationTitlePill
+                  key={sessionId}
+                  activity={mobileActivity}
+                  title={displayTitle}
+                  projectName={projectName}
+                  gitDirtyCount={gitDirtyCount}
+                  canOpenWorkspace={canOpenMobileWorkspace}
+                  onOpenChanges={mobileActivity?.openChanges ?? onOpenChanges}
+                  isBotSession={isBotSession}
+                  currentSessionPinned={currentSessionPinned}
+                  onTogglePinned={onTogglePinned}
+                  onRename={onRename}
+                  onShare={onShare}
+                  exporting={exporting}
+                  onExport={handleExport}
+                  onArchive={onArchive}
+                />
+              </div>
+            )
           ) : (
             <div className="min-w-0 max-w-[24rem]">
               <SessionTitleMarquee className="block w-full text-sm font-semibold" title={displayTitle} />
@@ -361,109 +375,95 @@ export function ConversationHeader({
           {!isMobileViewport ? (
             <PluginSlot slot="session.header" props={{ projectId, title }} className="shrink-0" />
           ) : null}
-          <div className={isMobileViewport ? 'quickforge-mobile-action-island' : 'contents'}>
-          {isMobileViewport && !conversationMenuDisabled && !isBotSession && onStartNewChat ? (
-            <Button variant="ghost" size="icon"
-              className="quickforge-mobile-glass-btn size-10 shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={onStartNewChat}
-              aria-label={t('mobileNewChat')}
-            >
-              <SquarePen className="size-[19px]" />
-            </Button>
-          ) : null}
-          {isMobileViewport && conversationMenuDisabled ? null : (
-          <div className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
-            <Button
-              variant="ghost"
-              size="icon"
-              className={cn(
-                isMobileViewport ? 'quickforge-mobile-glass-btn size-10' : 'size-8 rounded-lg',
-                'text-muted-foreground hover:bg-muted hover:text-foreground',
-                conversationMenuOpen && 'bg-muted text-foreground',
-              )}
-              onClick={toggleConversationMenu}
-              disabled={conversationMenuDisabled}
-              aria-label={t('moreOptions')}
-              aria-haspopup="menu"
-              aria-expanded={conversationMenuOpen}
-            >
-              {exporting ? <Loader2 aria-label={t('exportBusy')} className="size-[18px] animate-spin" /> : <Ellipsis className="size-[18px]" />}
-            </Button>
-            {conversationMenuOpen && isMobileViewport ? (
-              <MobileConversationActionSheet
-                title={displayTitle}
-                canOpenWorkspace={canOpenMobileWorkspace}
-                gitDirtyCount={gitDirtyCount}
-                isBotSession={isBotSession}
-                currentSessionPinned={currentSessionPinned}
-                onClose={closeConversationMenu}
-                onOpenChanges={mobileActivity?.openChanges ?? onOpenChanges}
-                onNewChat={!isBotSession ? onStartNewChat : undefined}
-                onTogglePinned={onTogglePinned}
-                onRename={onRename}
-                onShare={onShare}
-                exporting={exporting}
-                onExport={handleExport}
-                onArchive={onArchive}
-              />
-            ) : conversationMenuOpen ? (
-              <div
-                className={cn(
-                  'fixed inset-x-2 top-14 z-40 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 shadow-quickforge md:absolute md:inset-x-auto md:left-0 md:top-full md:z-30 md:mt-1 md:min-w-44 md:max-h-none md:overflow-visible',
-                  mobileShell && 'md:fixed md:inset-x-2 md:left-auto md:top-14 md:z-40 md:mt-0 md:max-h-[calc(100dvh-4rem)] md:min-w-0 md:overflow-y-auto lg:inset-x-2 lg:left-auto lg:top-14',
-                )}
-                role="menu"
-                aria-label={t('moreOptions')}
+          {isMobileViewport ? (
+            !conversationMenuDisabled && !isBotSession && onStartNewChat ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="quickforge-mobile-glass-btn size-[40px] shrink-0"
+                onClick={onStartNewChat}
+                aria-label={t('mobileNewChat')}
               >
-                {!isBotSession ? (
+                <SquarePen className="size-[19px]" />
+              </Button>
+            ) : !conversationMenuDisabled ? (
+              <span className="size-[40px] shrink-0" aria-hidden="true" />
+            ) : null
+          ) : (
+            <div className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  'size-8 rounded-lg',
+                  'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  conversationMenuOpen && 'bg-muted text-foreground',
+                )}
+                onClick={toggleConversationMenu}
+                disabled={conversationMenuDisabled}
+                aria-label={t('moreOptions')}
+                aria-haspopup="menu"
+                aria-expanded={conversationMenuOpen}
+              >
+                {exporting ? <Loader2 aria-label={t('exportBusy')} className="size-[18px] animate-spin" /> : <Ellipsis className="size-[18px]" />}
+              </Button>
+              {conversationMenuOpen ? (
+                <div
+                  className={cn(
+                    'fixed inset-x-2 top-14 z-40 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 shadow-quickforge md:absolute md:inset-x-auto md:left-0 md:top-full md:z-30 md:mt-1 md:min-w-44 md:max-h-none md:overflow-visible',
+                    mobileShell && 'md:fixed md:inset-x-2 md:left-auto md:top-14 md:z-40 md:mt-0 md:max-h-[calc(100dvh-4rem)] md:min-w-0 md:overflow-y-auto lg:inset-x-2 lg:left-auto lg:top-14',
+                  )}
+                  role="menu"
+                  aria-label={t('moreOptions')}
+                >
+                  {!isBotSession ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
+                      onClick={onTogglePinned}
+                    >
+                      {currentSessionPinned ? <PinOff className="size-[18px]" /> : <Pin className="size-[18px]" />}
+                      <span>{currentSessionPinned ? t('unpinSession') : t('pinSession')}</span>
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     role="menuitem"
                     className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
-                    onClick={onTogglePinned}
+                    onClick={onRename}
                   >
-                    {currentSessionPinned ? <PinOff className="size-[18px]" /> : <Pin className="size-[18px]" />}
-                    <span>{currentSessionPinned ? t('unpinSession') : t('pinSession')}</span>
+                    <Pencil className="size-[18px]" />
+                    <span>{t('renameSession')}</span>
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
-                  onClick={onRename}
-                >
-                  <Pencil className="size-[18px]" />
-                  <span>{t('renameSession')}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
-                  onClick={onShare}
-                >
-                  <Share2 className="size-[18px]" />
-                  <span>{t('shareSession')}</span>
-                </button>
-                <ExportMenuAccordionItem
-                  exporting={exporting}
-                  onSelect={(includeQuestions) => void handleExport({ includeQuestions })}
-                />
-                {!isBotSession ? (
                   <button
                     type="button"
                     role="menuitem"
                     className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
-                    onClick={onArchive}
+                    onClick={onShare}
                   >
-                    <Archive className="size-[18px]" />
-                    <span>{t('archiveSession')}</span>
+                    <Share2 className="size-[18px]" />
+                    <span>{t('shareSession')}</span>
                   </button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+                  <ExportMenuAccordionItem
+                    exporting={exporting}
+                    onSelect={(includeQuestions) => void handleExport({ includeQuestions })}
+                  />
+                  {!isBotSession ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex h-10 w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-sm transition-colors hover:bg-muted"
+                      onClick={onArchive}
+                    >
+                      <Archive className="size-[18px]" />
+                      <span>{t('archiveSession')}</span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           )}
-          </div>
         </div>
       </div>
     </header>

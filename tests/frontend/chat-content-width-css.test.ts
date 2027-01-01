@@ -84,17 +84,16 @@ describe('chat content width CSS contract', () => {
     expect(emptyStateCss).not.toContain('--quickforge-pinned-summary-content-inset')
   })
 
-  it('keeps the mobile project picker attached below the composer in the empty state', () => {
+  it('keeps the mobile empty-state project picker under the hero and preserves safe-area padding on the composer', () => {
     const mobileCss = readStyle('mobile.css')
     const emptyHost = ruleBody(mobileCss, '  .quickforge-chat-panel-empty-host')
+    const dock = ruleBody(mobileCss, '  .quickforge-chat-panel-empty-host .quickforge-composer-dock')
     const picker = ruleBody(mobileCss, '  .quickforge-empty-project-picker')
     const trigger = ruleBody(mobileCss, '  .quickforge-empty-project-picker .quickforge-empty-project-trigger')
 
     expect(emptyHost, 'auto margin splits composer and picker to the two ends').not.toContain('margin-bottom: auto')
     expect(trigger, 'fixed row height leaves dead space above the pill').toContain('min-height: 0;')
-    expect(mobileCss).toMatch(
-      /\.quickforge-chat-panel-empty-host \.qf-chat-panel > \.shrink-0 > \.quickforge-composer-stack \{\s*padding-bottom: 0;/,
-    )
+    expect(dock).toContain('padding: 0 14px max(22px, calc(14px + var(--qf-safe-bottom))) !important;')
     expect(picker).toContain('position: static !important;')
     expect(picker).not.toContain('margin-top: auto')
   })

@@ -1,4 +1,6 @@
 import { memo, useCallback, useMemo, type MutableRefObject, type ReactNode, type RefObject } from 'react'
+import { modelDisplayLabel } from '@/lib/model-display-label'
+import { thinkingLevelLabel, toThinkingLevel } from '@/lib/thinking-levels'
 import type { AgentAccessMode } from '@/lib/types'
 import { PluginSlot } from '@/components/plugins/PluginSlot'
 import { MessageEditor } from './MessageEditor'
@@ -53,6 +55,12 @@ type ChatComposerPlusSlotProps = {
   controller: PlusMenuController | null
   surfaceProps: WindowedChatSurfaceProps
   onPickAttachment: () => void
+  currentModel?: AgentSurfaceSnapshot['model']
+  thinkingLevel?: AgentSurfaceSnapshot['thinkingLevel']
+  composerControlsDisabled?: boolean
+  showAgentAccessControl?: boolean
+  agentAccessMode?: AgentAccessMode
+  onOpenAccessMenu?: () => void
 }
 
 /** Renders the "+" menu popover above the composer card when enabled. */
@@ -60,8 +68,21 @@ export function ChatComposerPlusSlot({
   controller,
   surfaceProps,
   onPickAttachment,
+  currentModel,
+  thinkingLevel,
+  composerControlsDisabled = false,
+  showAgentAccessControl = false,
+  agentAccessMode = 'default',
+  onOpenAccessMenu,
 }: ChatComposerPlusSlotProps) {
   if (!controller) return null
+  const thinkingLabel = currentModel?.reasoning === true && thinkingLevel
+    ? thinkingLevelLabel(toThinkingLevel(thinkingLevel))
+    : null
+  const mobileModelLabel = currentModel
+    ? `${modelDisplayLabel(currentModel)}${thinkingLabel ? ` · ${thinkingLabel}` : ''}`
+    : undefined
+  const canSelectModel = (surfaceProps.enableModelSelector ?? true) && !composerControlsDisabled && Boolean(surfaceProps.onModelSelect)
   return (
     <ComposerPlusPopover
       controller={controller}
@@ -70,6 +91,11 @@ export function ChatComposerPlusSlot({
       availablePluginRows={surfaceProps.availablePluginRows ?? (() => [])}
       selectPluginCapability={surfaceProps.selectPluginCapability ?? (() => undefined)}
       onPickAttachment={onPickAttachment}
+      mobileModelLabel={mobileModelLabel}
+      onOpenModelSelector={canSelectModel ? surfaceProps.onModelSelect : undefined}
+      showAccessControl={showAgentAccessControl && !composerControlsDisabled}
+      agentAccessMode={agentAccessMode}
+      onOpenAccessMenu={onOpenAccessMenu}
     />
   )
 }
@@ -170,7 +196,13 @@ export const ChatComposerEditor = memo(function ChatComposerEditor({
 
   const leadingControls = useMemo(() => (
     <>
-      {activePlusMenu ? <ComposerPlusTrigger controller={activePlusMenu} disabled={composerControlsDisabled} /> : null}
+      {activePlusMenu ? (
+        <ComposerPlusTrigger
+          controller={activePlusMenu}
+          disabled={composerControlsDisabled}
+          showAccessWarning={showAgentAccessControl && agentAccessMode === 'full-access'}
+        />
+      ) : null}
       <PluginSlot
         slot="composer.actions"
         props={pluginSlotProps}

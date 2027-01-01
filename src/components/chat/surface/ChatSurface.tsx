@@ -468,20 +468,14 @@ export const ChatSurface = forwardRef<WindowedChatSurfaceHandle, WindowedChatSur
             />
           </div>
           {enableConnectionNotices ? <UnreachableStrip status={connectionStatus} /> : null}
-          <ChatSessionLeaseBanner
-            visible={leaseObserver || leaseDegraded}
-            holder={snapshot.sessionLease?.holder ?? null}
-            surfaceProps={props}
-            onTakeOver={handleTakeOverLease}
-            takingOver={leaseTakeOverPending}
-            onRetry={handleRetryLease}
-            retrying={leaseRetryPending}
-          />
-          {readOnly ? null : (
+          {readOnly ? (
+            <ChatSessionLeaseBanner visible={leaseObserver || leaseDegraded} holder={snapshot.sessionLease?.holder ?? null} surfaceProps={props} onTakeOver={handleTakeOverLease} takingOver={leaseTakeOverPending} onRetry={handleRetryLease} retrying={leaseRetryPending} />
+          ) : (
             <div className="shrink-0" ref={composerDockRef}>
               <div className="quickforge-composer-stack mx-auto max-w-3xl px-2">
+                <ChatSessionLeaseBanner visible={leaseObserver || leaseDegraded} holder={snapshot.sessionLease?.holder ?? null} surfaceProps={props} onTakeOver={handleTakeOverLease} takingOver={leaseTakeOverPending} onRetry={handleRetryLease} retrying={leaseRetryPending} />
                 <TodoWriteSummary snapshot={snapshot.todoSnapshot} idle={!snapshot.isStreaming} />
-                <ChatComposerPlusSlot controller={activePlusMenu} surfaceProps={props} onPickAttachment={handlePickAttachment} />
+                <ChatComposerPlusSlot controller={activePlusMenu} surfaceProps={props} onPickAttachment={handlePickAttachment} currentModel={snapshot.model} thinkingLevel={snapshot.thinkingLevel} composerControlsDisabled={(props.composerControlsDisabled ?? false) || leaseObserver} showAgentAccessControl={showAgentAccessControl} agentAccessMode={agentAccessMode} onOpenAccessMenu={toggleAccessMenu} />
                 {enableGoalStrip && sessionId && onGoalAction ? (
                   <GoalControlStrip sessionId={sessionId} goal={goalState} enabled={enableGoalStrip} onAction={onGoalAction} />
                 ) : null}

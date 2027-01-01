@@ -442,25 +442,48 @@ html.dark .quickforge-assistant-artifact-card-rollback:hover:not(:disabled) {
 .quickforge-assistant-artifact-card-file-stats { flex: none; }
 
 @media (max-width: 767px) {
-  .quickforge-assistant-artifact-card-header { gap: 0.4375rem; padding: 0.625rem 0.75rem; }
-  .quickforge-assistant-artifact-card-rollback { padding: 0.3125rem 0.5rem; }
-  .quickforge-assistant-artifact-card-file { gap: 0.4375rem; padding-inline: 0.3125rem; }
-  .quickforge-assistant-artifact-card-file-info {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.0625rem;
+  .quickforge-assistant-artifact-card-header {
+    flex-wrap: nowrap;
+    gap: 0.375rem;
+    padding: 0.5rem 0.625rem;
   }
-  .quickforge-assistant-artifact-card-file-name { flex: none; max-width: 100%; }
-  .quickforge-assistant-artifact-card-file-path { flex: none; max-width: 100%; }
-  .quickforge-assistant-artifact-card-file-stats { flex: 0 1 auto; min-width: 0; gap: 0.25rem; }
+  .quickforge-assistant-artifact-card-heading {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .quickforge-assistant-artifact-card-header-stats {
+    margin-left: 0;
+    padding-right: 0;
+    gap: 0.3125rem;
+    font-size: 0.75rem;
+  }
+  .quickforge-assistant-artifact-card-header-stats:empty { display: none; }
+  .quickforge-assistant-artifact-card-diffbar { display: none; }
+  .quickforge-rollback-action { flex: none; }
+  .quickforge-assistant-artifact-card-rollback { padding: 0.25rem 0.4375rem; }
+  .quickforge-assistant-artifact-card-file {
+    min-height: 2.375rem;
+    gap: 0.375rem;
+    padding-inline: 0.3125rem;
+  }
+  .quickforge-assistant-artifact-card-file-info {
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+  }
+  .quickforge-assistant-artifact-card-file-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .quickforge-assistant-artifact-card-file-path { display: none; }
+  .quickforge-assistant-artifact-card-file-stats { flex: none; min-width: 0; gap: 0.25rem; }
   .quickforge-assistant-artifact-card-file-stats .quickforge-assistant-artifact-card-review,
   .quickforge-assistant-artifact-card-file-stats .quickforge-assistant-open-action { display: none; }
   .quickforge-assistant-artifact-card-file-more { display: inline-flex; }
 }
 
 @media (max-width: 380px) {
-  .quickforge-assistant-artifact-card-header { flex-wrap: wrap; }
-  .quickforge-assistant-artifact-card-heading { flex-basis: calc(100% - 1.625rem); }
   .quickforge-assistant-file-card { gap: 0.5625rem; }
 }
 

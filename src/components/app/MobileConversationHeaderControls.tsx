@@ -149,7 +149,7 @@ export function MobileConversationTitlePill({
               <button type="button" className="quickforge-island-row quickforge-island-row-sep font-medium" onClick={() => { close(); onOpenChanges() }}>
                 <FileDiff />
                 <span className="min-w-0 flex-1 truncate">{t('gitWorkbenchTabLocal')}</span>
-                {gitDirtyCount > 0 ? <span className="text-xs text-muted-foreground">{t('mobileChangesCount', { count: gitDirtyCount })}</span> : null}
+                {gitDirtyCount > 0 ? <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{t('mobileChangesCount', { count: gitDirtyCount })}</span> : null}
                 <ChevronRight className="opacity-60" />
               </button>
             ) : null}

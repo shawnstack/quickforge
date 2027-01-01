@@ -304,12 +304,16 @@ describe('narrow-screen changed-files row layout contract', () => {
     return ''
   }
 
-  it('stacks the file name above its directory on narrow screens instead of side by side', () => {
+  it('keeps the changed-files header and each file row on a single line on narrow screens', () => {
     const block = mediaBlock('max-width: 767px')
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-info\s*\{[^}]*flex-direction:\s*column/)
+    expect(block).toMatch(/\.quickforge-assistant-artifact-card-header\s*\{[^}]*flex-wrap:\s*nowrap/)
+    expect(block).toMatch(/\.quickforge-assistant-artifact-card-heading\s*\{[^}]*flex:\s*1 1 auto/)
+    expect(block).toMatch(/\.quickforge-assistant-artifact-card-diffbar\s*\{\s*display:\s*none/)
+    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-info\s*\{[^}]*flex-direction:\s*row/)
     expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-name\s*\{[^}]*max-width:\s*100%/)
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-path\s*\{[^}]*max-width:\s*100%/)
+    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-path\s*\{\s*display:\s*none/)
     expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-stats\s*\{[^}]*min-width:\s*0/)
+    expect(mediaBlock('max-width: 380px')).not.toMatch(/flex-wrap:\s*wrap/)
   })
 
   it('hides the inline review and open buttons only on narrow screens and reveals the more trigger there', () => {

@@ -320,15 +320,11 @@ html.dark {
     pointer-events: none;
   }
 
-  .quickforge-mobile-safe-header + section:has([data-quickforge-view-active="true"] .qf-scroll-container):not(:has(.quickforge-empty-chat, .quickforge-trace-layer)) {
-    margin-top: calc(-56px - var(--qf-safe-top));
-  }
-
-  .quickforge-mobile-safe-header + section:not(:has(.quickforge-trace-layer)) [data-quickforge-view-active="true"] .qf-chat-panel > .qf-scroll-container {
-    padding-top: calc(62px + var(--qf-safe-top));
-    scroll-padding-top: calc(62px + var(--qf-safe-top));
-    mask-image: linear-gradient(to bottom, transparent 0, black calc(14px + var(--qf-safe-top)), black calc(100% - 10px - var(--qf-safe-bottom)), transparent 100%);
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, black calc(14px + var(--qf-safe-top)), black calc(100% - 10px - var(--qf-safe-bottom)), transparent 100%);
+  .quickforge-mobile-safe-header ~ section:not(:has(.quickforge-trace-layer)) [data-quickforge-view-active="true"] .qf-chat-panel > .qf-scroll-container {
+    padding-top: 6px;
+    scroll-padding-top: 16px;
+    mask-image: linear-gradient(to bottom, transparent 0, black 14px, black calc(100% - 10px - var(--qf-safe-bottom)), transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 14px, black calc(100% - 10px - var(--qf-safe-bottom)), transparent 100%);
   }
 
   .quickforge-mobile-safe-header .quickforge-info-tip {
@@ -777,23 +773,23 @@ html.dark {
 
   .qf-user-message .user-message-container:not(.quickforge-inline-editor-host),
   .quickforge-user-message .user-message-container:not(.quickforge-inline-editor-host) {
-    --quickforge-input-clamp-bg: color-mix(in oklab, var(--card) 86%, var(--muted));
+    --quickforge-input-clamp-bg: rgb(242 242 244);
     max-width: 84% !important;
-    border: 1px solid var(--qf-glass-border) !important;
+    border: 1px solid rgb(0 0 0 / 0.11) !important;
     border-radius: 1.25rem 1.25rem 0.375rem 1.25rem !important;
-    background: linear-gradient(145deg, rgb(255 255 255 / 0.94) 0%, rgb(240 245 252 / 0.88) 100%) !important;
+    background: linear-gradient(180deg, rgb(246 246 247 / 0.96) 0%, rgb(240 240 242 / 0.95) 100%) !important;
     color: var(--foreground) !important;
     backdrop-filter: blur(22px) saturate(150%);
     -webkit-backdrop-filter: blur(22px) saturate(150%);
-    box-shadow: 0 3px 12px -5px rgb(24 42 74 / 0.09), 0 0 0 0.5px rgb(15 23 42 / 0.045), inset 0 1px 0 rgb(255 255 255 / 0.95) !important;
+    box-shadow: 0 2px 8px -4px rgb(0 0 0 / 0.10), 0 1px 2px rgb(0 0 0 / 0.04), inset 0 1px 0 rgb(255 255 255 / 0.85) !important;
   }
 
   html.dark .qf-user-message .user-message-container:not(.quickforge-inline-editor-host),
   html.dark .quickforge-user-message .user-message-container:not(.quickforge-inline-editor-host) {
-    --quickforge-input-clamp-bg: color-mix(in oklab, var(--card) 86%, var(--muted));
-    border-color: rgb(255 255 255 / 0.14) !important;
-    background: linear-gradient(145deg, rgb(46 58 80 / 0.88) 0%, rgb(35 44 62 / 0.84) 100%) !important;
-    box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.42), inset 0 1px 0 rgb(255 255 255 / 0.14) !important;
+    --quickforge-input-clamp-bg: rgb(42 44 49);
+    border-color: rgb(255 255 255 / 0.16) !important;
+    background: linear-gradient(180deg, rgb(49 51 57 / 0.95) 0%, rgb(40 42 47 / 0.94) 100%) !important;
+    box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.48), inset 0 1px 0 rgb(255 255 255 / 0.14) !important;
   }
 
   .quickforge-process-group {

@@ -9,8 +9,8 @@
     align-items: flex-end;
     gap: 0.3125rem;
     padding: 0.375rem;
-    border-color: var(--qf-glass-border) !important;
-    border-bottom-color: var(--qf-glass-hairline) !important;
+    border-color: color-mix(in oklab, var(--foreground) 12%, var(--qf-glass-border)) !important;
+    border-bottom-color: color-mix(in oklab, var(--foreground) 16%, transparent) !important;
     border-radius: 1.625rem !important;
     background: var(--qf-glass-bg) !important;
     backdrop-filter: blur(28px) saturate(170%) !important;
@@ -19,9 +19,9 @@
   }
 
   .qf-chat-panel .quickforge-composer-shell .qf-message-editor.quickforge-composer:focus-within > div:first-child {
-    border-color: var(--qf-glass-border) !important;
-    border-bottom-color: var(--qf-glass-hairline) !important;
-    box-shadow: var(--qf-glass-shadow), 0 0 0 2px var(--qf-glass-hairline) !important;
+    border-color: color-mix(in oklab, var(--foreground) 16%, var(--qf-glass-border)) !important;
+    border-bottom-color: color-mix(in oklab, var(--foreground) 19%, transparent) !important;
+    box-shadow: var(--qf-glass-shadow-sm), 0 0 0 1px color-mix(in oklab, var(--ring) 16%, transparent) !important;
   }
 
   .qf-chat-panel .quickforge-composer .quickforge-composer-attachments,

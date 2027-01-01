@@ -328,7 +328,6 @@
 .quickforge-process-filter-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
   padding: 0.125rem 0 0.25rem;
   min-width: 0;
@@ -373,16 +372,6 @@
 .quickforge-process-filter-pill:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
   outline-offset: 1px;
-}
-
-.quickforge-process-filter-hint {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
-  font-variant-numeric: tabular-nums;
-  color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
 }
 
 /* 连续只读工具批次折叠行 */

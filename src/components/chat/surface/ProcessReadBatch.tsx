@@ -45,11 +45,6 @@ export const ProcessFilterBar = memo(function ProcessFilterBar({
   onChange: (mode: ProcessFilterMode) => void
 }) {
   if (!summary.showFilter) return null
-  const filterHint = filterMode === 'key'
-    ? t('processFilterHintKeyOnly', { count: summary.keyToolCalls })
-    : summary.foldedReadCount > 0
-      ? t('processFilterHintBatch', { count: summary.foldedReadCount })
-      : ''
 
   return (
     <div className="quickforge-process-filter-bar" data-filter-mode={filterMode}>
@@ -71,7 +66,6 @@ export const ProcessFilterBar = memo(function ProcessFilterBar({
           {t('processFilterKeyOnly')}
         </button>
       </div>
-      {filterHint ? <span className="quickforge-process-filter-hint">{filterHint}</span> : null}
     </div>
   )
 })

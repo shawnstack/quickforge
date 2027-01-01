@@ -235,9 +235,11 @@ describe('ProcessGroupView read batching, filter bar, and healed error rendering
     const filterButtons = Array.from(container.querySelectorAll<HTMLButtonElement>('.quickforge-process-filter-pill'))
     expect(filterButtons).toHaveLength(2)
     expect(filterButtons[0].getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('.quickforge-process-filter-hint')).toBeNull()
 
     act(() => { filterButtons[1].click() })
     expect(filterButtons[1].getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('.quickforge-process-filter-hint')).toBeNull()
     expect(container.querySelector('.quickforge-process-read-batch')).toBeNull()
     expect(container.querySelectorAll('.qf-tool-message')).toHaveLength(3)
 

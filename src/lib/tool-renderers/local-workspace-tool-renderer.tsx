@@ -54,8 +54,9 @@ export class LocalWorkspaceToolRenderer {
     this.labelKey = labelKey
   }
 
-  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean, options?: { toolCallId?: string }) {
+  render(params: Record<string, unknown> | undefined, result: ToolResultLike | undefined, isStreaming?: boolean, options?: { toolCallId?: string; healedError?: boolean }) {
     const status = toolStatus(result, isStreaming)
+    const healedError = status === 'error' && options?.healedError === true
     const timing = extractQuickForgeTiming(result?.details)
     const rawSummary = (this.toolName === 'write_file' || this.toolName === 'edit_file' || this.toolName === 'read_file')
       ? renderToolFileSummary(this.toolName, params)
@@ -84,7 +85,7 @@ export class LocalWorkspaceToolRenderer {
         <CommandSummary
           body={commandBody || summaryText}
           title={t(this.labelKey)}
-          variant={status === 'error' ? 'error' : 'default'}
+          variant={status === 'error' && !healedError ? 'error' : 'default'}
           meta={popoverMeta}
         >
           {rawSummary}
@@ -116,7 +117,9 @@ export class LocalWorkspaceToolRenderer {
                       </span>
                       {(this.toolName === 'write_file' || this.toolName === 'edit_file') ? renderInlineDiffStats(diff) : null}
                       {renderToolChevron()}
-                      {status === 'running' ? null : renderStatus(status, timing)}
+                      {healedError
+                        ? <span className="quickforge-tool-healed-badge">{t('processErrorHealed')}</span>
+                        : status === 'running' ? null : renderStatus(status, timing)}
                     </span>
                   </summary>
                 }

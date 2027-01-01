@@ -16,7 +16,7 @@ export interface ToolRenderer<TParams = unknown, TDetails = unknown> {
     params: TParams | undefined,
     result: ToolResultMessage<TDetails> | undefined,
     isStreaming?: boolean,
-    options?: { toolCallId?: string },
+    options?: { toolCallId?: string; healedError?: boolean },
   ): ToolRenderResult
 }
 

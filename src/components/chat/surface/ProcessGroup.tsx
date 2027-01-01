@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- exports ProcessGroup views plus the shared expanded-state hook and body-id helper. */
-import { createElement, memo, useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { createElement, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -13,6 +13,14 @@ import { processStageLabel } from '../panel-decoration/process-folding/summary'
 import { MarkdownBlock } from './Markdown'
 import { ToolMessage } from './ToolMessage'
 import { readProcessExpandedState, writeProcessExpandedState } from './process-expanded-store'
+import {
+  computeProcessFilterSummary,
+  groupSectionTimelineEntries,
+  isKeyProcessTimelineItem,
+  markHealedToolErrors,
+  type ProcessFilterMode,
+} from './process-timeline-grouping'
+import { ProcessFilterBar, ProcessReadBatchView } from './ProcessReadBatch'
 import {
   extractLatestThinkingSegment,
   type ProcessStagePlan,
@@ -149,7 +157,7 @@ const ProcessThinkingBlock = memo(function ProcessThinkingBlock({
   )
 })
 
-function renderProcessTimelineItem(item: ProcessTimelineItem) {
+function renderProcessTimelineItem(item: ProcessTimelineItem, healedError = false) {
   if (item.part.kind === 'thinking') {
     return (
       <ProcessThinkingBlock
@@ -180,8 +188,41 @@ function renderProcessTimelineItem(item: ProcessTimelineItem) {
       aborted={item.toolAborted}
       isStreaming={item.isStreaming}
       processFolded
+      healedError={healedError}
     />
   )
+}
+
+function renderSectionEntries(params: {
+  scopeKey: string
+  turnKey: string
+  items: readonly ProcessTimelineItem[]
+  healedKeys: ReadonlySet<string>
+  filterMode: ProcessFilterMode
+  isGroupStreaming: boolean
+}) {
+  const { scopeKey, turnKey, items, healedKeys, filterMode, isGroupStreaming } = params
+  if (filterMode === 'key') {
+    return items
+      .filter((item) => isKeyProcessTimelineItem(item, healedKeys))
+      .map((item) => renderProcessTimelineItem(item, healedKeys.has(item.itemKey)))
+  }
+  const entries = groupSectionTimelineEntries(items, healedKeys)
+  return entries.map((entry) => {
+    if (entry.kind === 'read-batch') {
+      return (
+        <ProcessReadBatchView
+          key={entry.batchKey}
+          scopeKey={scopeKey}
+          turnKey={turnKey}
+          batch={entry}
+          isGroupStreaming={isGroupStreaming}
+          renderItem={renderProcessTimelineItem}
+        />
+      )
+    }
+    return renderProcessTimelineItem(entry.item, entry.healedError)
+  })
 }
 
 type ProcessStageViewProps = {
@@ -189,6 +230,8 @@ type ProcessStageViewProps = {
   turnKey: string
   section: ProcessStagePlan
   isGroupStreaming: boolean
+  healedKeys: ReadonlySet<string>
+  filterMode: ProcessFilterMode
 }
 
 const ProcessStageView = memo(function ProcessStageView({
@@ -196,6 +239,8 @@ const ProcessStageView = memo(function ProcessStageView({
   turnKey,
   section,
   isGroupStreaming,
+  healedKeys,
+  filterMode,
 }: ProcessStageViewProps) {
   const stageKey = processStageStateKey(turnKey, section.stageIndex)
   const stateToken = `${scopeKey}|${stageKey}`
@@ -229,6 +274,16 @@ const ProcessStageView = memo(function ProcessStageView({
     toggle(event.currentTarget)
   }, [isGroupStreaming, toggle])
 
+  const renderedChildren = renderSectionEntries({
+    scopeKey,
+    turnKey,
+    items: section.items,
+    healedKeys,
+    filterMode,
+    isGroupStreaming,
+  })
+  if (filterMode === 'key' && renderedChildren.length === 0) return null
+
   return (
     <div
       className="quickforge-process-stage"
@@ -252,7 +307,7 @@ const ProcessStageView = memo(function ProcessStageView({
       <div id={bodyId} className="quickforge-process-stage-body">
         <div className="quickforge-process-body-inner">
           <div className="quickforge-process-step">
-            {section.items.map(renderProcessTimelineItem)}
+            {renderedChildren}
           </div>
         </div>
       </div>
@@ -297,26 +352,67 @@ export function useProcessGroupExpanded(scopeKey: string, plan: TurnProcessGroup
   return { expanded, toggle }
 }
 
-function renderProcessSections(scopeKey: string, plan: TurnProcessGroupPlan) {
-  return plan.sections.map((section, sectionIdx) => {
-    if (section.needsStageWrapper) {
-      return (
-        <ProcessStageView
-          key={`stage:${section.stageIndex}`}
-          scopeKey={scopeKey}
-          turnKey={plan.turnKey}
-          section={section}
-          isGroupStreaming={plan.isStreaming}
-        />
-      )
+const ProcessGroupBodyContent = memo(function ProcessGroupBodyContent({
+  scopeKey,
+  plan,
+}: {
+  scopeKey: string
+  plan: TurnProcessGroupPlan
+}) {
+  const [filterMode, setFilterMode] = useState<ProcessFilterMode>('all')
+  const healedKeys = useMemo(() => {
+    const allItems: ProcessTimelineItem[] = []
+    for (let i = 0; i < plan.sections.length; i += 1) {
+      allItems.push(...plan.sections[i].items)
     }
-    return (
-      <div key={`step:${sectionIdx}`} className="quickforge-process-step">
-        {section.items.map(renderProcessTimelineItem)}
-      </div>
-    )
-  })
-}
+    return markHealedToolErrors(allItems)
+  }, [plan.sections])
+
+  const filterSummary = useMemo(
+    () => computeProcessFilterSummary(plan.sections, healedKeys),
+    [healedKeys, plan.sections],
+  )
+  const effectiveFilterMode: ProcessFilterMode = filterSummary.showFilter ? filterMode : 'all'
+
+  return (
+    <>
+      <ProcessFilterBar
+        filterMode={effectiveFilterMode}
+        summary={filterSummary}
+        onChange={setFilterMode}
+      />
+      {plan.sections.map((section, sectionIdx) => {
+        if (section.needsStageWrapper) {
+          return (
+            <ProcessStageView
+              key={`stage:${section.stageIndex}`}
+              scopeKey={scopeKey}
+              turnKey={plan.turnKey}
+              section={section}
+              isGroupStreaming={plan.isStreaming}
+              healedKeys={healedKeys}
+              filterMode={effectiveFilterMode}
+            />
+          )
+        }
+        const children = renderSectionEntries({
+          scopeKey,
+          turnKey: plan.turnKey,
+          items: section.items,
+          healedKeys,
+          filterMode: effectiveFilterMode,
+          isGroupStreaming: plan.isStreaming,
+        })
+        if (effectiveFilterMode === 'key' && children.length === 0) return null
+        return (
+          <div key={`step:${sectionIdx}`} className="quickforge-process-step">
+            {children}
+          </div>
+        )
+      })}
+    </>
+  )
+})
 
 type ProcessGroupViewProps = {
   scopeKey: string
@@ -372,7 +468,7 @@ export const ProcessGroupView = memo(function ProcessGroupView({
       </button>
       <div id={bodyId} className="quickforge-process-body">
         <div className="quickforge-process-body-inner">
-          {renderProcessSections(scopeKey, plan)}
+          <ProcessGroupBodyContent scopeKey={scopeKey} plan={plan} />
         </div>
       </div>
     </div>
@@ -403,7 +499,7 @@ export const ProcessGroupInlineView = memo(function ProcessGroupInlineView({
     >
       <div id={bodyId} className="quickforge-process-body">
         <div className="quickforge-process-body-inner">
-          {renderProcessSections(scopeKey, plan)}
+          <ProcessGroupBodyContent scopeKey={scopeKey} plan={plan} />
         </div>
       </div>
     </div>

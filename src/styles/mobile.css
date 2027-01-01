@@ -644,6 +644,14 @@ html.dark {
     box-shadow: var(--qf-glass-shadow-sm);
   }
 
+  .quickforge-scroll-bottom-button[data-dock-mode]:not([data-dock-mode="idle"]) {
+    width: auto;
+    height: auto;
+    min-height: 2.35rem;
+    max-width: calc(100% - 1rem);
+    padding: 0 0.75rem 0 0.625rem;
+  }
+
   .quickforge-message-actions [data-quickforge-action="fork"],
   .quickforge-message-actions .quickforge-rollback-action,
   .quickforge-message-actions .quickforge-message-time {

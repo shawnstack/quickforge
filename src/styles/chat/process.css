@@ -324,10 +324,223 @@
   }
 }
 
+/* 展开区轻量筛选栏（复用 DESIGN_LANGUAGE segmented 轻盈范式） */
+.quickforge-process-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.125rem 0 0.25rem;
+  min-width: 0;
+}
+
+.quickforge-process-filter-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--muted) 62%, transparent);
+}
+
+.quickforge-process-filter-pill {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.785);
+  line-height: 1.4;
+  white-space: nowrap;
+  transition:
+    background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    border-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.quickforge-process-filter-pill:hover {
+  color: var(--foreground);
+}
+
+.quickforge-process-filter-pill[aria-pressed="true"] {
+  border-color: color-mix(in oklab, var(--border) 60%, transparent);
+  background: var(--background);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.quickforge-process-filter-pill:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
+  outline-offset: 1px;
+}
+
+.quickforge-process-filter-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.75);
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+}
+
+/* 连续只读工具批次折叠行 */
+.quickforge-process-read-batch {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.quickforge-process-read-batch-summary {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 1.625rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: calc(var(--quickforge-message-font-size, 14px) * 0.875);
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  transition: color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+}
+
+.quickforge-process-read-batch-summary:hover,
+.quickforge-process-read-batch-summary:focus-visible {
+  color: color-mix(in oklab, var(--foreground) 86%, transparent);
+}
+
+.quickforge-process-read-batch-summary:focus-visible {
+  border-radius: 0.25rem;
+  outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
+  outline-offset: 2px;
+}
+
+.quickforge-process-read-batch-main {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 0.375rem;
+  overflow: hidden;
+}
+
+.quickforge-process-read-batch-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.quickforge-process-read-batch-preview {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+}
+
+.quickforge-process-read-batch-meta {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+
+.quickforge-process-read-batch-duration {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+  white-space: nowrap;
+}
+
+.quickforge-process-read-batch-chevron {
+  display: inline-flex;
+  width: 0.875rem;
+  height: 0.875rem;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.52;
+  transition:
+    opacity var(--quickforge-dur-fast) var(--quickforge-ease-out),
+    transform var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+
+.quickforge-process-read-batch-chevron svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.quickforge-process-read-batch-summary:hover .quickforge-process-read-batch-chevron,
+.quickforge-process-read-batch-summary:focus-visible .quickforge-process-read-batch-chevron,
+.quickforge-process-read-batch[data-expanded="true"] > .quickforge-process-read-batch-summary .quickforge-process-read-batch-chevron {
+  opacity: 0.92;
+}
+
+.quickforge-process-read-batch[data-expanded="true"] > .quickforge-process-read-batch-summary .quickforge-process-read-batch-chevron {
+  transform: rotate(90deg);
+}
+
+.quickforge-process-read-batch-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  width: 100%;
+  min-width: 0;
+  transition:
+    grid-template-rows var(--quickforge-dur-base) var(--quickforge-ease-out),
+    visibility 0s linear 0s;
+}
+
+.quickforge-process-read-batch[data-expanded="false"] > .quickforge-process-read-batch-body {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--quickforge-dur-exit) var(--quickforge-ease-out),
+    visibility 0s linear var(--quickforge-dur-exit);
+}
+
+.quickforge-process-read-batch-inner {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity var(--quickforge-dur-base) var(--quickforge-ease-out);
+}
+
+.quickforge-process-read-batch[data-expanded="false"] > .quickforge-process-read-batch-body > .quickforge-process-read-batch-inner {
+  opacity: 0;
+  transition-duration: var(--quickforge-dur-exit);
+}
+
+.quickforge-process-read-batch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0.125rem 0 0.25rem 0.4375rem;
+  padding-left: 0.6875rem;
+  border-left: 1px dashed color-mix(in oklab, var(--border) 60%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .quickforge-message-process-chevron,
   .quickforge-bot-live-process,
-  .quickforge-bot-live-chevron {
+  .quickforge-bot-live-chevron,
+  .quickforge-process-filter-pill,
+  .quickforge-process-read-batch-summary,
+  .quickforge-process-read-batch-chevron,
+  .quickforge-process-read-batch-body,
+  .quickforge-process-read-batch-inner {
     transition: none;
   }
 

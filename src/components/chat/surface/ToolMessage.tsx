@@ -7,6 +7,7 @@ import { useLiveToolResult } from '@/lib/live-tool-results-store'
 import { parseMcpToolName, McpToolRenderer } from '@/lib/tool-renderers/mcp-tool-renderer'
 import { isRecord, renderStatusIcon, renderToolChevron, ToolDetails } from '@/lib/tool-renderers/shared'
 import { fetchToolResultFullText } from './attachment-client'
+import { processToolKindOf } from './process-timeline-grouping'
 import type { AgentTool, ToolCall, ToolResultMessage } from './ChatTypes'
 
 type ToolMessageBridgeElement = HTMLElement & {
@@ -25,6 +26,7 @@ type ToolMessageProps = {
   aborted?: boolean
   isStreaming?: boolean
   processFolded?: boolean
+  healedError?: boolean
 }
 
 type ToolCardState = 'inprogress' | 'complete' | 'error'
@@ -235,7 +237,7 @@ function DefaultToolCardBody({
   )
 }
 
-export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, pending = false, aborted = false, isStreaming = false, processFolded = false }: ToolMessageProps) {
+export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, pending = false, aborted = false, isStreaming = false, processFolded = false, healedError = false }: ToolMessageProps) {
   const toolName = tool?.name || toolCall.name
   const liveResult = useLiveToolResult(toolCall.id, pending && !aborted)
   const resolvedResult = liveResult ?? result
@@ -277,7 +279,10 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
   const streaming = !aborted && (isStreaming || pending || backgroundRunning)
 
   const renderer = getToolRenderer(toolName) ?? getCachedMcpToolRenderer(toolName)
-  const renderResult = renderer?.render(toolCall.arguments, displayResult, streaming, { toolCallId: toolCall.id })
+  const renderResult = renderer?.render(toolCall.arguments, displayResult, streaming, {
+    toolCallId: toolCall.id,
+    healedError,
+  })
 
   const truncatedNotice = truncated && loadedFullText === null
     ? (
@@ -288,10 +293,18 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
     : null
 
   const foldedAttr = processFolded ? 'true' : undefined
+  const toolKindAttr = processFolded ? processToolKindOf(toolName) : undefined
+  const healedAttr = processFolded && healedError ? 'true' : undefined
 
   if (!renderResult) {
     return (
-      <div ref={rootRef} className="qf-tool-message p-2.5 rounded-md border border-border bg-card text-card-foreground shadow-xs" data-quickforge-process-folded={foldedAttr}>
+      <div
+        ref={rootRef}
+        className="qf-tool-message p-2.5 rounded-md border border-border bg-card text-card-foreground shadow-xs"
+        data-quickforge-process-folded={foldedAttr}
+        data-quickforge-tool-kind={toolKindAttr}
+        data-quickforge-tool-healed={healedAttr}
+      >
         <DefaultToolCardBody toolName={toolName} params={toolCall.arguments} result={displayResult} isStreaming={streaming} stateKey={toolCall.id || ''} />
         {truncatedNotice}
       </div>
@@ -300,7 +313,13 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
 
   if (renderResult.isCustom) {
     return (
-      <div ref={rootRef} className="qf-tool-message" data-quickforge-process-folded={foldedAttr}>
+      <div
+        ref={rootRef}
+        className="qf-tool-message"
+        data-quickforge-process-folded={foldedAttr}
+        data-quickforge-tool-kind={toolKindAttr}
+        data-quickforge-tool-healed={healedAttr}
+      >
         {renderResult.content}
         {truncatedNotice}
       </div>
@@ -308,7 +327,13 @@ export const ToolMessage = memo(function ToolMessage({ toolCall, tool, result, p
   }
 
   return (
-    <div ref={rootRef} className="qf-tool-message p-2.5 rounded-md border border-border bg-card text-card-foreground shadow-xs" data-quickforge-process-folded={foldedAttr}>
+    <div
+      ref={rootRef}
+      className="qf-tool-message p-2.5 rounded-md border border-border bg-card text-card-foreground shadow-xs"
+      data-quickforge-process-folded={foldedAttr}
+      data-quickforge-tool-kind={toolKindAttr}
+      data-quickforge-tool-healed={healedAttr}
+    >
       {renderResult.content}
       {truncatedNotice}
     </div>

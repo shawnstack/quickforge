@@ -25,6 +25,13 @@ export type { MessageDecorationDeps } from './panel-decoration/message-actions'
 export { decorateMessages, decorateStreamingMessages } from './panel-decoration/message-actions'
 export { createScrollToBottomButton } from './panel-decoration/scroll-to-bottom-button'
 export {
+  isDockLiveStatusEvent,
+  resolveDockLiveStatus,
+  resolveDockLiveStatusFromAgent,
+  type DockLiveStatus,
+  type DockLiveStatusKind,
+} from './panel-decoration/dock-live-status'
+export {
   extractLatestTodoWriteSnapshot,
   normalizeTodoWriteTodos,
   readLatestTodoWriteSnapshot,

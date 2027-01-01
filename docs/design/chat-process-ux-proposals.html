@@ -1,0 +1,2904 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge · 对话过程 UI 与交互优化提案</title>
+  <style>
+    /* =====================================================================
+       QuickForge 设计令牌（同步自 src/styles/foundation.css & DESIGN_LANGUAGE.md）
+       核心：轻盈 · 克制 · 一致 · 清晰 · 工具感
+       ===================================================================== */
+    :root {
+      color-scheme: light;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.145 0 0);
+      --card: oklch(1 0 0);
+      --popover: oklch(1 0 0);
+      --popover-foreground: oklch(0.145 0 0);
+      --primary: oklch(0.205 0 0);
+      --primary-foreground: oklch(0.985 0 0);
+      --muted: oklch(0.968 0 0);
+      --muted-foreground: oklch(0.556 0 0);
+      --destructive: oklch(0.577 0.245 27.325);
+      --success: oklch(0.55 0.13 158);
+      --warning: oklch(0.7 0.15 70);
+      --warn-strong: #d97706;
+      --info: oklch(0.46 0.17 244);
+      --border: oklch(0.922 0 0);
+      --ring: oklch(0.708 0 0);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-sidebar-bg: #f3f4f6;
+      --qf-canvas-bg: #eef0f3;
+      --qf-main-bg: #ffffff;
+      --qf-user-bubble: color-mix(in oklab, var(--primary) 5.5%, var(--card));
+      --qf-shadow: 0 8px 24px -10px rgb(15 23 42 / 0.16), 0 1px 3px rgb(15 23 42 / 0.06);
+      --qf-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.03), 0 4px 12px -6px rgb(0 0 0 / 0.06);
+      --qf-shadow-window: 0 22px 54px -22px rgb(15 23 42 / 0.14), 0 2px 8px rgb(15 23 42 / 0.05);
+
+      --qf-dur-fast: 120ms;
+      --qf-dur-base: 180ms;
+      --qf-dur-slow: 280ms;
+      --qf-dur-exit: 140ms;
+      --qf-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --background: oklch(0.195 0.006 260);
+      --foreground: oklch(0.945 0.004 260);
+      --card: oklch(0.232 0.007 260);
+      --popover: oklch(0.252 0.008 260);
+      --popover-foreground: oklch(0.945 0.004 260);
+      --primary: oklch(0.935 0.004 260);
+      --primary-foreground: oklch(0.175 0.006 260);
+      --muted: oklch(0.255 0.007 260);
+      --muted-foreground: oklch(0.695 0.008 260);
+      --destructive: oklch(0.704 0.191 22.216);
+      --success: oklch(0.75 0.15 160);
+      --warning: oklch(0.78 0.14 75);
+      --warn-strong: #f59e0b;
+      --info: oklch(0.75 0.14 240);
+      --border: oklch(0.305 0.008 260);
+      --ring: oklch(0.56 0.01 260);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-sidebar-bg: oklch(0.172 0.006 260);
+      --qf-canvas-bg: oklch(0.132 0.006 260);
+      --qf-main-bg: var(--background);
+      --qf-user-bubble: color-mix(in oklab, var(--primary) 7%, var(--card));
+      --qf-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.56), 0 2px 6px rgb(0 0 0 / 0.34);
+      --qf-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.28), 0 6px 16px -8px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.04);
+      --qf-shadow-window: 0 28px 64px -18px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.38);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 13px; font-family: var(--font-sans); scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--qf-canvas-bg);
+      color: var(--foreground);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.55;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      transition:
+        background-color var(--qf-dur-fast) var(--qf-ease-out),
+        color var(--qf-dur-fast) var(--qf-ease-out),
+        border-color var(--qf-dur-fast) var(--qf-ease-out),
+        opacity var(--qf-dur-fast) var(--qf-ease-out),
+        transform var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    svg { display: block; flex-shrink: 0; }
+    code, .mono { font-family: var(--font-mono); }
+
+    /* =====================================================================
+       统一流光与微动效（严格对齐 DESIGN_LANGUAGE.md：自左向右 200% -> -200%）
+       ===================================================================== */
+    @keyframes qf-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    @keyframes qf-pulse-dot {
+      0%, 100% { opacity: 0.38; transform: scale(0.88); }
+      50% { opacity: 1; transform: scale(1.08); }
+    }
+    @keyframes qf-fade-in {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes qf-waiting-dot {
+      0%, 80%, 100% { opacity: 0.32; transform: translateY(0) scale(0.9); }
+      38% { opacity: 0.9; transform: translateY(-2px) scale(1.08); }
+    }
+    @keyframes qf-cursor-blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    .shimmer-text {
+      background-color: var(--muted-foreground);
+      background-image: linear-gradient(
+        90deg,
+        var(--muted-foreground) 25%,
+        var(--foreground) 50%,
+        var(--muted-foreground) 75%
+      );
+      background-size: 200% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent !important;
+      animation: qf-shimmer 2s ease-in-out infinite;
+    }
+
+    html.reduced-motion *,
+    html.reduced-motion *::before,
+    html.reduced-motion *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+    html.reduced-motion .shimmer-text {
+      background-image: none;
+      background-color: transparent;
+      -webkit-background-clip: border-box;
+      background-clip: border-box;
+      color: var(--foreground) !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .shimmer-text {
+        background-image: none;
+        background-color: transparent;
+        -webkit-background-clip: border-box;
+        background-clip: border-box;
+        color: var(--foreground) !important;
+      }
+    }
+
+    /* =====================================================================
+       顶部演示控制台
+       ===================================================================== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      padding: 10px 22px;
+      background: color-mix(in oklab, var(--qf-main-bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+    }
+    .brand-title { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 11.5px; color: var(--muted-foreground); }
+
+    .nav-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--muted);
+    }
+    .nav-pill {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .nav-pill:hover { color: var(--foreground); }
+    .nav-pill.is-active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+      border-color: var(--divider);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tool-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--divider);
+      background: var(--background);
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+    .tool-btn:hover {
+      color: var(--foreground);
+      background: var(--muted);
+    }
+    .tool-btn.is-on {
+      color: var(--foreground);
+      border-color: color-mix(in oklab, var(--foreground) 24%, var(--border));
+      background: color-mix(in oklab, var(--muted) 70%, var(--background));
+    }
+
+    /* =====================================================================
+       页面主骨架
+       ===================================================================== */
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-margin-top: 66px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .section-kicker {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted-foreground);
+      margin-bottom: 3px;
+    }
+    .section-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .section-desc {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted-foreground);
+      max-width: 72ch;
+    }
+
+    /* 分段控件（对齐 DESIGN_LANGUAGE.md 页内切换 segmented 规范） */
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 8px;
+      background: var(--muted);
+    }
+    .segmented button {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .segmented button:hover { color: var(--foreground); }
+    .segmented button.is-active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+      border-color: var(--divider);
+    }
+
+    /* =====================================================================
+       诊断总览卡
+       ===================================================================== */
+    .audit-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 980px) {
+      .audit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .audit-grid { grid-template-columns: 1fr; }
+    }
+
+    .audit-card {
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+      border-radius: 12px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-decoration: none;
+      color: inherit;
+      transition: border-color var(--qf-dur-fast) var(--qf-ease-out), background-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .audit-card:hover {
+      border-color: color-mix(in oklab, var(--foreground) 22%, var(--border));
+      background: color-mix(in oklab, var(--muted) 26%, var(--qf-main-bg));
+    }
+    .audit-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted-foreground);
+      font-variant-numeric: tabular-nums;
+    }
+    .audit-badge {
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--muted);
+      color: var(--muted-foreground);
+    }
+    .audit-badge.high {
+      background: color-mix(in oklab, var(--warn-strong) 12%, transparent);
+      color: var(--warn-strong);
+    }
+    .audit-title { font-size: 13.5px; font-weight: 600; }
+    .audit-pain { font-size: 12px; color: var(--muted-foreground); line-height: 1.5; }
+    .audit-fix {
+      margin-top: auto;
+      padding-top: 7px;
+      border-top: 1px solid var(--divider);
+      font-size: 12px;
+      color: var(--foreground);
+      line-height: 1.45;
+    }
+
+    /* =====================================================================
+       双栏对比画布（Before / After）
+       ===================================================================== */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      align-items: stretch;
+    }
+    @media (max-width: 860px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+
+    .frame {
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .frame.is-recommended {
+      border-color: color-mix(in oklab, var(--foreground) 20%, var(--border));
+    }
+    .frame-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 15px;
+      border-bottom: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 32%, var(--qf-main-bg));
+    }
+    .frame-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .tag {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--muted);
+      color: var(--muted-foreground);
+    }
+    .tag.rec {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .frame-note {
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .frame-body {
+      padding: 16px 18px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .frame-foot {
+      padding: 10px 15px;
+      border-top: 1px solid var(--divider);
+      font-size: 12px;
+      color: var(--muted-foreground);
+      background: color-mix(in oklab, var(--muted) 18%, var(--qf-main-bg));
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+    .frame-foot strong { color: var(--foreground); font-weight: 550; }
+
+    /* =====================================================================
+       QuickForge 原生对话元素复刻（对齐真实源码样式）
+       ===================================================================== */
+    .qf-user-row {
+      display: flex;
+      justify-content: flex-end;
+    }
+    .qf-user-bubble {
+      max-width: 82%;
+      padding: 8px 13px;
+      border-radius: 14px;
+      background: var(--qf-user-bubble);
+      border: 1px solid color-mix(in oklab, var(--primary) 8%, var(--border));
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--foreground);
+    }
+
+    .qf-assistant-block {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13.5px;
+      line-height: 1.65;
+    }
+    .qf-assistant-text p { margin: 0 0 8px; }
+    .qf-assistant-text p:last-child { margin-bottom: 0; }
+    .qf-inline-code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: color-mix(in oklab, var(--muted) 75%, transparent);
+      color: var(--foreground);
+    }
+
+    /* --- 现状：旧过程折叠头 --- */
+    .old-proc-summary {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 0 7px;
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+      color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+      font-size: 12.25px;
+      text-align: left;
+    }
+    .old-proc-summary:hover { color: var(--foreground); }
+
+    .chev {
+      width: 14px;
+      height: 14px;
+      opacity: 0.55;
+      transition: transform var(--qf-dur-base) var(--qf-ease-out), opacity var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .is-open > button .chev,
+    .is-open > .proc-head .chev,
+    .is-open > .batch-head .chev,
+    .is-open > .stage-head .chev {
+      transform: rotate(90deg);
+      opacity: 0.9;
+    }
+
+    /* --- 新设计 ①：活态过程头（Live Process Header） --- */
+    .new-proc-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .proc-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      min-height: 28px;
+      padding: 3px 6px;
+      margin: 0 -6px;
+      border-radius: 7px;
+      color: color-mix(in oklab, var(--muted-foreground) 92%, transparent);
+      font-size: 12.25px;
+      text-align: left;
+    }
+    .proc-head:hover {
+      background: color-mix(in oklab, var(--muted) 52%, transparent);
+      color: var(--foreground);
+    }
+
+    .proc-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex: none;
+      background: var(--muted-foreground);
+    }
+    .proc-dot.running {
+      background: var(--success);
+      animation: qf-pulse-dot 1.8s var(--qf-ease-out) infinite;
+    }
+    .proc-dot.waiting {
+      background: var(--warn-strong);
+      animation: qf-pulse-dot 1.5s var(--qf-ease-out) infinite;
+    }
+    .proc-dot.done {
+      background: color-mix(in oklab, var(--success) 75%, var(--muted-foreground));
+      opacity: 0.75;
+    }
+    .proc-dot.error {
+      background: var(--destructive);
+    }
+
+    .proc-status-text {
+      font-weight: 500;
+      white-space: nowrap;
+      color: color-mix(in oklab, var(--foreground) 84%, var(--muted-foreground));
+    }
+    .proc-sep {
+      width: 1px;
+      height: 11px;
+      background: var(--divider);
+      flex: none;
+    }
+    .proc-live-peek {
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .proc-metrics {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+      font-size: 11.5px;
+      color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .proc-metric-add { color: var(--success); font-family: var(--font-mono); font-size: 11px; }
+    .proc-metric-del { color: var(--destructive); font-family: var(--font-mono); font-size: 11px; }
+    .proc-metric-warn { color: var(--warn-strong); }
+
+    .proc-body-wrap {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .is-open > .proc-body-wrap,
+    .is-open > .stage-body-wrap,
+    .is-open > .batch-body-wrap {
+      grid-template-rows: 1fr;
+    }
+    .proc-body-inner {
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .proc-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0 4px 2px;
+      margin-bottom: 2px;
+    }
+    .filter-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 7px;
+      background: color-mix(in oklab, var(--muted) 65%, transparent);
+    }
+    .filter-pill {
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .filter-pill:hover { color: var(--foreground); }
+    .filter-pill.is-active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+    }
+    .proc-toolbar-hint {
+      font-size: 11px;
+      color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 阶段时间线（遵循 DESIGN_LANGUAGE.md：阶段展开区用 1px 60% 左连接线） */
+    .stage-block {
+      margin-top: 4px;
+    }
+    .stage-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      min-height: 24px;
+      font-size: 12px;
+      color: color-mix(in oklab, var(--muted-foreground) 90%, transparent);
+      text-align: left;
+    }
+    .stage-head:hover { color: var(--foreground); }
+    .stage-line {
+      margin-left: 6px;
+      padding-left: 11px;
+      border-left: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-top: 3px;
+      padding-bottom: 4px;
+    }
+
+    /* 思考块 */
+    .thinking-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 24px;
+      width: 100%;
+      font-size: 12px;
+      color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+      text-align: left;
+    }
+    .thinking-row:hover { color: var(--foreground); }
+    .thinking-hint {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 11.5px;
+      color: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+    }
+    .thinking-detail {
+      margin: 3px 0 4px 20px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      background: color-mix(in oklab, var(--muted) 45%, transparent);
+      font-size: 12px;
+      color: var(--muted-foreground);
+      line-height: 1.55;
+    }
+
+    /* 工具行（单行高扫视效率） */
+    .tool-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 24px;
+      padding: 2px 6px;
+      margin: 0 -6px;
+      border-radius: 6px;
+      font-size: 12.25px;
+      color: color-mix(in oklab, var(--muted-foreground) 90%, transparent);
+      width: calc(100% + 12px);
+      text-align: left;
+    }
+    .tool-row:hover {
+      background: color-mix(in oklab, var(--muted) 46%, transparent);
+      color: var(--foreground);
+    }
+    .tool-icon {
+      width: 13.5px;
+      height: 13.5px;
+      flex: none;
+      color: color-mix(in oklab, var(--muted-foreground) 64%, transparent);
+    }
+    .tool-row:hover .tool-icon { color: var(--muted-foreground); }
+    .tool-row.is-write .tool-icon { color: color-mix(in oklab, var(--info) 80%, var(--muted-foreground)); }
+    .tool-row.is-error .tool-icon { color: var(--destructive); }
+    .tool-row.is-healed { opacity: 0.72; }
+
+    .tool-main {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+    }
+    .tool-verb {
+      white-space: nowrap;
+      flex: none;
+    }
+    .tool-row.is-write .tool-verb,
+    .tool-row.is-cmd .tool-verb {
+      color: color-mix(in oklab, var(--foreground) 84%, var(--muted-foreground));
+      font-weight: 500;
+    }
+    .tool-arg {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .tool-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+    }
+    .diff-stat {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .diff-add { color: var(--success); }
+    .diff-del { color: var(--destructive); }
+    .tool-time {
+      font-size: 11px;
+      color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+    }
+    .status-chip {
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+    .status-chip.healed {
+      background: color-mix(in oklab, var(--muted) 90%, transparent);
+      color: var(--muted-foreground);
+    }
+    .status-chip.err {
+      background: color-mix(in oklab, var(--destructive) 11%, transparent);
+      color: var(--destructive);
+    }
+    .status-chip.ok {
+      color: var(--success);
+    }
+
+    /* 聚合只读批次（Read/Search Batch Folding） */
+    .batch-block {
+      display: flex;
+      flex-direction: column;
+    }
+    .batch-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 24px;
+      padding: 2px 6px;
+      margin: 0 -6px;
+      border-radius: 6px;
+      font-size: 12.25px;
+      color: color-mix(in oklab, var(--muted-foreground) 88%, transparent);
+      width: calc(100% + 12px);
+      text-align: left;
+    }
+    .batch-head:hover {
+      background: color-mix(in oklab, var(--muted) 46%, transparent);
+      color: var(--foreground);
+    }
+    .batch-files {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .batch-list {
+      margin: 2px 0 4px 10px;
+      padding-left: 11px;
+      border-left: 1px dashed var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    /* 中间说明文案 */
+    .step-narration {
+      font-size: 12.5px;
+      color: color-mix(in oklab, var(--foreground) 76%, var(--muted-foreground));
+      padding: 2px 0;
+    }
+
+    /* 工具展开的轻量 diff / 输出 */
+    .tool-output-panel {
+      margin: 3px 0 5px 18px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 34%, var(--background));
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--foreground);
+      overflow-x: auto;
+    }
+    .diff-line-del {
+      display: block;
+      padding: 0 4px;
+      border-radius: 3px;
+      background: color-mix(in oklab, var(--destructive) 10%, transparent);
+      color: var(--destructive);
+    }
+    .diff-line-add {
+      display: block;
+      padding: 0 4px;
+      border-radius: 3px;
+      background: color-mix(in oklab, var(--success) 11%, transparent);
+      color: var(--success);
+    }
+
+    /* 等待首字态 */
+    .waiting-old {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 2px;
+    }
+    .waiting-old span {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+      animation: qf-waiting-dot 1.15s ease-in-out infinite;
+    }
+    .waiting-old span:nth-child(2) { animation-delay: 0.14s; }
+    .waiting-old span:nth-child(3) { animation-delay: 0.28s; }
+
+    .waiting-new {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0;
+      font-size: 12.25px;
+      color: var(--muted-foreground);
+      animation: qf-fade-in var(--qf-dur-base) var(--qf-ease-out) both;
+    }
+
+    /* =====================================================================
+       模块 ③：可滚动的实时底部状态胶囊演示容器
+       ===================================================================== */
+    .scroll-demo-shell {
+      position: relative;
+      height: 410px;
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .scroll-demo-viewport {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scrollbar-gutter: stable both-edges;
+    }
+    .scroll-demo-dock {
+      position: relative;
+      padding: 0 18px 14px;
+      background: var(--qf-main-bg);
+      border-top: 1px solid transparent;
+    }
+
+    /* 统一自适应底部状态胶囊（Single Adaptive Pill） */
+    .adaptive-pill-slot {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      min-height: 34px;
+      padding-bottom: 8px;
+      position: relative;
+    }
+    .adaptive-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 100%;
+      height: 28px;
+      padding: 0 10px 0 9px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+      background: color-mix(in oklab, var(--card) 94%, transparent);
+      color: var(--muted-foreground);
+      font-size: 12px;
+      box-shadow: 0 10px 26px -16px rgb(15 23 42 / 0.34), 0 1px 4px -1px rgb(15 23 42 / 0.08);
+      backdrop-filter: blur(10px);
+      animation: qf-fade-in var(--qf-dur-base) var(--qf-ease-out) both;
+    }
+    .adaptive-pill:hover {
+      border-color: color-mix(in oklab, var(--foreground) 22%, var(--border));
+      color: var(--foreground);
+    }
+    .adaptive-pill.tone-approval {
+      border-color: color-mix(in oklab, var(--warn-strong) 48%, var(--border));
+      background: color-mix(in oklab, var(--warn-strong) 7%, var(--card));
+      color: var(--foreground);
+    }
+    .adaptive-pill-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 340px;
+    }
+    .adaptive-pill-count {
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      flex: none;
+    }
+    .adaptive-pill-divider {
+      width: 1px;
+      height: 11px;
+      background: var(--divider);
+      flex: none;
+    }
+    .adaptive-pill-jump {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 11.5px;
+      color: var(--foreground);
+      font-weight: 500;
+      white-space: nowrap;
+      flex: none;
+    }
+
+    /* Todo hover 浮层 */
+    .todo-popover-wrap {
+      position: relative;
+      display: inline-flex;
+      justify-content: center;
+    }
+    .todo-popover {
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%) translateY(4px);
+      width: 310px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+      background: var(--popover);
+      color: var(--popover-foreground);
+      box-shadow: var(--qf-shadow);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity var(--qf-dur-base) var(--qf-ease-out), transform var(--qf-dur-base) var(--qf-ease-out), visibility 0s linear var(--qf-dur-exit);
+      z-index: 30;
+    }
+    .todo-popover-wrap:hover .todo-popover,
+    .todo-popover-wrap:focus-within .todo-popover {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+      transition-delay: 0s;
+    }
+    .todo-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 0;
+      font-size: 12px;
+    }
+    .todo-item.done { color: var(--muted-foreground); text-decoration: line-through; }
+    .todo-item.active { color: var(--foreground); font-weight: 500; }
+
+    /* 模拟输入框（对齐 src/styles/chat/composer.css） */
+    .qf-composer {
+      border: 1px solid rgb(0 0 0 / 0.095);
+      border-radius: 16px;
+      background: var(--card);
+      box-shadow: var(--qf-shadow-composer);
+      padding: 10px 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color var(--qf-dur-base) var(--qf-ease-out), box-shadow var(--qf-dur-base) var(--qf-ease-out);
+    }
+    html.dark .qf-composer { border-color: rgb(255 255 255 / 0.095); }
+    .qf-composer:focus-within {
+      border-color: rgb(0 0 0 / 0.28);
+    }
+    html.dark .qf-composer:focus-within {
+      border-color: rgb(255 255 255 / 0.26);
+    }
+    .qf-composer-input {
+      width: 100%;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--foreground);
+      font: inherit;
+      font-size: 13.5px;
+      resize: none;
+      min-height: 22px;
+      line-height: 1.45;
+    }
+    .qf-composer-input::placeholder {
+      color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
+    }
+    .qf-composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .qf-composer-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .qf-chip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 6px;
+      color: var(--muted-foreground);
+      font-size: 11.5px;
+    }
+    .qf-chip-btn:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+    .qf-send-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      display: grid;
+      place-items: center;
+    }
+    .qf-stop-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--muted);
+      color: var(--foreground);
+      border: 1px solid var(--divider);
+      display: grid;
+      place-items: center;
+    }
+
+    /* 排队插队轻量提示条（整合在输入框顶缘内侧，不另起外浮层） */
+    .queue-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      margin: -4px -6px 2px;
+      border-radius: 10px;
+      background: color-mix(in oklab, var(--muted) 55%, transparent);
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .queue-strip-text {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--foreground);
+    }
+    .queue-action {
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      color: var(--muted-foreground);
+      border: 1px solid var(--divider);
+      background: var(--background);
+    }
+    .queue-action:hover { color: var(--foreground); }
+
+    /* =====================================================================
+       审批卡片（对齐 src/styles/chat/interaction-cards.css）
+       ===================================================================== */
+    .qf-approval-card {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: color-mix(in oklab, var(--background) 96%, var(--muted));
+      padding: 12px 14px 12px 16px;
+      animation: qf-fade-in var(--qf-dur-base) var(--qf-ease-out) both;
+    }
+    .qf-approval-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 3px;
+      background: var(--warn-strong);
+    }
+    .qf-approval-card.is-resolved::before {
+      background: var(--success);
+    }
+    .qf-approval-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--warn-strong);
+    }
+    .qf-approval-card.is-resolved .qf-approval-head { color: var(--success); }
+    .qf-approval-cmd {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 42%, var(--background));
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--foreground);
+      margin: 6px 0 10px;
+    }
+    .qf-approval-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .btn-secondary {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .btn-secondary:hover { background: var(--muted); }
+    .btn-primary {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--primary);
+      background: var(--primary);
+      color: var(--primary-foreground);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .btn-primary:hover { opacity: 0.9; }
+
+    /* =====================================================================
+       模块 ④：回合收尾态 & 操作栏
+       ===================================================================== */
+    .finish-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px 3px 7px;
+      margin: 0 0 2px -7px;
+      border-radius: 7px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      max-width: 100%;
+    }
+    .finish-strip:hover {
+      background: color-mix(in oklab, var(--muted) 56%, transparent);
+      color: var(--foreground);
+    }
+    .finish-strip-items {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .action-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-top: 2px;
+      color: var(--muted-foreground);
+      font-size: 11.5px;
+    }
+    .action-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 26px;
+      padding: 0 7px;
+      border-radius: 6px;
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+    .action-icon-btn:hover {
+      background: color-mix(in oklab, var(--muted) 55%, transparent);
+      color: var(--foreground);
+    }
+
+    /* =====================================================================
+       模块 ⑤：端到端模拟器窗口（桌面双层轻量壳体）
+       ===================================================================== */
+    .sim-shell {
+      background: var(--qf-sidebar-bg);
+      border: 1px solid var(--divider);
+      border-radius: 16px;
+      padding: 10px 10px 10px 0;
+      box-shadow: var(--qf-shadow-window);
+      display: grid;
+      grid-template-columns: 204px minmax(0, 1fr);
+      min-height: 560px;
+      overflow: hidden;
+    }
+    @media (max-width: 820px) {
+      .sim-shell {
+        grid-template-columns: 1fr;
+        padding: 10px;
+      }
+      .sim-sidebar { display: none !important; }
+    }
+
+    .sim-sidebar {
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .sim-side-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px;
+      font-weight: 600;
+      color: var(--foreground);
+    }
+    .sim-side-section {
+      font-size: 11px;
+      padding: 6px 8px 2px;
+      color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+    }
+    .sim-side-item {
+      padding: 6px 8px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      color: var(--muted-foreground);
+    }
+    .sim-side-item.is-active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    .sim-main {
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+    .sim-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 16px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .sim-header-title {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sim-step-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 26%, var(--qf-main-bg));
+    }
+    .step-chip {
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      border: 1px solid transparent;
+    }
+    .step-chip:hover { color: var(--foreground); background: var(--muted); }
+    .step-chip.is-current {
+      background: var(--background);
+      color: var(--foreground);
+      border-color: var(--divider);
+      font-weight: 550;
+    }
+    .step-chip.is-done {
+      color: color-mix(in oklab, var(--success) 82%, var(--muted-foreground));
+    }
+
+    .sim-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 26px 24px;
+      max-height: 410px;
+      scrollbar-gutter: stable both-edges;
+    }
+    .sim-col {
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sim-dock {
+      padding: 0 26px 14px;
+      background: var(--qf-main-bg);
+    }
+    .sim-dock-inner {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    /* 产物卡片（轻盈复刻 AssistantArtifactCards） */
+    .artifact-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      margin-top: 6px;
+    }
+    .artifact-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .artifact-title { font-size: 12.5px; font-weight: 600; }
+    .artifact-sub { font-size: 11.5px; color: var(--muted-foreground); font-family: var(--font-mono); }
+
+    /* 旧版堆叠演示（用于模块 ③ 对比） */
+    .old-stack-demo {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 0 8px;
+    }
+    .old-scroll-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted-foreground);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.2);
+    }
+    .old-todo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 22px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--muted) 60%, transparent);
+      color: var(--muted-foreground);
+      font-size: 11.5px;
+    }
+    .old-intent-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .old-intent-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--divider);
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+
+    .cursor-bar {
+      display: inline-block;
+      width: 2px;
+      height: 14px;
+      background: var(--foreground);
+      vertical-align: -2px;
+      margin-left: 2px;
+      animation: qf-cursor-blink 0.9s step-end infinite;
+    }
+
+    .helper-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: color-mix(in oklab, var(--muted) 42%, var(--qf-main-bg));
+      border: 1px solid var(--divider);
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .helper-bar strong { color: var(--foreground); font-weight: 550; }
+  </style>
+</head>
+<body>
+  <!-- ===================================================================
+       顶部演示控制台
+       =================================================================== -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">QF</div>
+      <div>
+        <div class="brand-title">对话过程 UI 与交互优化提案</div>
+        <div class="brand-sub">基于 QuickForge 现有 ProcessGroup / ToolMessage / ChatSurface 源码 · 可点击交互对比</div>
+      </div>
+    </div>
+
+    <nav class="nav-pills" aria-label="提案章节">
+      <a href="#sec-audit" class="nav-pill is-active" data-nav>总览</a>
+      <a href="#sec-header" class="nav-pill" data-nav>① 活态过程头</a>
+      <a href="#sec-batch" class="nav-pill" data-nav>② 同类只读聚合</a>
+      <a href="#sec-dock" class="nav-pill" data-nav>③ 统一底部状态胶囊</a>
+      <a href="#sec-finish" class="nav-pill" data-nav>④ 收尾态平衡</a>
+      <a href="#sec-sim" class="nav-pill" data-nav>⑤ 端到端模拟器</a>
+    </nav>
+
+    <div class="top-actions">
+      <button type="button" class="tool-btn" id="btn-motion" title="切换减弱动效预览">
+        <span>动效：标准</span>
+      </button>
+      <button type="button" class="tool-btn" id="btn-theme" title="切换亮/暗色主题">
+        <span id="theme-label">亮色模式</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- ===================================================================
+         0. 问题诊断总览
+         =================================================================== -->
+    <section class="section" id="sec-audit">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Audit · 现状诊断</div>
+          <h1 class="section-title">围绕「轻盈、透明、不打断阅读」的 5 处高收益优化</h1>
+          <p class="section-desc">
+            严格沿用 <code>DESIGN_LANGUAGE.md</code>（不堆重卡片、不加炫技渐变、不改列宽、统一 1px 60% 分割线与左→右流光），聚焦对话进行中与回看时最容易让人“失焦”或“刷屏”的五个交互断点。
+          </p>
+        </div>
+      </div>
+
+      <div class="audit-grid">
+        <a class="audit-card" href="#sec-header">
+          <div class="audit-num"><span>01 / 过程头部</span><span class="audit-badge high">高优先</span></div>
+          <div class="audit-title">折起后变“黑盒”</div>
+          <div class="audit-pain"><code>ProcessGroup</code> 顶栏只显示「执行中 · 12s」，折叠后不知道此刻在跑什么，也没汇总改动量。</div>
+          <div class="audit-fix">→ <strong>活态过程头</strong>：运行中透出当前动作流光，结束后一行呈现微统计（读/改/命令/耗时）。</div>
+        </a>
+
+        <a class="audit-card" href="#sec-batch">
+          <div class="audit-num"><span>02 / 工具时间线</span><span class="audit-badge high">高优先</span></div>
+          <div class="audit-title">只读检索刷屏，淹没变更</div>
+          <div class="audit-pain">连续 6 次 <code>read_file</code>/<code>grep</code> 各占一行，且默认展开；关键写文件与报错权重被拉平。</div>
+          <div class="audit-fix">→ <strong>同类只读折叠 + 变更右对齐</strong>：连续检索聚为 1 行，写入/命令/错误常显，区分「已自愈」错误。</div>
+        </a>
+
+        <a class="audit-card" href="#sec-dock">
+          <div class="audit-num"><span>03 / 滚动与底栏</span><span class="audit-badge high">高优先</span></div>
+          <div class="audit-title">上滑看前文即失联 + 贴片堆叠</div>
+          <div class="audit-pain">离底后只剩纯箭头「↓」，不知道是否在等审批；Todo 胶囊、置底钮、追问条在输入框上叠加。</div>
+          <div class="audit-fix">→ <strong>单一自适应状态胶囊</strong>：整合进度环 / 离底实时动作 / 待审批吸附提示，零纵向堆叠。</div>
+        </a>
+
+        <a class="audit-card" href="#sec-finish">
+          <div class="audit-num"><span>04 / 收尾态与等待</span><span class="audit-badge">体验打磨</span></div>
+          <div class="audit-title">首字三点断层 &amp; 收尾两极化</div>
+          <div class="audit-pain">首字仅 <code>•••</code>；结束后标准态留宽底线，结果优先态又把过程藏进操作栏，丢失一眼透明感。</div>
+          <div class="audit-fix">→ <strong>带语义等待行 + 轻量收尾微摘要</strong>：平滑衔接正文，不抢风头又一眼知道做了什么。</div>
+        </a>
+
+        <a class="audit-card" href="#sec-sim">
+          <div class="audit-num"><span>05 / 运行中插话</span><span class="audit-badge">交互闭环</span></div>
+          <div class="audit-title">过程过滤 &amp; 排队插队入口</div>
+          <div class="audit-pain">长回合展开满屏难定位某次改动；运行中发送排队消息缺乏清晰的「稍后发 / 立即引导」心智区分。</div>
+          <div class="audit-fix">→ <strong>展开区轻量筛选 + 输入框内嵌排队条</strong>：一键切「仅变更与错误」，排队/Steer 原位可控。</div>
+        </a>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         1. 活态过程头（Live Process Header）
+         =================================================================== -->
+    <section class="section" id="sec-header">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">01 · ProcessGroup Header &amp; Waiting Transition</div>
+          <h2 class="section-title">活态过程头：折叠也能看清当下进度，去掉割裂底线</h2>
+          <p class="section-desc">切换下方 4 种运行阶段，点击过程头展开/收起，对比顶层信息密度与视觉轻重。</p>
+        </div>
+        <div class="segmented" id="header-state-seg" role="tablist">
+          <button type="button" class="is-active" data-hstate="waiting">等待首字</button>
+          <button type="button" data-hstate="running">运行中（折起）</button>
+          <button type="button" data-hstate="approval">等待审批</button>
+          <button type="button" data-hstate="done">已完成</button>
+        </div>
+      </div>
+
+      <div class="compare-grid">
+        <!-- 现状 -->
+        <div class="frame">
+          <div class="frame-head">
+            <div class="frame-label">现状实现 <span class="tag">ProcessGroup.tsx</span></div>
+            <div class="frame-note">纯文字状态 + 78% 全宽底线</div>
+          </div>
+          <div class="frame-body" id="header-before-body"></div>
+          <div class="frame-foot">
+            <span><strong>问题：</strong>折起后只剩「执行中 · 14s」，看不见当前动作与改动量；等待首字时三点与过程组之间跳变生硬。</span>
+          </div>
+        </div>
+
+        <!-- 新设计 -->
+        <div class="frame is-recommended">
+          <div class="frame-head">
+            <div class="frame-label">优化设计 <span class="tag rec">推荐</span></div>
+            <div class="frame-note">微状态点 + 单行实时透出 + 无底线轻交互</div>
+          </div>
+          <div class="frame-body" id="header-after-body"></div>
+          <div class="frame-foot">
+            <span><strong>改进：</strong>① 等待首字用同一行位承载语义（连接模型 → 思考 → 工具），零跳变；② 折起态同行透出当前动作/统计，展开态去掉宽底线避免与左连接线打架。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         2. 同类只读工具智能聚合 & 变更视觉权重
+         =================================================================== -->
+    <section class="section" id="sec-batch">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">02 · Smart Batch Folding &amp; Scannability</div>
+          <h2 class="section-title">连续只读自动聚为 1 行，把扫描焦点留给「写入 · 命令 · 错误」</h2>
+          <p class="section-desc">同样是一个包含 11 次工具调用的回合：右侧把连续只读检索折为可展开批次，同时把 diff 统计固定在右侧并区分「已自愈错误」。</p>
+        </div>
+        <div class="segmented" id="batch-filter-seg">
+          <button type="button" class="is-active" data-bfilter="all">全部步骤 (11)</button>
+          <button type="button" data-bfilter="key">仅看变更与命令 (4)</button>
+        </div>
+      </div>
+
+      <div class="compare-grid">
+        <!-- 现状：11 行平铺 -->
+        <div class="frame">
+          <div class="frame-head">
+            <div class="frame-label">现状：所有工具等权平铺 <span class="tag">11 行 · 垂直高度高</span></div>
+          </div>
+          <div class="frame-body">
+            <div class="old-proc-summary">
+              <span>已执行 · 24s</span>
+              <svg class="chev" style="transform:rotate(90deg)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+            <div class="stage-head">
+              <span>已执行 &nbsp;调用 11 个工具 · 运行 2 个命令 · 修改 2 个文件 · 1 处失败</span>
+              <svg class="chev" style="transform:rotate(90deg)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+            <div class="stage-line" style="font-size:12px; gap:4px;">
+              <div class="tool-row"><span class="tool-verb">思考过程</span></div>
+              <div class="tool-row"><span class="tool-verb">搜索文件</span><span class="tool-arg">· quickforge-process-summary</span></div>
+              <div class="tool-row"><span class="tool-verb">读取文件</span><span class="tool-arg">· src/components/chat/surface/ProcessGroup.tsx</span></div>
+              <div class="tool-row"><span class="tool-verb">读取文件</span><span class="tool-arg">· src/components/chat/surface/process-turn-model.ts</span></div>
+              <div class="tool-row"><span class="tool-verb">读取文件</span><span class="tool-arg">· src/styles/chat/process.css</span></div>
+              <div class="tool-row"><span class="tool-verb">读取文件</span><span class="tool-arg">· src/styles/chat/process-timeline.css</span></div>
+              <div class="tool-row"><span class="tool-verb">读取文件</span><span class="tool-arg">· DESIGN_LANGUAGE.md</span></div>
+              <div class="tool-row"><span class="tool-verb">编辑文件</span><span class="tool-arg">· src/components/chat/surface/ProcessGroup.tsx +38 -11</span></div>
+              <div class="tool-row"><span class="tool-verb">编辑文件</span><span class="tool-arg">· src/styles/chat/process.css +24 -9</span></div>
+              <div class="tool-row is-error"><span class="tool-verb">运行命令</span><span class="tool-arg">· npx vitest run tests/frontend/process-group.test.ts</span><span class="tool-right"><span class="status-chip err">失败</span></span></div>
+              <div class="tool-row"><span class="tool-verb">读取文件</span><span class="tool-arg">· tests/frontend/process-group.test.ts</span></div>
+              <div class="tool-row"><span class="tool-verb">运行命令</span><span class="tool-arg">· npx vitest run tests/frontend/process-group.test.ts</span></div>
+            </div>
+          </div>
+          <div class="frame-foot">
+            <span><strong>痛点：</strong>6 次只读占了一半篇幅；修改行和只读行颜色相同；长路径容易把 <code>+38 -11</code> 挤出视野；已经重试通过的失败仍标刺眼红色。</span>
+          </div>
+        </div>
+
+        <!-- 新设计：智能聚合 + 权重分层 -->
+        <div class="frame is-recommended">
+          <div class="frame-head">
+            <div class="frame-label">优化：连续只读聚为批次 + 变更右对齐 <span class="tag rec">压缩 55% 高度</span></div>
+            <div class="frame-note">点击批次行 / 编辑行可展开</div>
+          </div>
+          <div class="frame-body" id="batch-after-body">
+            <!-- JS 渲染并支持交互 -->
+          </div>
+          <div class="frame-foot">
+            <span><strong>规则极简：</strong>连续 ≥ 2 个只读工具自动聚为 1 行（点击展开原明细）；<code>edit/write</code>、<code>run_command</code>、<code>subagent/workflow</code> 和报错绝不折叠；后续重试成功后旧错误淡化为「已自愈」。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         3. 统一底部自适应状态胶囊（解决上滑失联 & 底部贴片堆叠）
+         =================================================================== -->
+    <section class="section" id="sec-dock">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">03 · Adaptive Live Dock Pill</div>
+          <h2 class="section-title">统一底部状态胶囊：上滑看前文不失联，消除多层贴片堆叠</h2>
+          <p class="section-desc">请在右侧演示窗口里<strong>直接向上滚动滚轮</strong>，观察底部胶囊如何在「Todo 进度环 ↔ 离底实时动作 / 待审批吸附提示」间平滑变形。</p>
+        </div>
+        <div class="segmented" id="dock-mode-seg">
+          <button type="button" class="is-active" data-dmode="running">运行中</button>
+          <button type="button" data-dmode="approval">卡在审批</button>
+          <button type="button" data-dmode="queued">运行中已排队</button>
+        </div>
+      </div>
+
+      <div class="compare-grid">
+        <!-- 现状堆叠 -->
+        <div class="frame">
+          <div class="frame-head">
+            <div class="frame-label">现状：多个独立条块纵向堆叠 <span class="tag">易拥挤 / 离底无状态</span></div>
+          </div>
+          <div class="frame-body" style="justify-content:flex-end;">
+            <div style="font-size:12px; color:var(--muted-foreground); padding:8px 10px; border:1px dashed var(--divider); border-radius:10px; margin-bottom:auto;">
+              ↑ 当用户向上滚动翻看前文时，下面虽然还在跑测试或停在审批卡，但置底按钮只是一个孤立的「↓」，需要手动滚下去才知道发生了什么。
+            </div>
+            <div class="old-stack-demo">
+              <div class="old-scroll-btn" title="回到底部">↓</div>
+              <div class="old-todo-pill">◌ 2/5</div>
+              <div class="old-intent-row">
+                <span class="old-intent-pill">继续补齐单元测试 ↗</span>
+                <span class="old-intent-pill">顺便检查暗色模式 ↗</span>
+              </div>
+            </div>
+            <div class="qf-composer">
+              <div style="font-size:13px; color:var(--muted-foreground);">输入消息…（顶部三层浮条吃掉 ~110px 视口高度）</div>
+              <div class="qf-composer-bar">
+                <div class="qf-composer-left"><span>+</span><span>默认权限</span><span>Claude / Gemini</span></div>
+                <div class="qf-stop-btn">■</div>
+              </div>
+            </div>
+          </div>
+          <div class="frame-foot">
+            <span><strong>问题：</strong>置底按钮需要用 <code>--quickforge-composer-overhang</code> 硬算位移避让 Todo 胶囊；离底状态下无法感知实时工具或审批阻塞。</span>
+          </div>
+        </div>
+
+        <!-- 新设计：真实可滚动交互演示 -->
+        <div class="frame is-recommended" style="padding:0; border:none; background:transparent;">
+          <div class="scroll-demo-shell">
+            <div class="frame-head">
+              <div class="frame-label">优化：单一自适应胶囊（可滚动实测） <span class="tag rec">试试往上滚 ↑</span></div>
+              <button type="button" class="tool-btn" id="btn-toggle-scroll" style="height:24px; font-size:11.5px;">模拟上滑看前文</button>
+            </div>
+
+            <div class="scroll-demo-viewport" id="dock-scroll-viewport">
+              <div class="qf-user-row"><div class="qf-user-bubble">帮我优化对话折叠组和滚动体验，先排查相关样式和组件。</div></div>
+              <div class="qf-assistant-block">
+                <div class="qf-assistant-text">
+                  <p>我先读一下 <code>ProcessGroup.tsx</code> 和 <code>process.css</code>，定位目前展开高度和滚动占位的问题。</p>
+                </div>
+                <div class="tool-output-panel">
+<span class="diff-line-del">- .quickforge-process-summary { border-bottom: 1px solid var(--border); }</span>
+<span class="diff-line-add">+ .quickforge-process-summary { border-bottom: 0; border-radius: 0.4375rem; }</span>
+                </div>
+                <div class="qf-assistant-text">
+                  <p>另外注意到 <code>ChatSurface.tsx</code> 里置底按钮与 <code>TodoWriteSummary</code> 各自占位，导致高密度会话时底部区域偏挤。如果把它们合并为单一槽位：</p>
+                  <p>1. <strong>贴底时</strong>：展示轻量任务环（hover 展开清单），没有任务则不占位。<br/>
+                     2. <strong>上滑离底时</strong>：同一胶囊无缝切换为「当前状态 + 回到底部」，不叠第二个按钮。<br/>
+                     3. <strong>卡在审批/提问时</strong>：离底态高亮柔和琥珀边，提醒用户「有待确认操作」，点一下直达审批卡。</p>
+                </div>
+              </div>
+
+              <div class="qf-user-row"><div class="qf-user-bubble">好，把测试跑一下确认没破坏已有 DOM 契约。</div></div>
+
+              <div class="qf-assistant-block" id="dock-live-tail">
+                <!-- 由 JS 根据 dockMode 渲染尾部状态 -->
+              </div>
+            </div>
+
+            <div class="scroll-demo-dock">
+              <div class="adaptive-pill-slot" id="dock-pill-slot">
+                <!-- 单一自适应胶囊由 JS 动态驱动 -->
+              </div>
+
+              <div class="qf-composer">
+                <div id="dock-queue-slot"></div>
+                <textarea class="qf-composer-input" rows="1" placeholder="运行中可直接输入下一句：Enter 排队，Ctrl+Enter 立即引导当前执行…"></textarea>
+                <div class="qf-composer-bar">
+                  <div class="qf-composer-left">
+                    <span class="qf-chip-btn">+</span>
+                    <span class="qf-chip-btn">默认权限</span>
+                    <span class="qf-chip-btn">Thinking: High</span>
+                  </div>
+                  <button type="button" class="qf-stop-btn" title="停止生成">
+                    <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         4. 回合收尾态（结果与过程透明的平衡）
+         =================================================================== -->
+    <section class="section" id="sec-finish">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">04 · Completed Turn Balance</div>
+          <h2 class="section-title">回合收尾态：轻盈透明，不抢正文，也不藏进黑盒</h2>
+          <p class="section-desc">点击切换三种呈现方案，感受同一段 AI 回复在阅读节奏上的差异。</p>
+        </div>
+        <div class="segmented" id="finish-mode-seg">
+          <button type="button" data-fmode="old">现状：标准态</button>
+          <button type="button" class="is-active" data-fmode="rec">推荐：顶置微摘要细条</button>
+          <button type="button" data-fmode="result-first">结果优先增强态</button>
+        </div>
+      </div>
+
+      <div class="frame is-recommended">
+        <div class="frame-head">
+          <div class="frame-label" id="finish-frame-title">推荐方案：顶置微摘要细条 <span class="tag rec">默认推荐</span></div>
+          <div class="frame-note">点击摘要细条 / 查看过程，可原地展开时间线</div>
+        </div>
+        <div class="frame-body" id="finish-demo-body"></div>
+        <div class="frame-foot" id="finish-demo-foot"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         5. 端到端动态交互模拟器
+         =================================================================== -->
+    <section class="section" id="sec-sim">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">05 · End-to-End Interactive Simulator</div>
+          <h2 class="section-title">完整对话过程模拟器（亲手点一遍全生命周期）</h2>
+          <p class="section-desc">可自动播放或点击步骤条跳转；运行到第 5 步会停在审批卡等你点击「允许」，也可在下方输入框输入内容测试「运行中排队 / 立即引导」。</p>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="btn-primary" id="sim-play-btn">▶ 播放完整流程</button>
+          <button type="button" class="btn-secondary" id="sim-reset-btn">重置</button>
+        </div>
+      </div>
+
+      <div class="sim-shell">
+        <aside class="sim-sidebar">
+          <div class="sim-side-head">
+            <span>QuickForge</span>
+            <span style="font-size:11px; color:var(--muted-foreground); font-weight:400;">dev</span>
+          </div>
+          <div class="sim-side-section">Projects</div>
+          <div class="sim-side-item is-active">
+            <span>quickforge</span>
+            <span style="font-size:10.5px; color:var(--muted-foreground);">git</span>
+          </div>
+          <div class="sim-side-section">Sessions</div>
+          <div class="sim-side-item is-active" style="padding-left:16px;">
+            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">对话过程 UI 优化</span>
+            <span class="proc-dot running" id="sim-side-dot" style="display:none;"></span>
+          </div>
+          <div class="sim-side-item" style="padding-left:16px;"><span>移动端磨玻璃适配</span></div>
+          <div class="sim-side-item" style="padding-left:16px;"><span>Bot 切换器方案评审</span></div>
+        </aside>
+
+        <div class="sim-main">
+          <div class="sim-header">
+            <div class="sim-header-title">
+              <span>对话过程 UI 优化</span>
+              <span class="tag">quickforge · dev</span>
+            </div>
+            <div style="font-size:11.5px; color:var(--muted-foreground);" id="sim-header-status">就绪</div>
+          </div>
+
+          <div class="sim-step-bar" id="sim-step-bar">
+            <button type="button" class="step-chip is-current" data-step="0">1. 等待首字</button>
+            <button type="button" class="step-chip" data-step="1">2. 思考尾行</button>
+            <button type="button" class="step-chip" data-step="2">3. 批量检索聚合</button>
+            <button type="button" class="step-chip" data-step="3">4. 修改文件</button>
+            <button type="button" class="step-chip" data-step="4">5. 命令审批拦截</button>
+            <button type="button" class="step-chip" data-step="5">6. 测试自愈通过</button>
+            <button type="button" class="step-chip" data-step="6">7. 输出并收敛</button>
+          </div>
+
+          <div class="sim-scroll" id="sim-scroll">
+            <div class="sim-col">
+              <div class="qf-user-row">
+                <div class="qf-user-bubble">把过程折叠组的顶栏改成活态摘要，并把连续的只读文件/搜索调用聚合成一行，再跑一下前端测试。</div>
+              </div>
+              <div class="qf-assistant-block" id="sim-assistant-mount"></div>
+            </div>
+          </div>
+
+          <div class="sim-dock">
+            <div class="sim-dock-inner">
+              <div class="adaptive-pill-slot" id="sim-pill-slot"></div>
+              <div class="qf-composer">
+                <div id="sim-queue-slot"></div>
+                <textarea class="qf-composer-input" id="sim-input" rows="1" placeholder="试试在运行中输入一句追问按 Enter（进入排队），再点「立即引导」…"></textarea>
+                <div class="qf-composer-bar">
+                  <div class="qf-composer-left">
+                    <span class="qf-chip-btn">+</span>
+                    <span class="qf-chip-btn">默认权限</span>
+                    <span class="qf-chip-btn">Claude Sonnet · High</span>
+                  </div>
+                  <button type="button" class="qf-send-btn" id="sim-send-btn" title="发送 / 排队">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="helper-bar">
+        <span><strong>落地评估：</strong>以上 5 项全部基于现有 React 原生渲染链（<code>ProcessGroup.tsx</code> / <code>process-turn-model.ts</code> / <code>ChatSurface.tsx</code> / <code>TodoWriteSummary.tsx</code>），不新增第三方依赖，不破坏既有 <code>data-quickforge-*</code> DOM 与 CSS 测试契约。</span>
+        <span>建议分 2 期渐进落地：<strong>P0（①②③）</strong> → <strong>P1（④⑤）</strong></span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 图标片段（内联 SVG，零外部依赖）
+    // =========================================================================
+    const ICONS = {
+      chev: `<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
+      brain: `<svg class="tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5"/><path d="M18 18a4 4 0 0 0 2-7.464"/><path d="M6 18a4 4 0 0 1-2-7.464"/></svg>`,
+      search: `<svg class="tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+      file: `<svg class="tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>`,
+      edit: `<svg class="tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+      term: `<svg class="tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+      warn: `<svg class="tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+      check: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+      down: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>`,
+      copy: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+      fork: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"/><path d="M12 12v3"/></svg>`,
+      ring(done, total) {
+        const r = 7;
+        const c = 2 * Math.PI * r;
+        const offset = (c * (1 - (total ? done / total : 0))).toFixed(2);
+        return `<svg width="15" height="15" viewBox="0 0 18 18" style="transform:rotate(-90deg)">
+          <circle cx="9" cy="9" r="${r}" fill="none" stroke="color-mix(in oklab, var(--muted-foreground) 32%, transparent)" stroke-width="2"/>
+          <circle cx="9" cy="9" r="${r}" fill="none" stroke="var(--foreground)" stroke-width="2" stroke-linecap="round" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset}"/>
+        </svg>`;
+      }
+    };
+
+    // =========================================================================
+    // 全局主题 & 动效切换 & 导航高亮
+    // =========================================================================
+    const htmlEl = document.documentElement;
+    document.getElementById('btn-theme').addEventListener('click', () => {
+      const dark = htmlEl.classList.toggle('dark');
+      document.getElementById('theme-label').textContent = dark ? '暗色模式' : '亮色模式';
+    });
+    document.getElementById('btn-motion').addEventListener('click', (e) => {
+      const reduced = htmlEl.classList.toggle('reduced-motion');
+      e.currentTarget.classList.toggle('is-on', reduced);
+      e.currentTarget.querySelector('span').textContent = reduced ? '动效：减弱' : '动效：标准';
+    });
+
+    const navLinks = Array.from(document.querySelectorAll('[data-nav]'));
+    navLinks.forEach((a) => {
+      a.addEventListener('click', () => {
+        navLinks.forEach((n) => n.classList.remove('is-active'));
+        a.classList.add('is-active');
+      });
+    });
+
+    // =========================================================================
+    // 模块 ①：活态过程头对比
+    // =========================================================================
+    let headerState = 'waiting';
+    let headerAfterOpen = false;
+    let headerBeforeOpen = false;
+
+    function renderHeaderCompare() {
+      const before = document.getElementById('header-before-body');
+      const after = document.getElementById('header-after-body');
+
+      if (headerState === 'waiting') {
+        before.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">分析一下为什么大对话展开时偶尔会轻微卡顿。</div></div>
+          <div class="waiting-old"><span></span><span></span><span></span></div>
+          <div style="font-size:11.5px; color:var(--muted-foreground); margin-top:4px;">（超过 3 秒后用户仍只看到三个点，无法判断是否已连上模型）</div>
+        `;
+        after.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">分析一下为什么大对话展开时偶尔会轻微卡顿。</div></div>
+          <div class="waiting-new">
+            <span class="proc-dot running"></span>
+            <span class="shimmer-text" style="font-weight:500;">正在准备回复</span>
+            <span style="font-size:11.5px; color:color-mix(in oklab, var(--muted-foreground) 76%, transparent);">· 已等待 2s</span>
+          </div>
+          <div style="font-size:11.5px; color:var(--muted-foreground); margin-top:4px;">（同一行位直接演进为「思考过程 / 执行过程」，首字出现时零高度跳变）</div>
+        `;
+        return;
+      }
+
+      if (headerState === 'running') {
+        before.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">把过程折叠组的顶栏改成活态摘要，并跑前端测试。</div></div>
+          <div class="${headerBeforeOpen ? 'is-open' : ''}">
+            <button type="button" class="old-proc-summary" id="old-h-toggle">
+              <span>执行中 · 14s</span>${ICONS.chev}
+            </button>
+            ${headerBeforeOpen ? `
+              <div class="stage-line" style="margin-top:8px;">
+                <div class="tool-row"><span class="tool-verb">读取文件</span><span class="tool-arg">· ProcessGroup.tsx</span></div>
+                <div class="tool-row"><span class="tool-verb shimmer-text">运行命令 · npx vitest run tests/frontend/process-group.test.ts</span></div>
+              </div>
+            ` : `<div style="font-size:11.5px; color:var(--muted-foreground); padding-top:8px;">↑ 折叠后完全不知道当前停在读文件、改代码还是跑测试</div>`}
+          </div>
+        `;
+        after.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">把过程折叠组的顶栏改成活态摘要，并跑前端测试。</div></div>
+          <div class="new-proc-group ${headerAfterOpen ? 'is-open' : ''}">
+            <button type="button" class="proc-head" id="new-h-toggle">
+              <span class="proc-dot running"></span>
+              <span class="proc-status-text">执行中</span>
+              <span class="proc-sep"></span>
+              <span class="proc-live-peek shimmer-text">运行命令 · npx vitest run tests/frontend/process-group.test.ts</span>
+              <span class="proc-metrics"><span>5 步</span><span>· 14s</span></span>
+              ${ICONS.chev}
+            </button>
+            <div class="proc-body-wrap">
+              <div class="proc-body-inner">
+                <div class="stage-line" style="margin-top:4px;">
+                  <div class="tool-row">${ICONS.search}<span class="tool-main"><span class="tool-verb">检索与阅读 3 个文件</span><span class="tool-arg">ProcessGroup.tsx, process.css…</span></span><span class="tool-right"><span class="tool-time">1.1s</span></span></div>
+                  <div class="tool-row is-write">${ICONS.edit}<span class="tool-main"><span class="tool-verb">编辑文件</span><span class="tool-arg">src/components/chat/surface/ProcessGroup.tsx</span></span><span class="tool-right"><span class="diff-stat"><span class="diff-add">+38</span><span class="diff-del">-11</span></span></span></div>
+                  <div class="tool-row is-cmd">${ICONS.term}<span class="tool-main"><span class="tool-verb shimmer-text">运行命令 · npx vitest run tests/frontend/process-group.test.ts</span></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (headerState === 'approval') {
+        before.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">跑一下测试验证这次改动。</div></div>
+          <button type="button" class="old-proc-summary"><span>执行中 · 9s</span>${ICONS.chev}</button>
+          <div style="font-size:11.5px; color:var(--muted-foreground);">↑ 顶部仍显示普通「执行中」，如果过程很长审批卡被推到下面，顶部无感知。</div>
+        `;
+        after.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">跑一下测试验证这次改动。</div></div>
+          <div class="new-proc-group">
+            <button type="button" class="proc-head">
+              <span class="proc-dot waiting"></span>
+              <span class="proc-status-text" style="color:var(--warn-strong);">等待确认</span>
+              <span class="proc-sep"></span>
+              <span class="proc-live-peek" style="color:var(--foreground);">请求运行命令 · <span class="mono">npx vitest run</span></span>
+              <span class="proc-metrics"><span>9s</span></span>
+              ${ICONS.chev}
+            </button>
+          </div>
+          <div class="qf-approval-card" style="margin-top:4px;">
+            <div class="qf-approval-head"><span>请求执行终端命令</span><span class="tag">默认权限</span></div>
+            <div class="qf-approval-cmd">$ npx vitest run tests/frontend/process-group.test.ts</div>
+            <div class="qf-approval-actions">
+              <button type="button" class="btn-secondary">拒绝</button>
+              <button type="button" class="btn-primary">允许执行</button>
+            </div>
+          </div>
+        `;
+      } else {
+        before.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">把过程折叠组的顶栏改成活态摘要，并跑前端测试。</div></div>
+          <button type="button" class="old-proc-summary"><span>已执行 · 24s</span>${ICONS.chev}</button>
+          <div class="qf-assistant-text" style="margin-top:6px;"><p>已完成过程折叠组顶栏改造，前端 18 项测试全部通过。</p></div>
+        `;
+        after.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">把过程折叠组的顶栏改成活态摘要，并跑前端测试。</div></div>
+          <div class="new-proc-group ${headerAfterOpen ? 'is-open' : ''}">
+            <button type="button" class="proc-head" id="new-h-toggle">
+              <span class="proc-dot done"></span>
+              <span class="proc-live-peek" style="color:var(--muted-foreground);">读 5 文件 · 改 2 文件 <span class="proc-metric-add">+62</span> <span class="proc-metric-del">-20</span> · 跑 2 命令 · 24s</span>
+              ${ICONS.chev}
+            </button>
+            <div class="proc-body-wrap">
+              <div class="proc-body-inner">
+                <div class="stage-line" style="margin-top:4px;">
+                  <div class="tool-row">${ICONS.search}<span class="tool-main"><span class="tool-verb">检索与阅读 5 个文件</span></span><span class="tool-right"><span class="tool-time">1.8s</span></span></div>
+                  <div class="tool-row is-write">${ICONS.edit}<span class="tool-main"><span class="tool-verb">编辑</span><span class="tool-arg">ProcessGroup.tsx</span></span><span class="tool-right"><span class="diff-stat"><span class="diff-add">+38</span><span class="diff-del">-11</span></span></span></div>
+                  <div class="tool-row is-write">${ICONS.edit}<span class="tool-main"><span class="tool-verb">编辑</span><span class="tool-arg">process.css</span></span><span class="tool-right"><span class="diff-stat"><span class="diff-add">+24</span><span class="diff-del">-9</span></span></span></div>
+                  <div class="tool-row is-cmd">${ICONS.term}<span class="tool-main"><span class="tool-verb">运行命令</span><span class="tool-arg">npx vitest run tests/frontend/process-group.test.ts</span></span><span class="tool-right"><span class="status-chip ok">通过</span><span class="tool-time">4.2s</span></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="qf-assistant-text"><p>已完成过程折叠组顶栏改造，前端 18 项测试全部通过。</p></div>
+        `;
+      }
+
+      document.getElementById('old-h-toggle')?.addEventListener('click', () => {
+        headerBeforeOpen = !headerBeforeOpen;
+        renderHeaderCompare();
+      });
+      document.getElementById('new-h-toggle')?.addEventListener('click', () => {
+        headerAfterOpen = !headerAfterOpen;
+        renderHeaderCompare();
+      });
+    }
+
+    document.querySelectorAll('#header-state-seg button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#header-state-seg button').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        headerState = btn.dataset.hstate;
+        headerAfterOpen = false;
+        headerBeforeOpen = false;
+        renderHeaderCompare();
+      });
+    });
+    renderHeaderCompare();
+
+    // =========================================================================
+    // 模块 ②：同类只读聚合 & 筛选
+    // =========================================================================
+    let batchFilter = 'all';
+    let batch1Open = false;
+    let edit1Open = false;
+    let thinkingOpen = false;
+
+    function renderBatchAfter() {
+      const mount = document.getElementById('batch-after-body');
+      const keyOnly = batchFilter === 'key';
+
+      mount.innerHTML = `
+        <div class="new-proc-group is-open">
+          <div class="proc-head" style="cursor:default;">
+            <span class="proc-dot done"></span>
+            <span class="proc-live-peek">读 6 文件 · 改 2 文件 <span class="proc-metric-add">+62</span> <span class="proc-metric-del">-20</span> · 跑 2 命令 · 24s</span>
+          </div>
+
+          <div class="proc-toolbar">
+            <div class="filter-pills">
+              <button type="button" class="filter-pill ${!keyOnly ? 'is-active' : ''}" data-inline-filter="all">全部</button>
+              <button type="button" class="filter-pill ${keyOnly ? 'is-active' : ''}" data-inline-filter="key">仅变更与命令</button>
+            </div>
+            <span class="proc-toolbar-hint">${keyOnly ? '显示 4 项关键操作' : '6 项只读已聚为 1 组'}</span>
+          </div>
+
+          <div class="stage-line">
+            ${!keyOnly ? `
+              <button type="button" class="thinking-row" id="b-think-toggle">
+                ${ICONS.brain}
+                <span>思考过程</span>
+                <span class="thinking-hint">· 确认折叠组展开高度与阶段左连接线是否满足 DESIGN_LANGUAGE</span>
+                <span class="tool-right"><span class="tool-time">2.4s</span></span>
+              </button>
+              ${thinkingOpen ? `<div class="thinking-detail">先检查 ProcessGroup.tsx 的折叠头部与 process.css 的边框定义，确保不破坏 tests/frontend/css-architecture.test.ts 里的跨模块选择器契约。</div>` : ''}
+
+              <div class="batch-block ${batch1Open ? 'is-open' : ''}">
+                <button type="button" class="batch-head" id="b-batch1-toggle">
+                  ${ICONS.search}
+                  <span class="tool-verb" style="color:var(--foreground); font-weight:500;">检索与阅读 6 项</span>
+                  <span class="batch-files">ProcessGroup.tsx, process-turn-model.ts, process.css 等</span>
+                  <span class="tool-right"><span class="tool-time">1.9s</span>${ICONS.chev}</span>
+                </button>
+                <div class="batch-body-wrap" style="display:grid; grid-template-rows:${batch1Open ? '1fr' : '0fr'}; transition:grid-template-rows var(--qf-dur-base) var(--qf-ease-out);">
+                  <div class="proc-body-inner">
+                    <div class="batch-list">
+                      <div class="tool-row">${ICONS.search}<span class="tool-main"><span class="tool-verb">搜索</span><span class="tool-arg">quickforge-process-summary</span></span><span class="tool-right"><span class="tool-time">0.2s</span></span></div>
+                      <div class="tool-row">${ICONS.file}<span class="tool-main"><span class="tool-verb">读取</span><span class="tool-arg">src/components/chat/surface/ProcessGroup.tsx</span></span><span class="tool-right"><span class="tool-time">0.3s</span></span></div>
+                      <div class="tool-row">${ICONS.file}<span class="tool-main"><span class="tool-verb">读取</span><span class="tool-arg">src/components/chat/surface/process-turn-model.ts</span></span><span class="tool-right"><span class="tool-time">0.4s</span></span></div>
+                      <div class="tool-row">${ICONS.file}<span class="tool-main"><span class="tool-verb">读取</span><span class="tool-arg">src/styles/chat/process.css</span></span><span class="tool-right"><span class="tool-time">0.3s</span></span></div>
+                      <div class="tool-row">${ICONS.file}<span class="tool-main"><span class="tool-verb">读取</span><span class="tool-arg">src/styles/chat/process-timeline.css</span></span><span class="tool-right"><span class="tool-time">0.4s</span></span></div>
+                      <div class="tool-row">${ICONS.file}<span class="tool-main"><span class="tool-verb">读取</span><span class="tool-arg">DESIGN_LANGUAGE.md</span></span><span class="tool-right"><span class="tool-time">0.3s</span></span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+
+            <button type="button" class="tool-row is-write" id="b-edit1-toggle">
+              ${ICONS.edit}
+              <span class="tool-main">
+                <span class="tool-verb">编辑</span>
+                <span class="tool-arg">src/components/chat/surface/ProcessGroup.tsx</span>
+              </span>
+              <span class="tool-right">
+                <span class="diff-stat"><span class="diff-add">+38</span><span class="diff-del">-11</span></span>
+                ${ICONS.chev}
+              </span>
+            </button>
+            ${edit1Open ? `
+              <div class="tool-output-panel">
+<span class="diff-line-del">- &lt;span className="quickforge-process-label"&gt;{plan.label}&lt;/span&gt;</span>
+<span class="diff-line-add">+ &lt;ProcessLiveSummary plan={plan} expanded={expanded} /&gt;</span>
+              </div>
+            ` : ''}
+
+            <div class="tool-row is-write">
+              ${ICONS.edit}
+              <span class="tool-main">
+                <span class="tool-verb">编辑</span>
+                <span class="tool-arg">src/styles/chat/process.css</span>
+              </span>
+              <span class="tool-right">
+                <span class="diff-stat"><span class="diff-add">+24</span><span class="diff-del">-9</span></span>
+              </span>
+            </div>
+
+            <div class="tool-row is-cmd is-healed">
+              ${ICONS.term}
+              <span class="tool-main">
+                <span class="tool-verb">运行命令</span>
+                <span class="tool-arg">npx vitest run tests/frontend/process-group.test.ts</span>
+              </span>
+              <span class="tool-right">
+                <span class="status-chip healed">首次失败 · 已重试通过</span>
+              </span>
+            </div>
+
+            <div class="tool-row is-cmd">
+              ${ICONS.term}
+              <span class="tool-main">
+                <span class="tool-verb">运行命令</span>
+                <span class="tool-arg">npx vitest run tests/frontend/process-group.test.ts</span>
+              </span>
+              <span class="tool-right">
+                <span class="status-chip ok">18/18 通过</span>
+                <span class="tool-time">4.2s</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('b-batch1-toggle')?.addEventListener('click', () => {
+        batch1Open = !batch1Open;
+        renderBatchAfter();
+      });
+      document.getElementById('b-edit1-toggle')?.addEventListener('click', () => {
+        edit1Open = !edit1Open;
+        renderBatchAfter();
+      });
+      document.getElementById('b-think-toggle')?.addEventListener('click', () => {
+        thinkingOpen = !thinkingOpen;
+        renderBatchAfter();
+      });
+      mount.querySelectorAll('[data-inline-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => setBatchFilter(btn.dataset.inlineFilter));
+      });
+    }
+
+    function setBatchFilter(val) {
+      batchFilter = val;
+      document.querySelectorAll('#batch-filter-seg button').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.bfilter === val);
+      });
+      renderBatchAfter();
+    }
+    document.querySelectorAll('#batch-filter-seg button').forEach((btn) => {
+      btn.addEventListener('click', () => setBatchFilter(btn.dataset.bfilter));
+    });
+    renderBatchAfter();
+
+    // =========================================================================
+    // 模块 ③：统一底部自适应状态胶囊（可真实滚动）
+    // =========================================================================
+    let dockMode = 'running';
+    const dockViewport = document.getElementById('dock-scroll-viewport');
+
+    function isDockScrolledUp() {
+      return dockViewport.scrollHeight - dockViewport.scrollTop - dockViewport.clientHeight > 36;
+    }
+
+    function renderDockTail() {
+      const tail = document.getElementById('dock-live-tail');
+      const queueSlot = document.getElementById('dock-queue-slot');
+
+      if (dockMode === 'approval') {
+        tail.innerHTML = `
+          <div class="new-proc-group is-open">
+            <div class="proc-head">
+              <span class="proc-dot waiting"></span>
+              <span class="proc-status-text" style="color:var(--warn-strong);">等待确认</span>
+              <span class="proc-sep"></span>
+              <span class="proc-live-peek">运行测试命令</span>
+            </div>
+          </div>
+          <div class="qf-approval-card">
+            <div class="qf-approval-head"><span>请求执行终端命令</span><span class="tag">默认权限</span></div>
+            <div class="qf-approval-cmd">$ npm run test -- tests/frontend/process-group.test.ts</div>
+            <div class="qf-approval-actions">
+              <button type="button" class="btn-secondary">拒绝</button>
+              <button type="button" class="btn-primary">允许执行</button>
+            </div>
+          </div>
+        `;
+        queueSlot.innerHTML = '';
+      } else {
+        tail.innerHTML = `
+          <div class="new-proc-group is-open">
+            <div class="proc-head">
+              <span class="proc-dot running"></span>
+              <span class="proc-status-text">执行中</span>
+              <span class="proc-sep"></span>
+              <span class="proc-live-peek shimmer-text">运行命令 · npm run test -- tests/frontend/process-group.test.ts</span>
+              <span class="proc-metrics"><span>12s</span></span>
+            </div>
+            <div class="stage-line" style="margin-top:4px;">
+              <div class="tool-row">${ICONS.search}<span class="tool-main"><span class="tool-verb">检索与阅读 3 个文件</span></span><span class="tool-right"><span class="tool-time">1.1s</span></span></div>
+              <div class="tool-row is-write">${ICONS.edit}<span class="tool-main"><span class="tool-verb">编辑</span><span class="tool-arg">src/components/chat/surface/ProcessGroup.tsx</span></span><span class="tool-right"><span class="diff-stat"><span class="diff-add">+38</span><span class="diff-del">-11</span></span></span></div>
+              <div class="tool-row is-cmd">${ICONS.term}<span class="tool-main"><span class="tool-verb shimmer-text">运行命令 · npm run test -- tests/frontend/process-group.test.ts</span></span></div>
+            </div>
+          </div>
+        `;
+        queueSlot.innerHTML = dockMode === 'queued' ? `
+          <div class="queue-strip">
+            <span class="tag">排队 1</span>
+            <span class="queue-strip-text">测完顺便也检查一下 mobile.css 的 767px 断点</span>
+            <button type="button" class="queue-action" title="不等待当前完成，立刻作为引导发给 AI">立即引导</button>
+            <button type="button" class="queue-action" title="撤回排队">撤回</button>
+          </div>
+        ` : '';
+      }
+      renderDockPill();
+    }
+
+    function renderDockPill() {
+      const slot = document.getElementById('dock-pill-slot');
+      const away = isDockScrolledUp();
+      document.getElementById('btn-toggle-scroll').textContent = away ? '回到底部 ↓' : '模拟上滑看前文';
+
+      if (away && dockMode === 'approval') {
+        slot.innerHTML = `
+          <button type="button" class="adaptive-pill tone-approval" id="dock-jump-btn">
+            <span class="proc-dot waiting"></span>
+            <span class="adaptive-pill-text">等待审批：允许运行终端命令</span>
+            <span class="adaptive-pill-divider"></span>
+            <span class="adaptive-pill-jump">去处理 ${ICONS.down}</span>
+          </button>
+        `;
+      } else if (away) {
+        slot.innerHTML = `
+          <button type="button" class="adaptive-pill" id="dock-jump-btn">
+            <span class="proc-dot running"></span>
+            <span class="adaptive-pill-text shimmer-text">正在运行 · npm run test</span>
+            <span class="adaptive-pill-count">2/4</span>
+            <span class="adaptive-pill-divider"></span>
+            <span class="adaptive-pill-jump">回到底部 ${ICONS.down}</span>
+          </button>
+        `;
+      } else {
+        slot.innerHTML = `
+          <div class="todo-popover-wrap">
+            <div class="todo-popover" role="region" aria-label="任务清单">
+              <div style="font-size:11.5px; font-weight:600; margin-bottom:6px; display:flex; justify-content:space-between;">
+                <span>当前计划</span><span style="color:var(--muted-foreground);">2 / 4</span>
+              </div>
+              <div class="todo-item done">✓ 排查 ProcessGroup 与样式契约</div>
+              <div class="todo-item done">✓ 改造顶栏为活态摘要</div>
+              <div class="todo-item active">● 运行前端单元测试验证</div>
+              <div class="todo-item" style="color:var(--muted-foreground);">○ 补充暗色模式与减弱动效校验</div>
+            </div>
+            <button type="button" class="adaptive-pill">
+              ${ICONS.ring(2, 4)}
+              <span class="adaptive-pill-text">运行前端单元测试验证</span>
+              <span class="adaptive-pill-count">2/4</span>
+            </button>
+          </div>
+        `;
+      }
+
+      document.getElementById('dock-jump-btn')?.addEventListener('click', () => {
+        dockViewport.scrollTo({ top: dockViewport.scrollHeight, behavior: 'smooth' });
+      });
+    }
+
+    dockViewport.addEventListener('scroll', renderDockPill);
+    document.getElementById('btn-toggle-scroll').addEventListener('click', () => {
+      if (isDockScrolledUp()) {
+        dockViewport.scrollTo({ top: dockViewport.scrollHeight, behavior: 'smooth' });
+      } else {
+        dockViewport.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+    document.querySelectorAll('#dock-mode-seg button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#dock-mode-seg button').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        dockMode = btn.dataset.dmode;
+        renderDockTail();
+      });
+    });
+    renderDockTail();
+    // 初始滚到底部，方便用户主动上滑体验变形
+    dockViewport.scrollTop = dockViewport.scrollHeight;
+
+    // =========================================================================
+    // 模块 ④：回合收尾态对比
+    // =========================================================================
+    let finishMode = 'rec';
+    let finishExpanded = false;
+
+    const finishTimelineHtml = `
+      <div class="stage-line" style="margin:6px 0 8px;">
+        <div class="tool-row">${ICONS.brain}<span class="tool-main"><span class="tool-verb">思考过程</span></span><span class="tool-right"><span class="tool-time">2.4s</span></span></div>
+        <div class="tool-row">${ICONS.search}<span class="tool-main"><span class="tool-verb">检索与阅读 5 个文件</span><span class="tool-arg">ProcessGroup.tsx, process.css…</span></span><span class="tool-right"><span class="tool-time">1.6s</span></span></div>
+        <div class="tool-row is-write">${ICONS.edit}<span class="tool-main"><span class="tool-verb">编辑</span><span class="tool-arg">src/components/chat/surface/ProcessGroup.tsx</span></span><span class="tool-right"><span class="diff-stat"><span class="diff-add">+38</span><span class="diff-del">-11</span></span></span></div>
+        <div class="tool-row is-write">${ICONS.edit}<span class="tool-main"><span class="tool-verb">编辑</span><span class="tool-arg">src/styles/chat/process.css</span></span><span class="tool-right"><span class="diff-stat"><span class="diff-add">+24</span><span class="diff-del">-9</span></span></span></div>
+        <div class="tool-row is-cmd">${ICONS.term}<span class="tool-main"><span class="tool-verb">运行命令</span><span class="tool-arg">npx vitest run tests/frontend/process-group.test.ts</span></span><span class="tool-right"><span class="status-chip ok">18/18 通过</span><span class="tool-time">4.2s</span></span></div>
+      </div>
+    `;
+
+    const finishReplyHtml = `
+      <div class="qf-assistant-text">
+        <p>已将 <code>ProcessGroup</code> 顶栏升级为活态微摘要，并在阶段内合并连续只读工具调用：</p>
+        <p>• <strong>折叠态</strong>：不再留黑盒式的「执行中」，直接透出当前动作或读/改/命令微统计。<br/>
+           • <strong>展开态</strong>：连续 2 个以上的只读工具自动收拢为可展开批次，修改文件与命令测试保持独立一行。</p>
+      </div>
+    `;
+
+    function renderFinishCompare() {
+      const body = document.getElementById('finish-demo-body');
+      const title = document.getElementById('finish-frame-title');
+      const foot = document.getElementById('finish-demo-foot');
+
+      if (finishMode === 'old') {
+        title.innerHTML = `现状：标准态 <span class="tag">顶栏全宽底线</span>`;
+        body.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">把过程折叠组优化一下，并验证测试。</div></div>
+          <div class="qf-assistant-block">
+            <div class="${finishExpanded ? 'is-open' : ''}">
+              <button type="button" class="old-proc-summary" id="finish-toggle"><span>已执行 · 24s</span>${ICONS.chev}</button>
+              ${finishExpanded ? finishTimelineHtml : ''}
+            </div>
+            ${finishReplyHtml}
+            <div class="action-bar">
+              <button type="button" class="action-icon-btn">${ICONS.copy}<span>复制</span></button>
+              <button type="button" class="action-icon-btn">${ICONS.fork}<span>分叉</span></button>
+              <span style="margin-left:6px; font-size:11px;">12:24</span>
+            </div>
+          </div>
+        `;
+        foot.innerHTML = `<span><strong>特点：</strong>顶栏有横贯全宽的底线，但不展开完全不知道这 24 秒改了几个文件、有没有跑测试。</span>`;
+      } else if (finishMode === 'rec') {
+        title.innerHTML = `推荐方案：顶置微摘要细条 <span class="tag rec">默认推荐</span>`;
+        body.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">把过程折叠组优化一下，并验证测试。</div></div>
+          <div class="qf-assistant-block">
+            <div class="${finishExpanded ? 'is-open' : ''}">
+              <button type="button" class="finish-strip" id="finish-toggle">
+                <span class="proc-dot done"></span>
+                <span class="finish-strip-items">
+                  <span>读 5 文件</span><span>·</span>
+                  <span>改 2 文件 <span class="proc-metric-add">+62</span> <span class="proc-metric-del">-20</span></span><span>·</span>
+                  <span>跑 1 测试</span><span>·</span>
+                  <span>24s</span>
+                </span>
+                ${ICONS.chev}
+              </button>
+              ${finishExpanded ? finishTimelineHtml : ''}
+            </div>
+            ${finishReplyHtml}
+            <div class="action-bar">
+              <button type="button" class="action-icon-btn">${ICONS.copy}<span>复制</span></button>
+              <button type="button" class="action-icon-btn">${ICONS.fork}<span>分叉</span></button>
+              <span style="margin-left:6px; font-size:11px;">12:24</span>
+            </div>
+          </div>
+        `;
+        foot.innerHTML = `<span><strong>优势：</strong>去掉割裂底线，用贴合内容宽度的极轻细条一行交代工作量，既不抢正文视觉，又保留“一眼放心”的工程透明感。</span>`;
+      } else {
+        title.innerHTML = `结果优先增强态 <span class="tag">极简正文优先</span>`;
+        body.innerHTML = `
+          <div class="qf-user-row"><div class="qf-user-bubble">把过程折叠组优化一下，并验证测试。</div></div>
+          <div class="qf-assistant-block">
+            ${finishReplyHtml}
+            <div class="action-bar">
+              <button type="button" class="action-icon-btn">${ICONS.copy}<span>复制</span></button>
+              <button type="button" class="action-icon-btn">${ICONS.fork}<span>分叉</span></button>
+              <span class="proc-sep" style="margin:0 4px;"></span>
+              <button type="button" class="action-icon-btn ${finishExpanded ? 'is-open' : ''}" id="finish-toggle" style="${finishExpanded ? 'color:var(--foreground); background:var(--muted);' : ''}">
+                <span>查看过程</span>
+                <span style="opacity:0.75; font-variant-numeric:tabular-nums;">· 8 步 · 改 2 文件 · 24s</span>
+                ${ICONS.chev}
+              </button>
+              <span style="margin-left:auto; font-size:11px;">12:24</span>
+            </div>
+            ${finishExpanded ? `<div style="border-top:1px solid var(--divider); padding-top:6px;">${finishTimelineHtml}</div>` : ''}
+          </div>
+        `;
+        foot.innerHTML = `<span><strong>优势：</strong>适合偏好纯对话阅读的用户；在底部「查看过程」补上轻量化步数与改动摘要，避免变成无信息的盲按钮。</span>`;
+      }
+
+      document.getElementById('finish-toggle')?.addEventListener('click', () => {
+        finishExpanded = !finishExpanded;
+        renderFinishCompare();
+      });
+    }
+
+    document.querySelectorAll('#finish-mode-seg button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#finish-mode-seg button').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        finishMode = btn.dataset.fmode;
+        finishExpanded = false;
+        renderFinishCompare();
+      });
+    });
+    renderFinishCompare();
+
+    // =========================================================================
+    // 模块 ⑤：端到端动态交互模拟器
+    // =========================================================================
+    let simStep = 0;
+    let simTimer = null;
+    let simPlaying = false;
+    let simGroupOpen = true;
+    let simBatchOpen = false;
+    let simApproved = false;
+    let simQueue = [];
+
+    const simMount = document.getElementById('sim-assistant-mount');
+    const simPillSlot = document.getElementById('sim-pill-slot');
+    const simQueueSlot = document.getElementById('sim-queue-slot');
+    const simScroll = document.getElementById('sim-scroll');
+    const simStatus = document.getElementById('sim-header-status');
+    const simSideDot = document.getElementById('sim-side-dot');
+
+    const SIM_TODOS = [
+      { text: '检索 ProcessGroup 与样式契约', doneAt: 3, activeAt: 2 },
+      { text: '更新活态过程头与只读聚合', doneAt: 4, activeAt: 3 },
+      { text: '运行前端测试并验证自愈', doneAt: 6, activeAt: 4 },
+      { text: '整理改动说明', doneAt: 7, activeAt: 6 },
+    ];
+
+    function stopSimPlay() {
+      simPlaying = false;
+      if (simTimer) {
+        clearTimeout(simTimer);
+        simTimer = null;
+      }
+      document.getElementById('sim-play-btn').textContent = '▶ 播放完整流程';
+    }
+
+    function scheduleNextSimStep() {
+      if (!simPlaying) return;
+      // 第 4 步（审批拦截）停下来等用户点击允许
+      if (simStep === 4 && !simApproved) {
+        stopSimPlay();
+        return;
+      }
+      if (simStep >= 6) {
+        stopSimPlay();
+        return;
+      }
+      const delay = simStep === 0 ? 1100 : simStep === 5 ? 1600 : 1400;
+      simTimer = setTimeout(() => {
+        simStep += 1;
+        if (simStep === 6) simGroupOpen = false; // 收尾自动平滑折叠为微摘要
+        renderSim();
+        scheduleNextSimStep();
+      }, delay);
+    }
+
+    function renderSim() {
+      // 更新顶部 step bar
+      document.querySelectorAll('#sim-step-bar .step-chip').forEach((chip) => {
+        const idx = Number(chip.dataset.step);
+        chip.classList.toggle('is-current', idx === simStep);
+        chip.classList.toggle('is-done', idx < simStep);
+      });
+
+      const isRunning = simStep < 6;
+      const waitingApproval = simStep === 4 && !simApproved;
+      simSideDot.style.display = isRunning ? 'inline-block' : 'none';
+      simSideDot.className = `proc-dot ${waitingApproval ? 'waiting' : 'running'}`;
+      simStatus.textContent = waitingApproval ? '等待命令审批…' : isRunning ? '执行中…' : '本轮已完成 · 19s';
+
+      // 渲染主体
+      if (simStep === 0) {
+        simMount.innerHTML = `
+          <div class="waiting-new">
+            <span class="proc-dot running"></span>
+            <span class="shimmer-text" style="font-weight:500;">正在连接模型并分析任务</span>
+            <span style="font-size:11.5px; color:color-mix(in oklab, var(--muted-foreground) 76%, transparent);">· 1s</span>
+          </div>
+        `;
+      } else {
+        const peekText =
+          simStep === 1 ? '思考过程 · 检查 ProcessGroup 与 CSS 契约…' :
+          simStep === 2 ? '正在检索与阅读 4 个文件…' :
+          simStep === 3 ? '正在编辑 src/components/chat/surface/ProcessGroup.tsx…' :
+          simStep === 4 ? (simApproved ? '已允许，正在运行 vitest…' : '等待确认 · npx vitest run') :
+          simStep === 5 ? '测试重跑通过 · 正在组织回复…' :
+          '读 4 文件 · 改 2 文件 <span class="proc-metric-add">+62</span> <span class="proc-metric-del">-20</span> · 跑 2 命令 · 19s';
+
+        const dotClass = waitingApproval ? 'waiting' : isRunning ? 'running' : 'done';
+        const headerStatusHtml =
+          simStep === 6
+            ? `<span class="proc-live-peek">${peekText}</span>`
+            : `<span class="proc-status-text" style="${waitingApproval ? 'color:var(--warn-strong);' : ''}">${waitingApproval ? '等待确认' : '执行中'}</span>
+               <span class="proc-sep"></span>
+               <span class="proc-live-peek ${waitingApproval ? '' : 'shimmer-text'}">${peekText}</span>
+               <span class="proc-metrics"><span>${simStep * 3}s</span></span>`;
+
+        let itemsHtml = `
+          <div class="thinking-row">
+            ${ICONS.brain}
+            <span class="${simStep === 1 ? 'shimmer-text' : ''}">思考过程</span>
+            <span class="thinking-hint">${simStep === 1 ? '· 先确认 process-turn-model.ts 中阶段分组与缓存键，避免破坏历史回合引用复用…' : '· 2.1s'}</span>
+          </div>
+        `;
+
+        if (simStep >= 2) {
+          const readingNow = simStep === 2;
+          itemsHtml += `
+            <div class="batch-block ${simBatchOpen ? 'is-open' : ''}">
+              <button type="button" class="batch-head" id="sim-batch-toggle">
+                ${ICONS.search}
+                <span class="tool-verb ${readingNow ? 'shimmer-text' : ''}" style="${readingNow ? '' : 'color:var(--foreground); font-weight:500;'}">${readingNow ? '正在检索与阅读 4 个文件' : '检索与阅读 4 个文件'}</span>
+                <span class="batch-files">ProcessGroup.tsx, process-turn-model.ts, process.css…</span>
+                <span class="tool-right">${readingNow ? '' : '<span class="tool-time">1.6s</span>'}${ICONS.chev}</span>
+              </button>
+              <div class="batch-body-wrap" style="display:grid; grid-template-rows:${simBatchOpen ? '1fr' : '0fr'}; transition:grid-template-rows var(--qf-dur-base) var(--qf-ease-out);">
+                <div class="proc-body-inner">
+                  <div class="batch-list">
+                    <div class="tool-row">${ICONS.search}<span class="tool-main"><span class="tool-verb">搜索</span><span class="tool-arg">quickforge-process-summary</span></span></div>
+                    <div class="tool-row">${ICONS.file}<span class="tool-main"><span class="tool-verb">读取</span><span class="tool-arg">src/components/chat/surface/ProcessGroup.tsx</span></span></div>
+                    <div class="tool-row">${ICONS.file}<span class="tool-main"><span class="tool-verb">读取</span><span class="tool-arg">src/components/chat/surface/process-turn-model.ts</span></span></div>
+                    <div class="tool-row">${ICONS.file}<span class="tool-main"><span class="tool-verb">读取</span><span class="tool-arg">src/styles/chat/process.css</span></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (simStep >= 3) {
+          const editingNow = simStep === 3;
+          itemsHtml += `
+            <div class="tool-row is-write">
+              ${ICONS.edit}
+              <span class="tool-main">
+                <span class="tool-verb ${editingNow ? 'shimmer-text' : ''}">${editingNow ? '正在编辑' : '编辑'}</span>
+                <span class="tool-arg">src/components/chat/surface/ProcessGroup.tsx</span>
+              </span>
+              <span class="tool-right">${editingNow ? '' : '<span class="diff-stat"><span class="diff-add">+38</span><span class="diff-del">-11</span></span>'}</span>
+            </div>
+          `;
+          if (!editingNow) {
+            itemsHtml += `
+              <div class="tool-row is-write">
+                ${ICONS.edit}
+                <span class="tool-main">
+                  <span class="tool-verb">编辑</span>
+                  <span class="tool-arg">src/styles/chat/process.css</span>
+                </span>
+                <span class="tool-right"><span class="diff-stat"><span class="diff-add">+24</span><span class="diff-del">-9</span></span></span>
+              </div>
+            `;
+          }
+        }
+
+        if (simStep >= 5) {
+          itemsHtml += `
+            <div class="tool-row is-cmd is-healed">
+              ${ICONS.term}
+              <span class="tool-main">
+                <span class="tool-verb">运行命令</span>
+                <span class="tool-arg">npx vitest run tests/frontend/process-group.test.ts</span>
+              </span>
+              <span class="tool-right"><span class="status-chip healed">首次失败 · 已重试通过</span></span>
+            </div>
+            <div class="tool-row is-cmd">
+              ${ICONS.term}
+              <span class="tool-main">
+                <span class="tool-verb ${simStep === 5 ? 'shimmer-text' : ''}">运行命令</span>
+                <span class="tool-arg">npx vitest run tests/frontend/process-group.test.ts</span>
+              </span>
+              <span class="tool-right">${simStep === 5 ? '<span class="tool-time">重跑中…</span>' : '<span class="status-chip ok">18/18 通过</span><span class="tool-time">3.8s</span>'}</span>
+            </div>
+          `;
+        }
+
+        const approvalHtml = simStep === 4 ? `
+          <div class="qf-approval-card ${simApproved ? 'is-resolved' : ''}">
+            <div class="qf-approval-head">
+              <span>${simApproved ? '已允许执行命令' : '请求执行终端命令（暂停等待你的确认）'}</span>
+              <span class="tag">默认权限</span>
+            </div>
+            <div class="qf-approval-cmd">$ npx vitest run tests/frontend/process-group.test.ts</div>
+            ${simApproved ? '' : `
+              <div class="qf-approval-actions">
+                <button type="button" class="btn-secondary" id="sim-reject-btn">拒绝</button>
+                <button type="button" class="btn-primary" id="sim-approve-btn">允许并继续</button>
+              </div>
+            `}
+          </div>
+        ` : '';
+
+        const finalReplyHtml = simStep >= 6 ? `
+          <div class="qf-assistant-text" style="animation: qf-fade-in var(--qf-dur-base) var(--qf-ease-out) both;">
+            <p>已完成过程折叠组改造并通过全部 18 项前端测试：</p>
+            <p>• <strong>活态过程头</strong>：运行中折起也能看到当前动作流光，结束后自动收敛为一行微摘要。<br/>
+               • <strong>只读批次聚合</strong>：连续只读调用自动收拢为一行（点击可展开原始明细），文件修改与测试命令保持高辨识度。</p>
+          </div>
+          <div class="artifact-card">
+            <div class="artifact-left">
+              ${ICONS.edit}
+              <div>
+                <div class="artifact-title">2 个文件已修改</div>
+                <div class="artifact-sub">ProcessGroup.tsx (+38 -11) · process.css (+24 -9)</div>
+              </div>
+            </div>
+            <button type="button" class="btn-secondary" style="height:26px;">查看 Diff</button>
+          </div>
+          <div class="action-bar">
+            <button type="button" class="action-icon-btn">${ICONS.copy}<span>复制</span></button>
+            <button type="button" class="action-icon-btn">${ICONS.fork}<span>分叉</span></button>
+            <span style="margin-left:6px; font-size:11px;">刚刚</span>
+          </div>
+        ` : '';
+
+        simMount.innerHTML = `
+          <div class="new-proc-group ${simGroupOpen ? 'is-open' : ''}">
+            <button type="button" class="proc-head" id="sim-group-toggle">
+              <span class="proc-dot ${dotClass}"></span>
+              ${headerStatusHtml}
+              ${ICONS.chev}
+            </button>
+            <div class="proc-body-wrap">
+              <div class="proc-body-inner">
+                <div class="stage-line" style="margin-top:4px;">${itemsHtml}</div>
+              </div>
+            </div>
+          </div>
+          ${approvalHtml}
+          ${finalReplyHtml}
+        `;
+      }
+
+      // 绑定模拟器内交互
+      document.getElementById('sim-group-toggle')?.addEventListener('click', () => {
+        simGroupOpen = !simGroupOpen;
+        renderSim();
+      });
+      document.getElementById('sim-batch-toggle')?.addEventListener('click', () => {
+        simBatchOpen = !simBatchOpen;
+        renderSim();
+      });
+      document.getElementById('sim-approve-btn')?.addEventListener('click', () => {
+        simApproved = true;
+        renderSim();
+        simPlaying = true;
+        document.getElementById('sim-play-btn').textContent = '⏸ 暂停播放';
+        setTimeout(() => {
+          simStep = 5;
+          renderSim();
+          scheduleNextSimStep();
+        }, 650);
+      });
+      document.getElementById('sim-reject-btn')?.addEventListener('click', () => {
+        simStatus.textContent = '已拒绝该命令';
+      });
+
+      // 底部自适应胶囊
+      const doneCount = SIM_TODOS.filter((t) => simStep >= t.doneAt).length;
+      const activeTodo = SIM_TODOS.find((t) => simStep >= t.activeAt && simStep < t.doneAt);
+      if (waitingApproval) {
+        simPillSlot.innerHTML = `
+          <button type="button" class="adaptive-pill tone-approval" id="sim-pill-jump">
+            <span class="proc-dot waiting"></span>
+            <span class="adaptive-pill-text">需要你确认：允许运行 vitest 测试</span>
+          </button>
+        `;
+      } else if (isRunning) {
+        simPillSlot.innerHTML = `
+          <div class="todo-popover-wrap">
+            <div class="todo-popover">
+              <div style="font-size:11.5px; font-weight:600; margin-bottom:6px; display:flex; justify-content:space-between;">
+                <span>当前计划</span><span style="color:var(--muted-foreground);">${doneCount} / ${SIM_TODOS.length}</span>
+              </div>
+              ${SIM_TODOS.map((item) => {
+                const isDone = simStep >= item.doneAt;
+                const isAct = !isDone && simStep >= item.activeAt;
+                return `<div class="todo-item ${isDone ? 'done' : isAct ? 'active' : ''}">${isDone ? '✓' : isAct ? '●' : '○'} ${item.text}</div>`;
+              }).join('')}
+            </div>
+            <button type="button" class="adaptive-pill">
+              ${ICONS.ring(doneCount, SIM_TODOS.length)}
+              <span class="adaptive-pill-text">${activeTodo ? activeTodo.text : '准备开始…'}</span>
+              <span class="adaptive-pill-count">${doneCount}/${SIM_TODOS.length}</span>
+            </button>
+          </div>
+        `;
+      } else {
+        simPillSlot.innerHTML = `
+          <div class="old-intent-row" style="animation: qf-fade-in var(--qf-dur-base) var(--qf-ease-out) both;">
+            <button type="button" class="adaptive-pill" style="height:26px; font-size:11.5px;" data-sim-intent="顺便检查一下暗色模式与减弱动效">顺便检查一下暗色模式与减弱动效 ↗</button>
+            <button type="button" class="adaptive-pill" style="height:26px; font-size:11.5px;" data-sim-intent="跑一次完整 lint 和 build">跑一次完整 lint 和 build ↗</button>
+          </div>
+        `;
+        simPillSlot.querySelectorAll('[data-sim-intent]').forEach((b) => {
+          b.addEventListener('click', () => {
+            document.getElementById('sim-input').value = b.dataset.simIntent;
+            document.getElementById('sim-input').focus();
+          });
+        });
+      }
+
+      // 排队槽
+      if (simQueue.length > 0) {
+        const first = simQueue[0];
+        simQueueSlot.innerHTML = `
+          <div class="queue-strip">
+            <span class="tag">排队 ${simQueue.length}</span>
+            <span class="queue-strip-text">${first.replace(/</g, '&lt;')}</span>
+            <button type="button" class="queue-action" id="sim-steer-btn">立即引导</button>
+            <button type="button" class="queue-action" id="sim-unqueue-btn">撤回</button>
+          </div>
+        `;
+        document.getElementById('sim-steer-btn')?.addEventListener('click', () => {
+          const msg = simQueue.shift();
+          simStatus.textContent = `已实时引导：「${msg.slice(0, 14)}…」`;
+          renderSim();
+        });
+        document.getElementById('sim-unqueue-btn')?.addEventListener('click', () => {
+          const msg = simQueue.shift();
+          document.getElementById('sim-input').value = msg || '';
+          renderSim();
+        });
+      } else {
+        simQueueSlot.innerHTML = '';
+      }
+
+      simScroll.scrollTop = simScroll.scrollHeight;
+    }
+
+    document.querySelectorAll('#sim-step-bar .step-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        stopSimPlay();
+        simStep = Number(chip.dataset.step);
+        simApproved = simStep > 4;
+        simGroupOpen = simStep < 6;
+        renderSim();
+      });
+    });
+
+    document.getElementById('sim-play-btn').addEventListener('click', () => {
+      if (simPlaying) {
+        stopSimPlay();
+        return;
+      }
+      if (simStep >= 6) {
+        simStep = 0;
+        simApproved = false;
+        simGroupOpen = true;
+      }
+      simPlaying = true;
+      document.getElementById('sim-play-btn').textContent = '⏸ 暂停播放';
+      renderSim();
+      scheduleNextSimStep();
+    });
+
+    document.getElementById('sim-reset-btn').addEventListener('click', () => {
+      stopSimPlay();
+      simStep = 0;
+      simApproved = false;
+      simGroupOpen = true;
+      simBatchOpen = false;
+      simQueue = [];
+      renderSim();
+    });
+
+    function submitSimInput() {
+      const input = document.getElementById('sim-input');
+      const val = input.value.trim();
+      if (!val) return;
+      simQueue.push(val);
+      input.value = '';
+      renderSim();
+    }
+    document.getElementById('sim-send-btn').addEventListener('click', submitSimInput);
+    document.getElementById('sim-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitSimInput();
+      }
+    });
+
+    renderSim();
+  </script>
+</body>
+</html>

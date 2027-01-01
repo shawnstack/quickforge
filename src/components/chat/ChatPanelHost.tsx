@@ -9,7 +9,8 @@ import { createScrollSync } from './scroll-sync'
 import { createContextUsageIndicator } from './context-usage'
 import {
   decorateMessages, decorateStreamingMessages, decorateEditor,
-  createScrollToBottomButton, createTurnErrorTracker, removeSubagentRunningIndicator, submitAskTextToPendingAsk,
+  createScrollToBottomButton, createTurnErrorTracker, removeSubagentRunningIndicator,
+  isDockLiveStatusEvent, resolveDockLiveStatusFromAgent, submitAskTextToPendingAsk,
 } from './panel-decoration'
 import { t } from '@/lib/i18n'
 import { logger } from '@/lib/logger'
@@ -216,6 +217,7 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
         const container = panel.querySelector<HTMLElement>('.qf-chat-panel .qf-scroll-container')
         if (container && container.scrollHeight - container.scrollTop - container.clientHeight <= 120) scrollSync.enable()
       },
+      getLiveStatus: () => resolveDockLiveStatusFromAgent(agent as ServerAgent, sideChatMode),
     })
 
     const compactionAvailable = !sideChatMode && !readOnly
@@ -409,6 +411,7 @@ export const ChatPanelHost = memo(function ChatPanelHost(rawProps: ChatPanelHost
       if (!sideChatMode && eventType === 'tool_approval_required') scheduleDecorateRef.current?.()
       if (!sideChatMode && eventType === 'ask_user_required') scheduleDecorateRef.current?.()
       if (eventType === 'ask_user_answered') scheduleDecorateRef.current?.()
+      if (isDockLiveStatusEvent(eventType)) scrollBottomButton.syncLiveStatus()
     })
 
     return () => {

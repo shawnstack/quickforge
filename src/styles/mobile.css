@@ -1256,7 +1256,7 @@ html.dark {
   [data-mobile-sidebar="true"] .quickforge-sidebar-row-mobile.bg-\[var\(--quickforge-sidebar-active-bg\)\] {
     border-color: var(--qf-glass-border) !important;
     background: var(--qf-glass-knob-bg) !important;
-    box-shadow: var(--qf-glass-shadow-sm) !important;
+    box-shadow: none !important;
   }
 
   [data-mobile-sidebar="true"] .quickforge-sidebar-section-header {

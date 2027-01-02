@@ -91,16 +91,18 @@ describe('agent-manager export contract (module split safety net)', () => {
     expect(Object.keys(agentManager).sort()).toEqual([...EXPECTED_EXPORTS, ...INTERNAL_SHARED_EXPORTS].sort())
   })
 
-  it('exports functions/event emitter values, not undefined', () => {
-    for (const name of [...EXPECTED_EXPORTS, ...INTERNAL_SHARED_EXPORTS]) {
-      expect(agentManager[name], `export ${name} must be defined`).toBeDefined()
-    }
-  })
-
   it('public API entry points remain callable functions', () => {
     const functionExports = [...EXPECTED_EXPORTS, ...INTERNAL_SHARED_EXPORTS].filter((name) => name !== 'agentEvents')
     for (const name of functionExports) {
       expect(typeof agentManager[name], `export ${name} must be a function`).toBe('function')
     }
+  })
+
+  it('exports a usable shared agent event bus', () => {
+    expect(agentManager.agentEvents).toMatchObject({
+      on: expect.any(Function),
+      off: expect.any(Function),
+      emit: expect.any(Function),
+    })
   })
 })

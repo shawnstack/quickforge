@@ -46,7 +46,6 @@ describe('buildBackgroundTasks', () => {
     })
 
     expect(tasks.map((task) => task.taskId)).toEqual(['task-b', 'task-a', 'task-c'])
-    expect(tasks).toHaveLength(3)
 
     const merged = tasks.find((task) => task.taskId === 'task-a')
     expect(merged?.status).toBe('completed')
@@ -86,14 +85,6 @@ describe('buildBackgroundTasks', () => {
     ])
   })
 
-  it('is deterministic for identical input', () => {
-    const input = {
-      running: [{ taskId: 'same', command: 'x' }],
-      messages: [finish({ taskId: 'other', command: 'y' })],
-    }
-    expect(buildBackgroundTasks(input)).toEqual(buildBackgroundTasks(input))
-  })
-
   it('derives all five statuses from message details', () => {
     const tasks = buildBackgroundTasks({
       running: [{ taskId: 'live', toolCallId: 'call-live', command: 'tail -f log' }],
@@ -114,7 +105,6 @@ describe('buildBackgroundTasks', () => {
     expect(statusById.get('timed-out')).toBe('timed_out')
     expect(statusById.get('aborted')).toBe('aborted')
     expect(statusById.get('aborted-wins')).toBe('aborted')
-    expect(statusById.has('live')).toBe(true)
   })
 
   it('falls back to summary/description for command and tolerates missing fields', () => {

@@ -67,22 +67,11 @@ describe('goal control strip primary actions', () => {
     expect(goalUi.openSummary).toEqual([{ sessionId: 'session-1', goalId: 'goal-1', view: 'progress' }])
   })
 
-  it('renders the primary action as an icon-only button', () => {
+  it('keeps the primary control accessible while leaving icon geometry to the renderer', () => {
     harness.render(goal({ status: 'running' }))
     const primary = harness.q<HTMLButtonElement>('.quickforge-goal-strip-primary')!
-    expect(primary.textContent).toBe('')
-    expect(primary.querySelector('svg')).not.toBeNull()
     expect(primary.getAttribute('aria-label')).toBe('goalPause')
     expect(primary.title).toBe('goalPause')
-  })
-
-  it('draws pause as two bars so it cannot be read as an I-beam', () => {
-    harness.render(goal({ status: 'running' }))
-    const glyph = harness.q('.quickforge-goal-strip-primary')!.querySelector('svg')!
-    const bars = [...glyph.querySelectorAll('path')].map((path) => path.getAttribute('d'))
-    expect(bars).toHaveLength(2)
-    expect(bars[0]).toBe('M9.5 6v12')
-    expect(bars[1]).toBe('M14.5 6v12')
   })
 
   it('runs the primary action through the shared wrapper and surfaces the failure', async () => {

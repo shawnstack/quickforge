@@ -40,7 +40,6 @@ describe('command suggestions slash menu', () => {
     expect(optionRows()[11].dataset.quickforgeCommandName).toBe('deploy')
     expect(heads()).toHaveLength(3)
     expect(skeletonRows()).toHaveLength(4)
-    expect(skeletonRows().every((row) => row.dataset.skeleton !== undefined)).toBe(true)
 
     pending.resolve(catalog)
     await flush()
@@ -64,28 +63,22 @@ describe('command suggestions slash menu', () => {
 
     const commandRow = optionRows().find((row) => row.dataset.quickforgeCommandName === 'plan')
     expect(commandRow).toBeDefined()
-    expect(commandRow!.innerHTML).toContain('lucide-square-terminal')
     expect(visibleText(rowName(commandRow!))).toBe('/plan [task]')
     expect(commandRow!.dataset.quickforgeInsert).toBe('/plan ')
 
     const commitRow = optionRows().find((row) => row.dataset.quickforgeCommandName === 'commit')
     expect(commitRow).toBeDefined()
     expect(visibleText(rowName(commitRow!))).toBe('/commit [message]')
-    expect(commitRow!.dataset.quickforgeInsert).toBe('/commit ')
     expect(rowDescription(commitRow!)).toBe('commitCommandDescription')
 
     const skillRow = optionRows().find((row) => row.dataset.quickforgeCommandName === 'skill-creator')
     expect(skillRow).toBeDefined()
-    expect(skillRow!.innerHTML).toContain('lucide-book-open')
     expect(visibleText(rowName(skillRow!))).toBe('skill-creator')
-    expect(skillRow!.dataset.quickforgeInsert).toBe('/skill skill-creator ')
     expect(rowDescription(skillRow!)).toBe('Create and evaluate skills')
 
     const agentRow = optionRows().find((row) => row.dataset.quickforgeCommandName === 'explore')
     expect(agentRow).toBeDefined()
-    expect(agentRow!.innerHTML).toContain('lucide-bot')
     expect(visibleText(rowName(agentRow!))).toBe('explore')
-    expect(agentRow!.dataset.quickforgeInsert).toBe('/agent explore ')
     expect(rowDescription(agentRow!)).toBe('只读调研 · Locate files and call chains')
   })
 

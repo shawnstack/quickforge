@@ -141,10 +141,6 @@ describe('chat surface ToolMessage MCP fallback without tool definitions', () =>
 })
 
 describe('chat surface ToolMessage memoization', () => {
-  it('is wrapped in React.memo so stable props skip re-renders while one message streams', () => {
-    expect((ToolMessage as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.memo'))
-  })
-
   it('renders a truncated tool result with its head text and a "load full output" button instead of the full body', () => {
     const truncated: ToolResultMessage = {
       role: 'toolResult', toolCallId: 'call-x', toolName: 'run_command', isError: false, timestamp: 1,

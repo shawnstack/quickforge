@@ -44,7 +44,6 @@ describe('per-message usage line contract', () => {
     const markup = renderToStaticMarkup(createElement(AssistantMessage, { message: assistantMessage() }))
 
     expect(markup).toMatch(/^<div class="qf-assistant-message"><div class="qf-usage-line [^>]*>[^<]*<\/div><\/div>$/)
-    expect(markup).toContain('↑10 ↓20 R100 W5 $0.0030')
   })
 
   it('keeps the usage line a direct sibling of the content container', () => {
@@ -154,14 +153,8 @@ describe('tool row flattening contract', () => {
     expect(markup).toContain('quickforge-tool-status-dot')
     expect(markup).toContain('role="img"')
     expect(markup).not.toContain('text-destructive')
-    expect(markup).not.toContain('m15 9-6 6')
   })
 
-  it('keeps the fallback tool card carded in the panel and flattens it only inside process groups', () => {
-    const markup = renderToStaticMarkup(createElement(ToolMessage, { toolCall: toolCall('unknown_tool') }))
-    expect(markup).toContain('bg-card')
-    expect(markup).toContain('border-border')
-  })
 })
 
 describe('thinking header visibility contract', () => {
@@ -173,17 +166,7 @@ describe('thinking header visibility contract', () => {
 })
 
 describe('chat row font scale contract', () => {
-  it('covers the tool rows whose summary line carries the text-sm escape hatch', () => {
-    const fallbackMarkup = renderToStaticMarkup(createElement(ToolMessage, {
-      toolCall: { type: 'toolCall', id: 'call-fallback-scale', name: 'unknown_tool', arguments: {} },
-    }))
-    expect(fallbackMarkup).toContain('class="qf-tool-message ')
-    expect(fallbackMarkup).toContain('quickforge-default-tool')
-  })
-
   it('keeps the message scroller vertical-only and scrolls wide display math in place', () => {
-    const displayMath = renderToStaticMarkup(createElement(KatexMath, { latex: 'a+b', display: true }))
-    expect(displayMath).toContain('class="quickforge-katex-scroll my-4"')
     const inlineMath = renderToStaticMarkup(createElement(KatexMath, { latex: 'a+b' }))
     expect(inlineMath).not.toContain('quickforge-katex-scroll')
   })

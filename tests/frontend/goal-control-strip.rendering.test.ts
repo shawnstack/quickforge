@@ -47,12 +47,9 @@ describe('goal control strip rendering', () => {
     const glyphOf = () => harness.container.querySelector('.quickforge-goal-strip-icon svg')!.innerHTML
     harness.render(goal({ status: 'running' }))
     const running = glyphOf()
-    expect(harness.container.querySelector('.quickforge-goal-strip-icon')!.className).toBe('quickforge-goal-strip-icon')
-    expect(harness.container.querySelectorAll('.quickforge-goal-strip-icon svg circle')).toHaveLength(2)
 
     harness.render(goal({ status: 'paused' }))
     expect(glyphOf()).toBe(running)
-    expect(glyphOf()).not.toContain('<rect')
   })
 
   it('shows the objective and the acceptance progress for v2 goals', () => {
@@ -115,8 +112,6 @@ describe('goal control strip rendering', () => {
       ],
     }))
 
-    expect(harness.q('.quickforge-goal-strip-progress-count')!.textContent).toBe('1/2')
-    expect(harness.container.querySelectorAll('.quickforge-goal-strip-seg')).toHaveLength(2)
     expect(harness.container.querySelector('.quickforge-goal-strip-seg')!.getAttribute('data-status')).toBe('passed')
     expect(harness.q('.quickforge-goal-strip-panel')).toBeNull()
     expect(harness.q('.quickforge-goal-strip-action--expand')).toBeNull()

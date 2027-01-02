@@ -1,20 +1,10 @@
 import type { ReactElement } from 'react'
-import type { MascotShapeId } from './mascot-geometry'
+import type { MascotShapeDefIds, MascotShapeId } from './mascot-geometry'
 import type { MascotInteractHandlers } from './mascot-interactions'
 import { renderCatDefs, renderCatShape, type CatShapeId } from './shapes/cat-shapes'
 import { renderOrbDefs, renderOrbOrEditorialShape } from './shapes/orb-editorial-shapes'
 
-export type MascotShapeDefIds = {
-  clipId: string
-  maskId: string
-  baseId: string
-  g1Id: string
-  g2Id: string
-  g3Id: string
-  specId: string
-  blurId: string
-  coreId: string
-}
+export type { MascotShapeDefIds }
 
 function isCatShape(shape: MascotShapeId): shape is CatShapeId {
   return shape.startsWith('cat_')

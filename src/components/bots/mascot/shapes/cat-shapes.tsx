@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import type { MascotInteractHandlers } from '../mascot-interactions'
-import type { MascotShapeDefIds } from '../mascot-shapes'
+import type { MascotShapeDefIds } from '../mascot-geometry'
 import { renderEditorialFace } from './editorial-face'
 
 export type CatShapeId = 'cat_kuro' | 'cat_fold' | 'cat_calico' | 'cat_siam' | 'cat_loaf' | 'cat_peek'

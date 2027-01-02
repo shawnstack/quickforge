@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import type { MascotInteractHandlers } from '../mascot-interactions'
-import type { MascotShapeDefIds } from '../mascot-shapes'
+import type { MascotShapeDefIds } from '../mascot-geometry'
 import { renderEditorialFace } from './editorial-face'
 
 export type OrbOrEditorialShapeId = 'orb_aura' | 'orb_astrolabe' | 'orb_enso' | 'ed_sora' | 'ed_quill'

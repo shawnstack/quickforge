@@ -18,6 +18,18 @@ export {
 export const MASCOT_VIEW_BOX = 120
 export const MASCOT_COMPACT_SIZE_THRESHOLD = 28
 
+export type MascotShapeDefIds = {
+  clipId: string
+  maskId: string
+  baseId: string
+  g1Id: string
+  g2Id: string
+  g3Id: string
+  specId: string
+  blurId: string
+  coreId: string
+}
+
 export const MASCOT_DURATIONS = {
   idle: 4.20,
   thinking: 2.80,

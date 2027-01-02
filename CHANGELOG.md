@@ -2,6 +2,35 @@
 
 All notable changes to QuickForge will be documented in this file.
 
+## [2.8.2] - 2027-01-02
+
+### Added
+
+- **Session operation locking and multi-client coordination.** Added per-session operation locking (`session-operation-lock`) and refined session lease conflict handling across prompt submission, rollback, and lifecycle routes.
+- **Redesigned Custom Providers settings and Toast notification system.** Overhauled custom provider management with split list/detail panes and model row controls, added mobile settings sub-navigation, and upgraded toast notifications.
+- **Pure-SVG Bot mascot series with interactive reactions.** Rebuilt the Bot mascot library as a cohesive pure-SVG system, including a triple-click cat hiss/scratch interaction.
+
+### Changed
+
+- **Read-only tool batching, change layering, and unified bottom status capsule.** Aggregated consecutive read-only tool calls in the chat timeline, separated file-change summaries, and unified active-turn indicators into an adaptive bottom status capsule.
+- **Workflow run detail layout overhaul.** Redesigned the workflow run detail page with concurrent group tracks and bottom drawer interactions.
+- **Minimalist mobile H5 interface refresh.** Updated the mobile H5 experience with frosted-glass surfaces, cleaner top-bar scroll isolation, neutral-gray user bubbles, crisp composer borders, and single-line file-change cards.
+
+### Fixed
+
+- Fixed search/read tool expansion chevron overlap in the chat timeline and switched duration display to hover.
+- Improved Bot reflection stability and diagnostic logging, and eliminated false-positive SSE slow-request warnings on the server.
+- Removed redundant explanatory text in the chat process filter bar, removed selection shadow on the mobile sidebar, and cleaned up dead branches and low-value test assertions.
+
+### Released
+
+- Prepared `@shawnstack/quickforge@2.8.2` for npm publishing with the `latest` tag.
+- Offline release tarball: `package-offline/shawnstack-quickforge-2.8.2.tgz`. Installation resolves dependencies from the registry:
+
+  ```bash
+  npm install -g ./package-offline/shawnstack-quickforge-2.8.2.tgz
+  ```
+
 ## [2.8.1] - 2026-12-31
 
 ### Added

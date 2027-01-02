@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -220,6 +222,14 @@ describe('ProcessGroupView read batching, filter bar, and healed error rendering
     expect(batch!.dataset.batchCount).toBe('3')
 
     const batchToggle = batch!.querySelector<HTMLButtonElement>('.quickforge-process-read-batch-summary')!
+    const batchTitle = batchToggle.querySelector<HTMLElement>('.quickforge-process-read-batch-title')
+    expect(batchTitle).not.toBeNull()
+    expect(Array.from(batchTitle!.children).map((el) => el.className)).toEqual([
+      'quickforge-process-read-batch-main',
+      'quickforge-process-read-batch-chevron',
+      'quickforge-process-read-batch-duration',
+    ])
+
     act(() => { batchToggle.click() })
     expect(batch!.dataset.expanded).toBe('true')
     expect(readProcessExpandedState('scope-batch', 'turn-batch-1:read-batch:row:r1', false)).toBe(true)
@@ -244,5 +254,12 @@ describe('ProcessGroupView read batching, filter bar, and healed error rendering
 
     act(() => { filterButtons[0].click() })
     expect(container.querySelector('.quickforge-process-read-batch')).not.toBeNull()
+  })
+
+  it('keeps stage body within container width and reveals read-batch duration only on hover or focus', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/chat/process.css'), 'utf8')
+    expect(css).toMatch(/\.quickforge-process-stage-body\s*\{[^}]*width:\s*auto;/s)
+    expect(css).toMatch(/\.quickforge-process-read-batch-duration\s*\{[^}]*visibility:\s*hidden;[^}]*opacity:\s*0;/s)
+    expect(css).toMatch(/\.quickforge-process-read-batch-summary:hover\s+\.quickforge-process-read-batch-duration[\s\S]*?visibility:\s*visible;[^}]*opacity:\s*1;/s)
   })
 })

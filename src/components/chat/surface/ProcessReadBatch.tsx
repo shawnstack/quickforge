@@ -133,26 +133,28 @@ export const ProcessReadBatchView = memo(function ProcessReadBatchView({
         onClick={handleClick}
       >
         <ProcessBatchIcon kind={batch.iconKind} />
-        <span className="quickforge-process-read-batch-main">
-          <span
-            className={cn(
-              'quickforge-process-read-batch-label',
-              batch.isRunning && 'quickforge-tool-running-sweep',
-            )}
-          >
-            {batch.label}
-          </span>
-          {batch.preview ? (
-            <span className="quickforge-process-read-batch-preview">
-              · {batch.preview}
+        <span className="quickforge-process-read-batch-title">
+          <span className="quickforge-process-read-batch-main">
+            <span
+              className={cn(
+                'quickforge-process-read-batch-label',
+                batch.isRunning && 'quickforge-tool-running-sweep',
+              )}
+            >
+              {batch.label}
             </span>
-          ) : null}
-        </span>
-        <span className="quickforge-process-read-batch-meta">
-          {batch.durationText ? <span className="quickforge-process-read-batch-duration">{batch.durationText}</span> : null}
+            {batch.preview ? (
+              <span className="quickforge-process-read-batch-preview">
+                · {batch.preview}
+              </span>
+            ) : null}
+          </span>
           <span className="quickforge-process-read-batch-chevron" aria-hidden="true">
             <ProcessBatchChevronIcon />
           </span>
+          {batch.durationText ? (
+            <span className="quickforge-process-read-batch-duration">{batch.durationText}</span>
+          ) : null}
         </span>
       </button>
       <div id={bodyId} className="quickforge-process-read-batch-body">

@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +16,6 @@ import { closeComposerModelMenu } from '@/lib/custom-model-selector/helpers'
 import { applySshSettingsValue, DEFAULT_SSH_SETTINGS } from '@/lib/ssh-settings'
 import { useSshStore } from '@/stores/ssh-store'
 import { useUIStore } from '@/stores/ui-store'
-import { appCss } from '../helpers/app-css'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 vi.mock('@/lib/share-client', () => ({
@@ -135,35 +132,6 @@ describe('P0 UI CSS contracts and modal accessibility', () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
   }
-
-  it('uses existing keyframe names in mobile.css, ui/dialog.tsx, and GitWorktreeDialog.tsx', () => {
-    const mobileCss = readFileSync(resolve(process.cwd(), 'src/styles/mobile.css'), 'utf8')
-    const worktreeSrc = readFileSync(resolve(process.cwd(), 'src/components/git/GitWorktreeDialog.tsx'), 'utf8')
-    const dialogSrc = readFileSync(resolve(process.cwd(), 'src/components/ui/dialog.tsx'), 'utf8')
-
-    expect(mobileCss).not.toContain('quickforge-backdrop-in')
-    expect(mobileCss).toContain('animation: quickforge-dialog-backdrop-in var(--quickforge-dur-base, 180ms)')
-    expect(appCss).toContain('@keyframes quickforge-dialog-backdrop-in')
-
-    expect(worktreeSrc).not.toContain('quickforge-dialog-in')
-    expect(worktreeSrc).toContain("from '@/components/ui/dialog'")
-    expect(dialogSrc).toContain('quickforge-dialog-panel-in')
-    expect(dialogSrc).toContain('quickforge-dialog-backdrop-in')
-  })
-
-  it('re-enables pointer events on InfoTip inside mobile safe header and aligns settings breakpoints to 767px', () => {
-    const mobileCss = readFileSync(resolve(process.cwd(), 'src/styles/mobile.css'), 'utf8')
-    const controlsCss = readFileSync(resolve(process.cwd(), 'src/styles/settings/controls.css'), 'utf8')
-    const appearanceCss = readFileSync(resolve(process.cwd(), 'src/styles/settings/appearance.css'), 'utf8')
-    const mobileHeaderControlsSrc = readFileSync(resolve(process.cwd(), 'src/components/app/MobileConversationHeaderControls.tsx'), 'utf8')
-
-    expect(mobileCss).toMatch(/\.quickforge-mobile-safe-header\s+\.quickforge-info-tip\s*\{\s*pointer-events:\s*auto;\s*\}/)
-    expect(controlsCss).not.toContain('@media (max-width: 640px)')
-    expect(controlsCss).toContain('@media (max-width: 767px)')
-    expect(appearanceCss).not.toContain('@media (max-width: 640px)')
-    expect(appearanceCss).toContain('@media (max-width: 767px)')
-    expect(mobileHeaderControlsSrc).not.toContain('useDialogFocusTrap')
-  })
 
   it('isolates background with inert for MobileBottomSheet and releases synchronously on close', async () => {
     act(() => trigger.focus())

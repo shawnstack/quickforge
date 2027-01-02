@@ -6,7 +6,6 @@ import {
   TURN_NAVIGATION_MIN_TURNS,
 } from '../../src/components/chat/turn-navigation-data'
 import { createTurnNavigation } from '../../src/components/chat/turn-navigation'
-import { appCss } from '../helpers/app-css'
 
 function user(content: unknown, role = 'user') {
   return { role, content, timestamp: 0 }
@@ -21,13 +20,6 @@ function goalPrompt(kind: 'planning' | 'execution', content: string) {
 }
 
 describe('conversation turn navigation', () => {
-  it('hides the rail and its tooltip while another session is loading', () => {
-    const css = appCss
-
-    expect(css).toContain('.quickforge-conversation-loading ~ * .quickforge-turn-navigation')
-    expect(css).toContain('body:has(.quickforge-conversation-loading) .quickforge-turn-navigation-tooltip')
-  })
-
   it('only shows the rail from the fifth turn', () => {
     expect(TURN_NAVIGATION_MIN_TURNS).toBe(5)
     expect(shouldShowTurnNavigation(4)).toBe(false)

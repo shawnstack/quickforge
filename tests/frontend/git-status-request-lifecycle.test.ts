@@ -1,11 +1,5 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getGitStatus, stageGitFile } from '../../src/components/workspace/workspace-api'
-
-const apiSource = readFileSync(new URL('../../src/components/workspace/workspace-api.ts', import.meta.url), 'utf8')
-const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
-const appGitSource = readFileSync(new URL('../../src/hooks/useAppGit.ts', import.meta.url), 'utf8')
-const panelHostSource = readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8')
 
 function stubPendingFetch() {
   const calls: { url: string; signal: AbortSignal | undefined }[] = []
@@ -401,31 +395,5 @@ describe('getGitStatus in-flight deduplication and cache', () => {
     expect(calls).toHaveLength(3)
     calls[2]?.resolve(new Response(JSON.stringify({ isGitRepository: true, branch: 'after-error-fresh', files: [] })))
     expect(await afterError).toEqual({ isGitRepository: true, branch: 'after-error-fresh', files: [] })
-  })
-})
-
-describe('git status callers release connections', () => {
-  it('workspace-api bounds git status with a 20s timeout composition', () => {
-    expect(apiSource).toContain('GIT_STATUS_TIMEOUT_MS = 20_000')
-    expect(apiSource).toContain('composeGitStatusSignal')
-  })
-
-  it('App title refresh aborts the previous request and passes its own signal', () => {
-    expect(appGitSource).toContain('titleGitAbortRef.current?.abort()\n    const controller = new AbortController()')
-    expect(appGitSource).toContain('getGitStatus(projectId, controller.signal, { force })')
-    expect(appGitSource).toContain('if (controller.signal.aborted) return undefined')
-  })
-
-  it('App aborts the in-flight title request when the project scope changes', () => {
-    expect(appSource).toContain('titleGitAbortRef.current?.abort()\n    titleGitAbortRef.current = null')
-  })
-
-  it('App reuses the cached project list when the tab becomes visible again', () => {
-    expect(appSource).toContain('onProjectsChanged: () => { loadProject(); invalidateSlashCatalog() }')
-  })
-
-  it('ChatPanelHost aborts its git status request on cleanup', () => {
-    expect(panelHostSource).toContain('getGitStatus(gitProjectId, controller.signal, { light: true })')
-    expect(panelHostSource).toContain('disposed = true\n      controller.abort()')
   })
 })

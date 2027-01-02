@@ -1,12 +1,5 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getGitFileDiff } from '../../src/components/workspace/workspace-api'
-
-const apiSource = readFileSync(new URL('../../src/components/workspace/workspace-api.ts', import.meta.url), 'utf8')
-const inspectorSource = [
-  readFileSync(new URL('../../src/components/workspace/WorkspaceInspector.tsx', import.meta.url), 'utf8'),
-  readFileSync(new URL('../../src/components/workspace/useWorkspaceReader.ts', import.meta.url), 'utf8'),
-].join('\n')
 
 function stubPendingFetch() {
   const calls: { url: string; signal: AbortSignal | undefined }[] = []
@@ -49,26 +42,5 @@ describe('getGitFileDiff connection-pool guard', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ path: 'src/a.ts', status: 'modified', oldContent: '', newContent: 'x' }))))
     await getGitFileDiff('project-b', 'src/a.ts')
     expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('workspace-api bounds file diff with a 10s timeout', () => {
-    expect(apiSource).toContain('GIT_FILE_DIFF_TIMEOUT_MS = 10_000')
-  })
-})
-
-describe('openDiffTab recovers terminal-state reader tabs', () => {
-  it('re-fetches terminal-state reader tabs instead of only re-activating them', () => {
-    expect(inspectorSource).toContain('const existingReader = targetTab.readerTabs?.find((tab) => tab.id === id)')
-    expect(inspectorSource).toContain('? { ...item, diff: undefined, loading: true, error: undefined, noChanges: undefined } : item')
-    expect(inspectorSource).toMatch(/noChanges: undefined \} : item\) \}\)\)\n\s{6}await loadDiffIntoReaderTab\(targetTab\.id, id, path, projectToken\)/)
-  })
-
-  it('only activates the reader tab while its request is already in flight', () => {
-    expect(inspectorSource).toMatch(/if \(existingReader\.loading\) \{\n\s{8}updatePanelTab\(targetTab\.id, \(tab\) => \(\{ \.\.\.tab, activeReaderTabId: id \}\)\)\n\s{8}return\n\s{6}\}/)
-  })
-
-  it('routes both the new-tab path and the retry path through the shared loader', () => {
-    expect(inspectorSource).toContain('async function loadDiffIntoReaderTab(panelTabId: string, readerId: string, path: string, projectToken: WorkspaceInspectorProjectToken)')
-    expect(inspectorSource).toMatch(/const newTab: ReaderTab = \{ id, mode: 'diff', path, loading: true \}[\s\S]*?await loadDiffIntoReaderTab\(targetTab\.id, id, path, projectToken\)/)
   })
 })

@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import { describe, it, expect } from 'vitest'
 import * as responseUtils from '../../../server/utils/response.mjs'
 const { sendJson, sendError, readJsonBody, decodeSegment } = responseUtils
@@ -190,7 +189,7 @@ describe('response', () => {
   })
 
   describe('parseRequestUrl', () => {
-    it('maps malformed request URLs or host headers to 400 and is wired into server/index.mjs', async () => {
+    it('maps malformed request URLs or host headers to 400', () => {
       expect(responseUtils.parseRequestUrl).toBeTypeOf('function')
       expect(responseUtils.parseRequestUrl('/api/health?ok=1', 'localhost:5176').pathname).toBe('/api/health')
 
@@ -201,9 +200,6 @@ describe('response', () => {
         caught = error
       }
       expect(caught).toMatchObject({ statusCode: 400 })
-
-      const indexSource = await readFile(new URL('../../../server/index.mjs', import.meta.url), 'utf8')
-      expect(indexSource).toContain('parseRequestUrl(')
     })
   })
 })

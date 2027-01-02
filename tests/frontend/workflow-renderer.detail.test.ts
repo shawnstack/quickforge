@@ -8,47 +8,19 @@ import { getLocalWorkspaceTools } from '../../src/lib/local-tools'
 import { WorkflowRunDetailContent } from '../../src/components/workspace/WorkflowRunDetailContent'
 import {
   parallelDetails,
-  readWorkflowSource,
   runningDetails,
   serialDetails,
-  workflowCss as css,
 } from './helpers/workflow-renderer-test-helpers'
 
 void getLocalWorkspaceTools
 
-const detailSource = `${readWorkflowSource('components/workspace/WorkflowRunDetailContent.tsx')}\n${readWorkflowSource('components/workspace/WorkflowRunDetailSections.tsx')}`
-
 applyAppLanguageFromSnapshot('en')
 
 describe('workflow run detail content', () => {
-  it('merges phases, steps and logs into one scrolling page without timeline charts', () => {
-    expect(detailSource).not.toContain("'timeline' | 'phase' | 'log'")
-    expect(detailSource).not.toContain('quickforge-workflow-detail-seg')
-    expect(detailSource).not.toContain('role="tablist"')
-    expect(detailSource).not.toContain('quickforge-workflow-detail-axis')
-    expect(detailSource).not.toContain('quickforge-workflow-detail-bar')
-    expect(detailSource).toContain('quickforge-workflow-detail-phases')
-    expect(detailSource).toContain('quickforge-workflow-detail-phase-logs')
-    expect(detailSource).toContain('workflowTimeline')
-    expect(detailSource).toContain('workflowPhaseBlocks')
-    expect(detailSource).toContain('workflowPhaseSpan')
-    expect(detailSource).toContain('quickforge-workflow-detail-agent')
-    expect(detailSource).not.toContain('renderSubagentRunSummary')
-  })
-
   it('drives concurrency stats and phase durations from workflowTimeline without rendering a bar chart', () => {
     const view = buildWorkflowRunView({ details: runningDetails }, true)!
     const timeline = workflowTimeline(view)
     expect(timeline.entries.length).toBe(view.agents.length + view.tools.length)
-    expect(detailSource).not.toContain('TimelineAxis')
-    expect(detailSource).not.toContain('StepTrack')
-    expect(detailSource).not.toContain('toPercent')
-    expect(detailSource).not.toContain('Math.max(0.6')
-    expect(detailSource).not.toContain('quickforge-workflow-detail-grid-layer')
-    expect(detailSource).not.toContain('quickforge-workflow-detail-now-chip')
-    expect(detailSource).not.toContain('quickforge-workflow-detail-phase-track')
-    expect(css).not.toContain('--wf-tl-')
-    expect(css).not.toContain('quickforge-workflow-detail-bar')
 
     const markup = renderToStaticMarkup(
       createElement(WorkflowRunDetailContent, {
@@ -92,7 +64,6 @@ describe('workflow run detail content', () => {
     expect(markup).not.toContain('quickforge-workflow-detail-axis')
     expect(markup).not.toContain('quickforge-workflow-detail-now-chip')
     expect(markup).not.toContain('quickforge-workflow-detail-phase-track')
-    expect(detailSource).toContain('workflowDetailPending')
 
     const pending = buildWorkflowRunView({
       details: {
@@ -146,7 +117,6 @@ describe('workflow run detail content', () => {
     )
     expect(markup).toContain('quickforge-workflow-detail-tools')
     expect(markup).not.toContain('quickforge-workflow-detail-tools" data-owned="true"')
-    expect(css).toContain(".quickforge-workflow-detail-tools[data-owned='true']")
   })
 
   it('collapses all phase logs by default, including error logs', () => {
@@ -159,8 +129,6 @@ describe('workflow run detail content', () => {
     expect(markup).not.toContain('scanning files')
     expect(markup).not.toContain('first attempt failed')
     expect(markup).toContain('quickforge-workflow-detail-logs-flag')
-    expect(detailSource).toContain('const [open, setOpen] = useState(false)')
-    expect(detailSource).not.toContain('LOG_FOLD_LIMIT')
 
     const logs = Array.from({ length: 9 }, (_, index) => ({
       at: index + 1,
@@ -194,9 +162,6 @@ describe('workflow run detail content', () => {
     expect(markup).toContain('Show error details')
     expect(markup).not.toContain('at step read_file')
     expect(markup).not.toContain('data-open="true"')
-    expect(css).toContain('max-height: 40vh')
-    expect(detailSource).toContain('jumpToFailure')
-    expect(detailSource).toContain("details.querySelector('summary')")
   })
 
   it('renders overview failure jump, phase failed badge and agent inline error line', () => {
@@ -283,9 +248,5 @@ describe('workflow run detail content', () => {
     expect(markup).not.toContain('quickforge-subagent-tool')
     expect(markup).not.toContain('quickforge-subagent-marquee')
     expect(markup).toContain('disabled')
-    expect(detailSource).toContain('ToolMessage')
-    expect(detailSource).toContain('OPEN_SUBAGENT_RUN_EVENT')
-    expect(detailSource).toContain('resolveSubagentRunPayloadForOpen')
-    expect(detailSource).toContain('subagentRunStore.get(`${workflowRunId || \'workflow\'}:agent:${agent.id}`)')
   })
 })

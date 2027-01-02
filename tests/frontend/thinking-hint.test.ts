@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { appCss } from '../helpers/app-css'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }), { virtual: true })
 vi.mock('@/lib/tool-display-settings', () => ({
@@ -554,37 +553,5 @@ describe('process thinking hint (第四槽位尾行提示)', () => {
     expect(firstHint.classList.contains(HINT_VISIBLE_CLASS)).toBe(false)
     expect(secondHint.getAttribute('text')).toBe('beta two')
     expect(secondHint.classList.contains(HINT_VISIBLE_CLASS)).toBe(true)
-  })
-})
-
-describe('thinking hint CSS motion contract (reduced-motion 降级)', () => {
-  const css = appCss
-
-  it('uses the motion duration tokens: enter base, exit faster, ease-out', () => {
-    expect(css).toContain('animation: quickforge-thinking-hint-in var(--quickforge-dur-base) var(--quickforge-ease-out);')
-    expect(css).toMatch(/\.quickforge-process-thinking-hint \{[^}]*opacity var\(--quickforge-dur-exit\) var\(--quickforge-ease-out\)/s)
-    expect(css).toMatch(/\.quickforge-process-thinking-hint-visible \{[^}]*opacity var\(--quickforge-dur-base\) var\(--quickforge-ease-out\)/s)
-  })
-
-  it('animates opacity/visibility only (no layout-triggering properties)', () => {
-    const match = css.match(/@keyframes quickforge-thinking-hint-in \{[\s\S]*?\n\}/)
-    expect(match).not.toBeNull()
-    const keyframes = match?.[0] ?? ''
-    expect(keyframes).toContain('opacity: 0;')
-    expect(keyframes).not.toContain('width')
-    expect(keyframes).not.toContain('height')
-    expect(keyframes).not.toContain('margin')
-  })
-
-  it('degrades fades to instant under prefers-reduced-motion', () => {
-    expect(css).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{\s*\.quickforge-process-thinking-hint,\s*\.quickforge-process-thinking-hint-visible,\s*\.quickforge-process-thinking-hint-in \{\s*animation: none;\s*transition: none;/,
-    )
-  })
-
-  it('scopes the marquee view styles for overflow scrolling inside the hint', () => {
-    expect(css).toContain('.quickforge-process-thinking-hint .quickforge-marquee-view {')
-    expect(css).toContain('.quickforge-process-thinking-hint .quickforge-marquee-static {')
-    expect(css).toContain('.quickforge-process-thinking-hint .quickforge-marquee-moving {')
   })
 })

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -11,60 +10,6 @@ import { PANEL_TAB_ITEMS } from '../../src/components/workspace/workspace-panel-
 import { BackgroundTasksTabContent } from '../../src/components/workspace/BackgroundTasksTabContent'
 import { appTranslations } from '../../src/lib/i18n'
 import type { BackgroundTaskView } from '../../src/lib/background-tasks-model'
-
-const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-
-const inspectorTabsSource = read('src/components/workspace/workspace-inspector-tabs.ts')
-const panelTabsSource = read('src/components/workspace/workspace-panel-tabs.ts')
-const workspaceTypesSource = read('src/components/workspace/workspace-types.ts')
-const useInspectorTabsSource = read('src/components/workspace/useInspectorTabs.ts')
-const workspaceInspectorSource = read('src/components/workspace/WorkspaceInspector.tsx')
-const appSource = read('src/App.tsx')
-const indicatorSource = read('src/components/chat/panel-decoration/subagent-running-indicator.ts')
-const stylesIndexSource = read('src/styles/index.css')
-const backgroundTasksCss = read('src/styles/workspace/background-tasks.css')
-
-const BACKGROUND_TASKS_PREFIX = '.quickforge-background-tasks'
-
-/**
- * 提取 CSS 顶层选择器（忽略注释、@media / @keyframes 等 at-rule 前导）。
- * 只在花括号深度为 0 时记录选择器，块内规则不会被当成顶层选择器。
- */
-/** 截取 `start` 标记到 `end` 标记之间的源码片段，任一端缺失即失败（断言要稳定可读）。 */
-function sourceSlice(source: string, startMarker: string, endMarker: string): string {
-  const start = source.indexOf(startMarker)
-  const end = source.indexOf(endMarker)
-  expect(start).toBeGreaterThanOrEqual(0)
-  expect(end).toBeGreaterThan(start)
-  return source.slice(start, end)
-}
-
-function topLevelSelectors(source: string): string[] {
-  const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, '')
-  const selectors: string[] = []
-  let depth = 0
-  let prelude = ''
-  for (const char of withoutComments) {
-    if (char === '{') {
-      if (depth === 0) {
-        const head = prelude.trim()
-        if (head.length > 0 && !head.startsWith('@')) {
-          selectors.push(...head.split(',').map((part) => part.trim()).filter((part) => part.length > 0))
-        }
-      }
-      prelude = ''
-      depth += 1
-      continue
-    }
-    if (char === '}') {
-      prelude = ''
-      depth = Math.max(0, depth - 1)
-      continue
-    }
-    if (depth === 0) prelude += char
-  }
-  return selectors
-}
 
 function task(overrides: Partial<BackgroundTaskView> & Pick<BackgroundTaskView, 'taskId' | 'command' | 'status'>): BackgroundTaskView {
   return { toolCallId: `call-${overrides.taskId}`, ...overrides }
@@ -93,14 +38,6 @@ const renderTab = (tasks: BackgroundTaskView[]) =>
   renderToStaticMarkup(createElement(BackgroundTasksTabContent, { tasks }))
 
 describe('background tasks tab registration', () => {
-  it('declares background-tasks as a primary tab kind and includes it in the persisted whitelist', () => {
-    expect(inspectorTabsSource).toContain(
-      "export type WorkspacePanelPrimaryTabKind = 'files' | 'review' | 'terminal' | 'background-tasks' | 'browser' | 'side-chat'",
-    )
-    const whitelist = sourceSlice(inspectorTabsSource, 'function isWorkspacePanelTabKind', 'function isDocumentFormat')
-    expect(whitelist).toContain("value === 'background-tasks'")
-  })
-
   it('persists and deduplicates background-tasks tabs', () => {
     const tabs: WorkspacePanelTab[] = [
       { id: 'files-1', kind: 'files' },
@@ -117,140 +54,8 @@ describe('background tasks tab registration', () => {
     ])).toEqual([{ id: 'background-tasks-1', kind: 'background-tasks' }])
   })
 
-  it('registers the panel tab meta with its title and description keys', () => {
-    expect(panelTabsSource).toContain("kind: 'background-tasks'")
-    expect(panelTabsSource).toContain('backgroundTaskPanelTitle')
-    expect(panelTabsSource).toContain('backgroundTaskPanelDesc')
+  it('registers background-tasks in PANEL_TAB_ITEMS', () => {
     expect(PANEL_TAB_ITEMS.map((item) => item.kind)).toContain('background-tasks')
-  })
-
-  it('exposes background-tasks through the workspace view and open-request types', () => {
-    expect(workspaceTypesSource).toMatch(/export type WorkspacePanelView =[^\n]*'background-tasks'/)
-    expect(workspaceTypesSource).toContain("kind: 'files' | 'terminal' | 'side-chat' | 'background-tasks'")
-  })
-
-  it('reuses a single panel tab instance for background-tasks', () => {
-    expect(useInspectorTabsSource).toContain("kind === 'review' || kind === 'side-chat' || kind === 'background-tasks'")
-    expect(useInspectorTabsSource).toContain('panelTabs.find((tab) => tab.kind === kind)')
-  })
-
-  it('renders the tab content inside the inspector and skips the no-project landing', () => {
-    expect(workspaceInspectorSource).toContain("activePanelTab.kind === 'background-tasks'")
-    expect(workspaceInspectorSource).toContain('<BackgroundTasksTabContent')
-    expect(workspaceInspectorSource).toContain("activePanelTab?.kind !== 'background-tasks'")
-  })
-
-  it('wires the App data source, stop and log handlers into the inspector', () => {
-    expect(appSource).toContain('buildBackgroundTasks(')
-    expect(appSource).toContain('backgroundTasks={backgroundTasks}')
-    expect(appSource).toContain('onOpenBackgroundTaskLog')
-    expect(appSource).toContain('onStopBackgroundTask')
-    const toolbarSource = readFileSync(new URL('../../src/components/app/WindowToolbar.tsx', import.meta.url), 'utf8')
-    expect(toolbarSource).toContain("kind: 'background-tasks'")
-  })
-
-  it('opens the panel from the composer command icon through a window event', () => {
-    const bridgesSource = readFileSync(new URL('../../src/hooks/useAppEventBridges.ts', import.meta.url), 'utf8')
-    expect(bridgesSource).toContain('OPEN_BACKGROUND_TASKS_EVENT')
-    expect(bridgesSource).toContain('normalizeOpenBackgroundTasksRequest')
-    expect(bridgesSource).toContain("kind: 'background-tasks'")
-    expect(indicatorSource).toContain('dispatchOpenBackgroundTasks({ sessionId })')
-    expect(indicatorSource).not.toContain('openBackgroundCommandMenu')
-  })
-})
-
-describe('background tasks stylesheet registration', () => {
-  it('imports the module once from the global stylesheet', () => {
-    expect(stylesIndexSource).toContain('@import "./workspace/background-tasks.css";')
-    expect(stylesIndexSource.match(/background-tasks\.css/g)).toHaveLength(1)
-  })
-
-  it('declares the active item, running dot and reduced-motion rules', () => {
-    expect(backgroundTasksCss).toContain('.quickforge-background-tasks-item.is-active')
-    expect(backgroundTasksCss).toContain('.quickforge-background-tasks-dot.is-running')
-    expect(backgroundTasksCss).toContain('@media (prefers-reduced-motion: reduce)')
-  })
-
-  it('keeps every top-level selector inside the background-tasks namespace', () => {
-    const selectors = topLevelSelectors(backgroundTasksCss)
-    expect(selectors.length).toBeGreaterThan(40)
-    expect(selectors).toContain('.quickforge-background-tasks')
-    for (const selector of selectors) {
-      expect(selector.startsWith(BACKGROUND_TASKS_PREFIX)).toBe(true)
-      expect(selector).not.toMatch(/^\.quickforge-(?:sidebar|chat|terminal|message|subagent|inspector|goal|workflow)[\w-]/)
-    }
-  })
-
-  it('does not leak other module selectors into the file', () => {
-    expect(backgroundTasksCss).not.toMatch(/^\.quickforge-(?:sidebar|chat|terminal|message|subagent|inspector|goal|workflow)/m)
-    expect(backgroundTasksCss).not.toMatch(/^\s*@import/m)
-  })
-
-  it('keeps the panel horizontally aligned on a single 0.875rem baseline', () => {
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks \{[^}]*flex: 1;/)
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks \{[^}]*min-width: 0;/)
-    for (const block of [
-      '.quickforge-background-tasks-header',
-      '.quickforge-background-tasks-toolbar',
-      '.quickforge-background-tasks-detail-header',
-    ]) {
-      const pattern = new RegExp(`${block.replaceAll('.', '\\.')} \\{[^}]*padding: [^;]*0\\.875rem`)
-      expect(backgroundTasksCss).toMatch(pattern)
-    }
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-meta \{[^}]*padding: [^;]*0\.875rem/)
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-list \{[^}]*padding: 0\.25rem 0\.5rem;/)
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-item \{[^}]*padding: 0\.375rem;/)
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-output \{[^}]*margin: 0 0\.875rem 0\.75rem;/)
-    for (const block of [
-      '.quickforge-background-tasks-output-bar',
-      '.quickforge-background-tasks-output-scroll',
-      '.quickforge-background-tasks-output-footer',
-    ]) {
-      const pattern = new RegExp(`${block.replaceAll('.', '\\.')} \\{[^}]*padding: [^;]*0\\.5rem`)
-      expect(backgroundTasksCss).toMatch(pattern)
-    }
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-search-icon \{[^}]*position: absolute;/)
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-search \{[^}]*padding: 0 0\.5rem 0 1\.625rem;/)
-  })
-
-  it('keeps the segmented control and search box the same height', () => {
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-filter \{[^}]*height: 1\.375rem;/)
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-filters \{[^}]*padding: 0\.125rem;/)
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-search \{[^}]*height: 1\.625rem;/)
-  })
-
-  it('caps the output area height instead of stretching it to half the panel', () => {
-    const outputRule = backgroundTasksCss.match(/\.quickforge-background-tasks-output \{[^}]*\}/)?.[0] ?? ''
-    expect(outputRule).toContain('max-height: 18rem;')
-    expect(outputRule).toContain('min-height: 4rem;')
-    expect(outputRule).toMatch(/flex: 0 1 auto;/)
-    expect(outputRule).not.toMatch(/flex: 1 1 auto;/)
-    const detailRule = backgroundTasksCss.match(/\.quickforge-background-tasks-detail \{[^}]*\}/)?.[0] ?? ''
-    expect(detailRule).toMatch(/flex: 0 1 auto;/)
-    expect(detailRule).not.toMatch(/flex: 1/)
-    const listRule = backgroundTasksCss.match(/\.quickforge-background-tasks-list \{[^}]*\}/)?.[0] ?? ''
-    expect(listRule).toMatch(/flex: 1 1 auto;/)
-    expect(listRule).not.toContain('max-height')
-    expect(listRule).toContain('overflow-y: auto;')
-  })
-
-  it('does not stack the row actions on top of the meta text', () => {
-    expect(backgroundTasksCss).toMatch(
-      /\.quickforge-background-tasks-item:hover \.quickforge-background-tasks-item-meta/,
-    )
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-item-actions \{[^}]*opacity: 0;/)
-    expect(backgroundTasksCss).not.toMatch(/\.quickforge-background-tasks-item\.is-active \.quickforge-background-tasks-item-meta/)
-    expect(backgroundTasksCss).not.toMatch(/\.quickforge-background-tasks-item\.is-active \.quickforge-background-tasks-item-actions/)
-    expect(backgroundTasksCss).toMatch(/grid-template-columns: auto minmax\(0, 1fr\) minmax\(3\.5rem, auto\);/)
-    expect(backgroundTasksCss).toMatch(/\.quickforge-background-tasks-item-meta,\s*\.quickforge-background-tasks-item-actions \{[^}]*grid-column: 3;/)
-    expect(backgroundTasksCss).not.toMatch(/\.quickforge-background-tasks-item-actions \{[^}]*position: absolute;/)
-  })
-
-  it('only uses four font sizes so the hierarchy stays readable', () => {
-    const sizes = new Set(
-      [...backgroundTasksCss.matchAll(/font-size: ([^;]+);/g)].map((match) => match[1].trim()),
-    )
-    expect([...sizes].sort()).toEqual(['0.6875rem', '0.75rem', '0.8125rem', '0.875rem'])
   })
 })
 

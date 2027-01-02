@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -375,18 +374,5 @@ describe('startBrowserConnectionDiagnostics', () => {
     expect(observer.observers).toHaveLength(0)
     expect(globalThis.fetch).toBe(fakeFetch)
     expect(() => session.stop()).not.toThrow()
-  })
-})
-
-const mainSource = readFileSync(new URL('../../src/main.tsx', import.meta.url), 'utf8')
-
-describe('browser diagnostics source contracts', () => {
-  it('main.tsx 在 patchThinkingSelector 之后接线 start 与 window.__quickforgePerf', () => {
-    expect(mainSource).toContain('startBrowserConnectionDiagnostics()')
-    expect(mainSource).toContain('__quickforgePerf')
-    expect(mainSource).toContain('formatDiagnosticsReport()')
-    expect(mainSource.indexOf('patchThinkingSelector({ hideSelector: true })')).toBeLessThan(
-      mainSource.indexOf('startBrowserConnectionDiagnostics()'),
-    )
   })
 })

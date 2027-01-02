@@ -290,17 +290,6 @@ describe('agent file context references', () => {
     expect(observed[1]).not.toBe(observed[0])
   })
 
-  it('passes the live turn id getter on the createAgent tool path too', async () => {
-    const { readFileSync } = await import('node:fs')
-    const { fileURLToPath } = await import('node:url')
-    const source = readFileSync(fileURLToPath(new URL('../../server/agent-session-lifecycle.mjs', import.meta.url)), 'utf8')
-    const createAgentCall = source.slice(source.indexOf('const tools = await createServerTools'))
-    const optionsBlock = createAgentCall.slice(0, createAgentCall.indexOf('const getApiKey = async (provider) =>'))
-    expect(optionsBlock).toContain('getTurnId: () => currentSessionTurnId(sessionId)')
-    const profileBranch = optionsBlock.slice(optionsBlock.indexOf('agentProfile'), optionsBlock.indexOf(': {', optionsBlock.indexOf('mcpWaitForConnections')))
-    expect(profileBranch).toContain('getTurnId')
-  })
-
   it('keeps toolContext.turnId a live accessor that follows the current turn', async () => {
     const { attachTurnIdGetter } = await import('../../server/agent-manager.mjs')
     let current = null

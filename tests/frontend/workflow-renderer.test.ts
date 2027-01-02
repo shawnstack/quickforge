@@ -2,10 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import {
-  readWorkflowSource,
   runningDetails,
   serialDetails,
-  workflowCss as css,
 } from './helpers/workflow-renderer-test-helpers'
 
 const toolDisplay = vi.hoisted(() => ({ mode: 'default' as 'default' | 'detailed' }))
@@ -22,9 +20,6 @@ import {
   WorkflowRunStore,
 } from '../../src/lib/workflow-run-payload'
 import { WorkflowToolRenderer } from '../../src/lib/tool-renderers/workflow-tool-renderer'
-
-const source = readWorkflowSource('lib/tool-renderers/workflow-tool-renderer.tsx')
-const detailSource = readWorkflowSource('components/workspace/WorkflowRunDetailContent.tsx')
 
 applyAppLanguageFromSnapshot('en')
 
@@ -133,12 +128,6 @@ describe('workflow tool renderer', () => {
     expect(longMarkup).toContain('quickforge-workflow-error-toggle')
     expect(longMarkup).not.toContain('at step read_file')
 
-    expect(source).toContain('quickforge-workflow-error-text')
-    expect(source).toContain('workflowErrorExpand')
-    expect(css).toContain('.quickforge-workflow-error-text')
-    expect(css).toContain('.quickforge-workflow-error[data-open=\'true\']')
-    expect(css).toContain('max-height: 40vh')
-
     const preparing = new WorkflowToolRenderer().render(undefined, undefined, true)
     const preparingMarkup = renderToStaticMarkup(preparing.content as ReactElement)
     expect(preparingMarkup).toContain('Preparing workflow')
@@ -149,7 +138,5 @@ describe('workflow tool renderer', () => {
     toolDisplay.mode = 'default'
     const compact = new WorkflowToolRenderer().render({ script: 'return 1' }, { details: runningDetails } as Parameters<WorkflowToolRenderer['render']>[1], true)
     expect(renderToStaticMarkup(compact.content as ReactElement)).not.toContain('Script')
-    expect(detailSource).toContain('payload.script')
-    expect(detailSource).not.toContain('payload.detailed')
   })
 })

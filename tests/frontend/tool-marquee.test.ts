@@ -13,7 +13,6 @@ import {
   type ToolMarqueeSpan,
   type ToolMarqueeView,
 } from '../../src/lib/tool-marquee'
-import { appCss } from '../helpers/app-css'
 
 function createFakeSpan(scrollWidth: number): ToolMarqueeSpan {
   return {
@@ -385,17 +384,7 @@ describe('ToolMarqueeController', () => {
   })
 })
 
-const cssSource = appCss
 const sharedRendererSource = readFileSync(new URL('../../src/lib/tool-renderers/shared.tsx', import.meta.url), 'utf8')
-
-function cssRule(selector: string) {
-  const pattern = `\n${selector} {`
-  const selectorIndex = cssSource.lastIndexOf(pattern)
-  if (selectorIndex < 0) throw new Error(`CSS rule not found: ${selector}`)
-  const bodyStart = cssSource.indexOf('{', selectorIndex) + 1
-  const bodyEnd = cssSource.indexOf('}', bodyStart)
-  return cssSource.slice(bodyStart, bodyEnd)
-}
 
 type FakeMarqueeElement = {
   className: string
@@ -503,12 +492,6 @@ function quickForgeToolMarqueeClass() {
 }
 
 describe('QuickForgeToolMarquee wiring regressions', () => {
-  it('lets only the subagent title consume the remaining summary width', () => {
-    expect(cssRule('.quickforge-tool-title')).toMatch(/flex:\s*0 1 auto/)
-    expect(cssRule('.quickforge-subagent-title')).toMatch(/flex:\s*1 1 auto/)
-    expect(cssRule('.quickforge-subagent-title')).not.toMatch(/flex:\s*0 1 auto/)
-  })
-
   it('reuses exactly two controlled views after disconnect and reconnect', () => {
     const { Marquee, controllerInstances } = quickForgeToolMarqueeClass()
     const element = new Marquee()

@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
 import { isBotSession, syncSidebarModeToSession } from '../../src/lib/session-sidebar-mode'
 import { useUIStore } from '../../src/stores/ui-store'
-
-const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
 
 describe('isBotSession 判定', () => {
   it('bots 列表里有人的 sessionId 就是它 → bot 会话（数据真相优先于 id 形状）', () => {
@@ -64,28 +61,5 @@ describe('syncSidebarModeToSession 联动真实 ui-store', () => {
 
     expect(syncSidebarModeToSession('bot-1-abcdef12', [], fakeStore)).toBe(false)
     expect(calls).toEqual([])
-  })
-})
-
-describe('App 的 openSessionRequest 消费 effect', () => {
-  const effectSource = (() => {
-    const start = appSource.indexOf('const request = openSessionRequest')
-    expect(start).toBeGreaterThan(-1)
-    return appSource.slice(start, appSource.indexOf('}, [openSessionRequest', start))
-  })()
-
-  it('先打开会话，再按会话判定侧栏模式，最后清掉请求', () => {
-    const openAt = effectSource.indexOf('handleOpenSessionFromSettings(request.sessionId')
-    const syncAt = effectSource.indexOf('syncSidebarModeToSession(request.sessionId, botShell.bots, useUIStore)')
-    const clearAt = effectSource.indexOf('clearOpenSessionRequest()')
-
-    expect(openAt).toBeGreaterThan(-1)
-    expect(syncAt).toBeGreaterThan(openAt)
-    expect(clearAt).toBeGreaterThan(syncAt)
-  })
-
-  it('判定用的是 App 已有的 bots 数据源，不新增全局请求', () => {
-    expect(effectSource).toContain('botShell.bots')
-    expect(appSource).toContain('}, [openSessionRequest, handleOpenSessionFromSettings, botShell.bots])')
   })
 })

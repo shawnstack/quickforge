@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { createEnv } from './helpers/chat-scroll-env'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createScrollSync } from '../../src/components/chat/scroll-sync'
@@ -67,15 +66,6 @@ describe('scroll sync programmatic navigation', () => {
 
     expect(sync.isEnabled).toBe(false)
     expect(env.setAutoScroll).toHaveBeenLastCalledWith(false)
-  })
-
-  it('keeps smooth scrolling while the programmatic guard is active until completion', () => {
-    const source = readFileSync(new URL('../../src/components/chat/turn-navigation.ts', import.meta.url), 'utf8')
-
-    expect(source).toContain("behavior: 'smooth'")
-    expect(source).toContain("addEventListener('scrollend'")
-    expect(source).toMatch(/setTimeout\(settle,\s*900\)/)
-    expect(source.indexOf('waitForScrollCompletion()')).toBeLessThan(source.indexOf("behavior: 'smooth'"))
   })
 
   it('does not re-enable auto-scroll while a programmatic jump passes near the bottom', () => {

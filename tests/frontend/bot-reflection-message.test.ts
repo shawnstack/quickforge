@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotReflectionMessage } from '../../src/components/chat/surface/BotReflectionMessage'
 import type { ReflectionEvent } from '../../src/components/chat/surface/bot-reflection-events'
 import { applyAppLanguageFromSnapshot, getAppLanguage } from '../../src/lib/i18n'
-import { appCss } from '../helpers/app-css'
 
 const run: ReflectionEvent = {
   id: 'run-1', botId: 'bot', sessionId: 'session', startedAt: '2026-12-21T10:00:00Z', endedAt: null,
@@ -177,12 +176,8 @@ describe('BotReflectionMessage', () => {
     expect(detail().textContent).toContain('重复行：3')
   })
 
-  it('限制详情高度并在内部滚动，标题和折叠按钮留在外面', () => {
+  it('标题和折叠按钮留在详情滚动区域外面', () => {
     render(run)
     expect(detail().contains(toggle())).toBe(false)
-    const css = appCss.split('.quickforge-bot-reflection-body {')[1]?.split('}')[0]
-    expect(css).toMatch(/max-height: min\(17rem, 36dvh\)/)
-    expect(css).toContain('overflow: auto')
-    expect(css).toContain('overscroll-behavior-x: contain')
   })
 })

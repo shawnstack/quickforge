@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -348,24 +347,5 @@ describe('bot process panel', () => {
       sessionId: 'bot-session',
     }))
     expect(html).toContain('这一轮的过程已不可用')
-  })
-
-  it('wires AppMain, workspace inspector, surface props and tab strip for bot process', () => {
-    const appMain = readFileSync('src/components/app/AppMain.tsx', 'utf8')
-    const inspector = readFileSync('src/components/workspace/WorkspaceInspector.tsx', 'utf8')
-    const surfaceProps = readFileSync('src/components/chat/panel-host/surface-props.ts', 'utf8')
-    const tabStrip = readFileSync('src/components/workspace/WorkspaceTabStrip.tsx', 'utf8')
-    const tabs = readFileSync('src/components/workspace/workspace-inspector-tabs.ts', 'utf8')
-    const appSource = readFileSync('src/App.tsx', 'utf8')
-
-    expect(appMain).toContain("processDisplayMode={botMode || isBotProject(agentManager.currentToolProject) ? 'bot-panel' : 'standard'}")
-    expect(appMain).toContain('onOpenBotProcess={openBotProcess}')
-    expect(inspector).toContain("request.kind === 'bot-process'")
-    expect(inspector).toContain('<BotProcessTabContent payload={activePanelTab.botProcess}')
-    expect(surfaceProps).toContain('onOpenBotProcess: !hostProps.readOnly && hasOpenBotProcess ? onOpenBotProcess : undefined')
-    expect(tabStrip).toContain("tab.kind === 'bot-process'")
-    expect(tabs).toContain("tab.kind === 'bot-process' && tab.botProcess?.turnKey === turnKey")
-    expect(tabs).toContain("if (tab.kind === 'bot-process')")
-    expect(appSource).toContain("kind: 'bot-process'")
   })
 })

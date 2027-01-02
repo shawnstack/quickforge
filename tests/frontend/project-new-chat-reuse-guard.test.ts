@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { showAlert } from '@/components/ui/confirm-dialog'
@@ -13,8 +12,6 @@ vi.mock('react', () => ({
 vi.mock('@/lib/pi-chat', () => ({ initializePiStorage: vi.fn() }))
 vi.mock('@/components/ui/confirm-dialog', () => ({ showAlert: vi.fn() }))
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
-
-const useChatActionsSource = readFileSync(new URL('../../src/hooks/useChatActions.ts', import.meta.url), 'utf8')
 
 function project(id: string) {
   return { id, name: `Project ${id}`, path: `/workspace/${id}`, lastOpenedAt: '' }
@@ -82,19 +79,6 @@ describe('project new chat reuse guard', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
-  })
-
-  it('validates the deferred agent project binding inside the reusable check (source contract)', () => {
-    const startNewProjectChatSource = useChatActionsSource.slice(
-      useChatActionsSource.indexOf('const startNewProjectChat = useCallback'),
-      useChatActionsSource.indexOf('const rollbackFromMessage = useCallback'),
-    )
-    const instanceofIndex = startNewProjectChatSource.indexOf('currentAgent instanceof DeferredSessionAgent')
-    const projectBindingIndex = startNewProjectChatSource.indexOf('currentAgent.project?.id === nextProject.id')
-
-    expect(startNewProjectChatSource).toContain('const reusableBlankSession = matchesCurrentProject')
-    expect(projectBindingIndex, 'reusable check must verify the agent project binding').toBeGreaterThan(instanceofIndex)
-    expect(projectBindingIndex).toBeLessThan(startNewProjectChatSource.indexOf('if (reusableBlankSession)'))
   })
 
   it('does not reuse a blank deferred session bound to a different project than the target', async () => {

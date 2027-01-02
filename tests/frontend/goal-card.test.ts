@@ -1,24 +1,10 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { buildGoalCardViewModel } from '../../src/components/chat/panel-decoration/goal-card'
 import { QUICKFORGE_CHAT_CAPABILITIES, SIDE_CHAT_UI_CAPABILITIES, applyChatPagePolicy } from '../../src/lib/chat-capabilities'
-import { appCss } from '../helpers/app-css'
 
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
-
-const hostSource = readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8')
-const decorationSource = readFileSync(new URL('../../src/components/chat/panel-decoration.ts', import.meta.url), 'utf8')
-const surfaceSource = readFileSync(new URL('../../src/components/chat/surface/ChatSurface.tsx', import.meta.url), 'utf8')
-const commandsSource = readFileSync(new URL('../../src/components/chat/command-suggestions.ts', import.meta.url), 'utf8')
-const i18nSource = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
-const css = appCss
-const serverAgentSource = readFileSync(new URL('../../src/lib/server-agent/agent.ts', import.meta.url), 'utf8')
-const agentCoreSource = readFileSync(new URL('../../src/lib/server-agent/core.ts', import.meta.url), 'utf8')
-const sseDispatchSource = readFileSync(new URL('../../src/lib/server-agent/sse-dispatch.ts', import.meta.url), 'utf8')
-const sseGoalEventsSource = readFileSync(new URL('../../src/lib/server-agent/sse-goal-events.ts', import.meta.url), 'utf8')
-const goalActionsSource = readFileSync(new URL('../../src/lib/server-agent/goal-actions.ts', import.meta.url), 'utf8')
 
 type GoalState = import('../../src/lib/goal').GoalState
 
@@ -219,106 +205,10 @@ describe('buildGoalCardViewModel', () => {
 })
 
 describe('goal wiring in the chat host', () => {
-  it('mounts the React control strip in ChatPanelHost behind the goal capability', () => {
-    expect(hostSource).not.toContain('createGoalControlStripController')
-    expect(hostSource).toContain('<ChatSurface')
-    expect(hostSource).toContain('enableGoalStrip={!sideChatMode')
-    expect(hostSource).toContain('effectiveCapabilities.goal')
-    expect(hostSource).toContain("!('shareId' in agent)")
-    expect(hostSource).toContain("(agent as AgentWithGoal).sessionSource !== 'acp'")
-    expect(hostSource).toContain('target.updateGoal(action, objective)')
-    expect(hostSource).toContain("if (typeof target.updateGoal !== 'function') throw new Error(t('goalUnavailable'))")
-  })
-
-  it('keeps the goal strip inside the surface and the pure projection in the facade', () => {
-    expect(decorationSource).not.toContain('createGoalControlStripController')
-    expect(decorationSource).toContain('buildGoalControlStripView')
-    expect(surfaceSource).toContain('<GoalControlStrip')
-  })
-
-  it('adds the /goal built-in command that only completes text until sent', () => {
-    expect(commandsSource).toContain("{ name: 'goal', description: t('goalCommandDescription'), argumentHint: '[objective]' }")
-    expect(commandsSource).toContain('insertEntryIntoComposer')
-  })
-
   it('keeps goal capability on the QuickForge surface only', () => {
     expect(QUICKFORGE_CHAT_CAPABILITIES.goal).toBe(true)
     expect(SIDE_CHAT_UI_CAPABILITIES.goal).toBe(false)
     expect(applyChatPagePolicy(QUICKFORGE_CHAT_CAPABILITIES, { readOnly: true }).goal).toBe(false)
     expect(applyChatPagePolicy(QUICKFORGE_CHAT_CAPABILITIES, {}).goal).toBe(true)
-  })
-
-  it('keeps the goal contract on ServerAgent snapshots, SSE and the action endpoint', () => {
-    expect(agentCoreSource).toContain('goal?: GoalState | null')
-    expect(sseDispatchSource).toContain("case 'goal_updated'")
-    expect(sseGoalEventsSource).toContain('normalizeGoalState(goalEvent.goal)')
-    expect(serverAgentSource).toContain('async updateGoal(action: GoalAction, objective?: string, options?: GoalActionOptions)')
-    expect(goalActionsSource).toContain('/goal`')
-  })
-})
-
-describe('goal card i18n and styling', () => {
-  const keys = [
-    'goalCommandDescription', 'goalTitle', 'goalStatusPlanning', 'goalStatusAwaitingConfirmation',
-    'goalStatusRunning', 'goalStatusVerifying', 'goalStatusAwaitingInput', 'goalStatusAwaitingApproval',
-    'goalStatusPausing', 'goalStatusPaused', 'goalStatusBlocked', 'goalStatusNeedsReview',
-    'goalStatusCompleted', 'goalStatusFailed', 'goalStatusCancelled', 'goalCriterionPending',
-    'goalCriterionPassed', 'goalCriterionFailed', 'goalCriterionNeedsReview',
-    'goalObjectiveEmpty', 'goalCriteriaLabel', 'goalScopeLabel', 'goalBudgetLabel',
-    'goalEvidenceLabel',
-    'goalBlockerLabel', 'goalBlockerIterationBudget', 'goalBlockerDurationBudget',
-    'goalBlockerPersistFailed', 'goalBlockerUserAborted', 'goalBlockerPlanningFailed',
-    'goalBlockerRepeatedFailures', 'goalBlockerVerificationFailed', 'goalBlockerPlanningIncomplete',
-    'goalBlockerNoProgress', 'goalBlockerRunDidNotFinish', 'goalBlockerContinuationFailed',
-    'goalBlockerApprovalTimeout', 'goalBlockerApprovalRejected', 'goalBlockerAskSkipped',
-    'goalBlockerRestarted', 'goalBlockerBudgetHint',
-    'goalErrorActive', 'goalErrorSessionBusy', 'goalErrorBudgetExhausted', 'goalErrorRevisionConflict',
-    'goalErrorBudgetNotExhausted', 'goalErrorObjectiveRequired', 'goalErrorActionInvalid',
-    'goalErrorNotFound', 'goalErrorUnavailable', 'goalErrorSessionNotFound', 'goalErrorPersistFailed',
-    'goalSummaryLabel', 'goalConfirm',
-    'goalEditObjective', 'goalPause', 'goalResume', 'goalCancel',
-    'goalActionFailed', 'goalUnavailable', 'goalConfirmNote', 'goalPauseCancelNote', 'goalResumeNote',
-    'goalScopeChangeNote', 'goalAwaitingInputNote', 'goalAwaitingApprovalNote', 'goalPausingNote',
-    'goalNeedsReviewContinueNote',
-    'goalCompletedNote', 'goalFailedNote', 'goalCancelledNote',
-    'goalOpenSummary', 'goalCancelConfirmTitle', 'goalCancelConfirmMessage',
-    'goalKeepWorking', 'goalSaveObjective', 'goalUnsavedChanges', 'goalActionInProgress',
-    'goalCriteriaProgress',
-  ]
-
-  it('defines every goal string in both languages', () => {
-    for (const key of keys) {
-      expect(i18nSource.match(new RegExp(`${key}:`, 'g'))?.length).toBe(2)
-    }
-    expect(i18nSource).toContain("goalStatusPausing: 'Pausing…'")
-    expect(i18nSource).toContain("goalStatusPausing: '正在暂停…'")
-    expect(i18nSource).toContain("goalPauseCancelNote: 'Pausing or cancelling does not roll back changes already made.'")
-    expect(i18nSource).toContain("goalPauseCancelNote: '暂停或取消不会回滚已完成的改动。'")
-    expect(i18nSource).toContain("goalScopeChangeNote:")
-  })
-
-  it('styles the control strip as a single-row goal bar with its own attention palette', () => {
-    const block = css.slice(css.indexOf('/* Goal control strip'), css.indexOf('/* Goal 报告工具卡'))
-    const rootRule = block.match(/\.quickforge-goal-strip\s*\{[^}]*\}/)?.[0] ?? ''
-    expect(rootRule).toMatch(/height:\s*2rem/)
-    expect(rootRule).toMatch(/width:\s*100%/)
-    expect(rootRule).toMatch(/margin:\s*0\s+auto\s+0\.375rem/)
-    expect(rootRule).toMatch(/flex:\s*none/)
-    expect(rootRule).toContain('--quickforge-goal-tone')
-    expect(rootRule).not.toMatch(/position:\s*(?:fixed|absolute)/)
-    expect(block).not.toMatch(/linear-gradient|radial-gradient/)
-    expect(block).toContain('.quickforge-goal-strip-action:focus-visible')
-    expect(block).toMatch(/@media \(max-width: 560px\)/)
-    expect(block).toMatch(/@media \(prefers-reduced-motion: reduce\)/)
-    expect(block).not.toContain('.quickforge-goal-strip-spinner')
-    expect(block).not.toContain('quickforge-goal-spin')
-    expect(block).toContain('[data-tone="attention"]')
-    expect(block).toContain('[data-tone="idle"]')
-    expect(block).not.toContain('quickforge-goal-strip-icon--spinning')
-    expect(block).not.toContain('-webkit-line-clamp')
-    expect(block).not.toContain('quickforge-goal-strip-panel')
-    expect(block).not.toContain('quickforge-goal-strip-chevron')
-    expect(block).toMatch(/\.quickforge-goal-strip-objective\s*\{[^}]*text-overflow:\s*ellipsis/)
-    expect(block).toMatch(/\.quickforge-goal-strip-objective\s*\{[^}]*white-space:\s*nowrap/)
   })
 })

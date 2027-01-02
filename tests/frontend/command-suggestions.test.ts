@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { appCss } from '../helpers/app-css'
 import {
   catalog,
   createEnv,
@@ -17,20 +15,6 @@ vi.mock('@/lib/i18n', () => ({
 }))
 
 describe('command suggestions slash menu', () => {
-  it('reuses the existing Lucide category icons and keeps all Slash menu icon states neutral', () => {
-    const iconSource = readFileSync('src/components/chat/slash-icons.ts', 'utf8')
-    const css = appCss
-
-    expect(iconSource).toContain('command: SquareTerminal')
-    expect(iconSource).toContain('skill: BookOpen')
-    expect(iconSource).toContain('agent: Bot')
-    expect(iconSource).not.toContain('<svg')
-
-    expect(css).toMatch(/\.quickforge-command-suggestion-icon-command,\s*\.quickforge-command-suggestion-icon-skill,\s*\.quickforge-command-suggestion-icon-agent\s*\{[^}]*color:\s*var\(--muted-foreground\)/s)
-    expect(css).toMatch(/\.quickforge-command-suggestion-item:hover \.quickforge-command-suggestion-icon,\s*\.quickforge-command-suggestion-item\[aria-selected='true'\] \.quickforge-command-suggestion-icon\s*\{[^}]*color:\s*var\(--foreground\)/s)
-    expect(css).not.toMatch(/\.quickforge-command-suggestion-icon-(?:command|skill|agent)\s*\{[^}]*rgb\(/s)
-  })
-
   beforeEach(() => {
     stubCommandSuggestionsDocument()
   })

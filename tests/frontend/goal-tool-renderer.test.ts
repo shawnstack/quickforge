@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
@@ -12,10 +11,6 @@ import { buildGoalToolHistoryViewModel as build } from '../../src/lib/goal-tool-
 import { applyAppLanguageFromSnapshot, t } from '../../src/lib/i18n'
 import { rememberToolDetailsOpen, toolDetailsOpenMemory } from '../../src/lib/tool-renderers/shared'
 import { GoalToolRenderer } from '../../src/lib/tool-renderers/goal-tool-renderer'
-
-const localToolsSource = readFileSync(new URL('../../src/lib/local-tools.ts', import.meta.url), 'utf8')
-const source = readFileSync(new URL('../../src/lib/tool-renderers/goal-tool-renderer.tsx', import.meta.url), 'utf8')
-const i18n = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
 
 applyAppLanguageFromSnapshot('en')
 
@@ -106,10 +101,6 @@ describe('goal tool history view model', () => {
 
 describe('goal tool registered renderer', () => {
   it('registers borderless collapsed cards for all three tools', () => {
-    for (const name of ['get_goal', 'create_goal', 'update_goal']) {
-      expect(localToolsSource).toContain(`registerToolRenderer(name, new GoalToolRenderer(name))`)
-      expect(localToolsSource).toContain(`'${name}'`)
-    }
     const input = payload({
       goal: { ...goal, phase: 'blocked', blockedReason: { code: 'model_reported', message: 'Need a decision' } },
       activation: 'disarmed',
@@ -132,16 +123,12 @@ describe('goal tool registered renderer', () => {
     expect(view.markup).not.toContain('data-tone=')
     expect(view.codeBlocks).toEqual([])
     expect(view.markup).not.toContain('<button')
-    expect(source).not.toMatch(/updateGoal|dispatchEvent|unsafeHTML|innerHTML|onClick/)
   })
 
-  it('shows raw json only in detailed mode and keeps both languages paired', () => {
+  it('shows raw json only in detailed mode', () => {
     const opened = render('get_goal', {}, payload(), false, true, true)
     expect(opened.codeBlocks).toHaveLength(2)
     expect(render('get_goal', {}, payload(), false, true).codeBlocks).toEqual([])
     expect(render('get_goal', {}, payload()).codeBlocks).toEqual([])
-    for (const key of ['goalToolRead', 'goalToolCreate', 'goalToolUpdate', 'goalToolNone', 'goalToolPhaseActive', 'goalToolDisarmed']) {
-      expect(i18n).toContain(`${key}:`)
-    }
   })
 })

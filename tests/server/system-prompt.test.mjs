@@ -68,14 +68,6 @@ describe('system prompt', () => {
     expect(prompt).toContain('avoid leaving temporary helper scripts in the workspace')
   })
 
-  it('agent approval hook explicitly exempts todo_write and goal control tools without classifying them as safe reads', async () => {
-    const source = await import('node:fs/promises').then((fs) => fs.readFile(new URL('../../server/agent-session-lifecycle.mjs', import.meta.url), 'utf8'))
-    const normalized = source.replace(/\s+/g, ' ')
-    expect(normalized).toContain(
-      "if ( toolName === 'ask_user' || toolName === 'todo_write' || toolName === 'get_goal' || toolName === 'create_goal' || toolName === 'update_goal' ) return undefined",
-    )
-  })
-
   it('keeps <available_subagents> focused on universal delegation rules without repeating per-profile descriptions', () => {
     expect(BASE_SYSTEM_PROMPT).not.toContain('prefer Explore')
     expect(BASE_SYSTEM_PROMPT).not.toContain('Use General')

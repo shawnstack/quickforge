@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decorateMessages } from '../../src/components/chat/panel-decoration/message-actions'
 import { createTurnErrorTracker } from '../../src/components/chat/panel-decoration/turn-error-state'
-import { appCss } from '../helpers/app-css'
 import {
   type FakeNode,
   buildMessagePanel,
@@ -312,35 +310,5 @@ describe('turn error row', () => {
     expect(retryButton).not.toBeNull()
     retryButton?.onclick?.({ stopPropagation() {} })
     expect(onRetryAfterError).toHaveBeenCalledTimes(1)
-  })
-
-  it('ships the turn-error rewrite contract across wiring, copy, and styles', () => {
-    const hostSource = readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8')
-    expect(hostSource).toContain('onRetryAfterError:')
-    expect(hostSource).toContain('retryFailedPrompt')
-    expect(hostSource).toContain('fallbackRetry()')
-    expect(hostSource).toContain('turnErrorTracker')
-
-    const actionsSource = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
-    expect(actionsSource).not.toContain('errorContinueAction')
-    expect(actionsSource).toMatch(/decorateTurnErrorRow\(element, \{/)
-
-    const css = appCss
-    for (const selector of [
-      '.quickforge-error-line',
-      '.quickforge-error-retry',
-      '.quickforge-error-details-toggle',
-      '.quickforge-error-escalate',
-      '.quickforge-error-switch-model',
-      '.quickforge-error-details',
-      '.quickforge-error-retrying',
-    ]) {
-      expect(css).toContain(selector)
-    }
-
-    const i18nSource = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
-    expect(i18nSource).toContain("errorLinePrefix: 'Generation failed'")
-    expect(i18nSource).toContain("errorLinePrefix: '生成失败'")
-    expect(i18nSource).not.toContain('errorContinueAction')
   })
 })

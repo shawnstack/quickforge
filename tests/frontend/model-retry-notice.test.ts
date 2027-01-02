@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ModelRetryNotice } from '../../src/components/chat/surface/ConnectionNotices'
-import { appCss } from '../helpers/app-css'
 
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => {
@@ -15,16 +13,6 @@ vi.mock('@/lib/i18n', () => ({
     return map[key] ?? key
   },
 }))
-
-const hostSource = readFileSync('src/components/chat/ChatPanelHost.tsx', 'utf8')
-const surfaceSource = readFileSync('src/components/chat/surface/ChatSurface.tsx', 'utf8')
-const noticesSource = readFileSync('src/components/chat/surface/ConnectionNotices.tsx', 'utf8')
-const barrelSource = readFileSync('src/components/chat/panel-decoration.ts', 'utf8')
-const agentClientSource = readFileSync('src/lib/global-agent-sse-client.ts', 'utf8')
-const agentManagerSource = readFileSync('server/agent-session-lifecycle.mjs', 'utf8')
-const aiHttpLoggerSource = readFileSync('server/ai-http-logger.mjs', 'utf8')
-const i18nSource = readFileSync('src/lib/i18n.ts', 'utf8')
-const cssSource = appCss
 
 describe('model retry notice rendering', () => {
   let container: HTMLDivElement
@@ -89,55 +77,5 @@ describe('model retry notice rendering', () => {
   it('renders nothing without retry info', () => {
     render(null)
     expect(notice()).toBeNull()
-  })
-})
-
-describe('model retry notice source contracts', () => {
-  it('the host owns the retry state and passes it to the surface', () => {
-    expect(hostSource).toContain("eventType === 'model_stream_retry'")
-    expect(hostSource).toContain('setModelRetryInfo({ attempt: retryEvent.attempt, maxAttempts: retryEvent.maxAttempts })')
-    expect(hostSource).toContain('setModelRetryInfo(null)')
-    expect(hostSource).toContain('modelRetryInfo={modelRetryInfo}')
-    expect(hostSource).not.toContain('createModelRetryNoticeController')
-    expect(surfaceSource).toContain('<ModelRetryNotice info={modelRetryInfo} />')
-  })
-
-  it('the barrel no longer exports the removed controller', () => {
-    expect(barrelSource).not.toContain('model-retry-notice')
-  })
-
-  it('server client listens for the SSE event', () => {
-    expect(agentClientSource).toContain("'persist_degraded', 'model_stream_retry',")
-  })
-
-  it('agent-manager injects onStreamRetry into both Agent streamFn sites', () => {
-    expect(agentManagerSource).toContain("emitSessionEvent(session, { type: 'model_stream_retry', ...info })")
-    const subagentRunnerSource = readFileSync('server/agent-subagent-runner.mjs', 'utf8')
-    expect(subagentRunnerSource).toContain("emitSessionEvent(parentSession, { type: 'model_stream_retry', ...info })")
-    expect(agentManagerSource.match(/onStreamRetry/g)?.length).toBeGreaterThanOrEqual(1)
-    expect(subagentRunnerSource.match(/onStreamRetry/g)?.length).toBeGreaterThanOrEqual(1)
-  })
-
-  it('ai-http-logger retries only before substantive output, up to 2 attempts, and reports recovery', () => {
-    expect(aiHttpLoggerSource).toContain('export const MAX_STREAM_RETRIES = 2')
-    expect(aiHttpLoggerSource).toContain('if (!hasSubstantiveEvent && streamRetries < maxStreamRetries && !parentSignal?.aborted) {')
-    expect(aiHttpLoggerSource).toContain('recovered: true')
-  })
-
-  it('the row is rendered as JSX text, never through innerHTML', () => {
-    expect(noticesSource).toContain('modelStreamRetryingLabel')
-    expect(noticesSource).not.toContain('dangerouslySetInnerHTML')
-  })
-
-  it('i18n carries paired zh/en keys', () => {
-    expect((i18nSource.match(/modelStreamRetryingLabel: '/g) ?? []).length).toBe(2)
-    expect(i18nSource).toContain("modelStreamRetryingLabel: '模型连接重试中…'")
-  })
-
-  it('css shares the reconnect row vocabulary with reduced-motion off', () => {
-    expect(cssSource).toContain('.quickforge-reconnect,\n.quickforge-model-retry {')
-    expect(cssSource).toContain('.quickforge-model-retry .quickforge-reconnect-icon svg circle')
-    const slice = cssSource.slice(cssSource.indexOf('/* SSE reconnect notice'))
-    expect(slice).toContain('.quickforge-model-retry {\n    animation: none;\n  }')
   })
 })

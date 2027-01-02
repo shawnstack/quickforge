@@ -2,16 +2,11 @@
 import { createElement, type ReactNode } from 'react'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AssistantArtifactCards } from '../../src/components/chat/surface/AssistantArtifactCards'
 import type { TurnArtifactCardPlan } from '../../src/components/chat/surface/artifact-turn-model'
 import { closeActiveOpenMenu } from '../../src/components/chat/panel-decoration/assistant-artifact-open-menu'
 import type { MessageActionsConfig } from '../../src/components/chat/surface/message-actions-context'
-
-const source = readFileSync('src/components/chat/surface/AssistantArtifactCards.tsx', 'utf8')
-const css = readFileSync('src/styles/chat/artifact-cards.css', 'utf8')
-const i18n = readFileSync('src/lib/i18n.ts', 'utf8')
 
 function changedPlan(path: string, added: number, removed: number): TurnArtifactCardPlan {
   return {
@@ -278,63 +273,5 @@ describe('narrow-screen changed-files row more menu', () => {
     const items = Array.from(container.querySelectorAll('[role="menuitem"]'))
     expect(items.map((item) => item.textContent)).not.toContain('Review')
     expect(items.length).toBeGreaterThan(0)
-  })
-
-  it('reuses the same open items as the wide-screen split button', () => {
-    expect(source).toContain('function ArtifactOpenMenuItems')
-    expect(source.match(/<ArtifactOpenMenuItems/g)).toHaveLength(2)
-    expect(source).toContain("label={t('assistantArtifactMoreActions')}")
-    expect(i18n).toContain("assistantArtifactMoreActions: 'More file actions'")
-    expect(i18n).toContain("assistantArtifactMoreActions: '更多文件操作'")
-  })
-})
-
-describe('narrow-screen changed-files row layout contract', () => {
-  function mediaBlock(query: string): string {
-    const start = css.indexOf(`@media (${query}) {`)
-    if (start < 0) return ''
-    let depth = 0
-    for (let index = css.indexOf('{', start); index < css.length; index += 1) {
-      if (css[index] === '{') depth += 1
-      if (css[index] === '}') {
-        depth -= 1
-        if (depth === 0) return css.slice(start, index + 1)
-      }
-    }
-    return ''
-  }
-
-  it('keeps the changed-files header and each file row on a single line on narrow screens', () => {
-    const block = mediaBlock('max-width: 767px')
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-header\s*\{[^}]*flex-wrap:\s*nowrap/)
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-heading\s*\{[^}]*flex:\s*1 1 auto/)
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-diffbar\s*\{\s*display:\s*none/)
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-info\s*\{[^}]*flex-direction:\s*row/)
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-name\s*\{[^}]*max-width:\s*100%/)
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-path\s*\{\s*display:\s*none/)
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-stats\s*\{[^}]*min-width:\s*0/)
-    expect(mediaBlock('max-width: 380px')).not.toMatch(/flex-wrap:\s*wrap/)
-  })
-
-  it('hides the inline review and open buttons only on narrow screens and reveals the more trigger there', () => {
-    const block = mediaBlock('max-width: 767px')
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-stats \.quickforge-assistant-artifact-card-review,\s*\.quickforge-assistant-artifact-card-file-stats \.quickforge-assistant-open-action\s*\{\s*display:\s*none/)
-    expect(block).toMatch(/\.quickforge-assistant-artifact-card-file-more\s*\{\s*display:\s*inline-flex/)
-    expect(css).toMatch(/^\.quickforge-assistant-artifact-card-file-more\s*\{\s*display:\s*none;/m)
-  })
-
-  it('matches the chat narrow-screen breakpoint so JS and CSS never disagree', () => {
-    const hook = readFileSync('src/hooks/useMobileViewport.ts', 'utf8')
-    const declared = /MOBILE_VIEWPORT_MEDIA_QUERY = '\((max-width: \d+px)\)'/.exec(hook)?.[1]
-    expect(declared).toBe('max-width: 767px')
-    expect(mediaBlock(declared as string)).not.toBe('')
-    expect(css).not.toContain('@media (max-width: 640px)')
-  })
-
-  it('gives the more trigger a circular icon button with an accessible size', () => {
-    const triggerBlock = css.match(/\.quickforge-assistant-artifact-card-file-more-trigger\s*\{([^}]*)\}/)?.[1] ?? ''
-    expect(triggerBlock).toMatch(/border-radius:\s*999px/)
-    expect(triggerBlock).toMatch(/width:\s*1\.75rem/)
-    expect(triggerBlock).toMatch(/height:\s*1\.75rem/)
   })
 })

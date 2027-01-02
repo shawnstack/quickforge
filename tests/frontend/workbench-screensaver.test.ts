@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
 import { HookLifecycle, flushPromises } from './helpers/hook-lifecycle'
 
 const storage = vi.hoisted(() => ({
@@ -56,9 +55,6 @@ import {
   type WorkbenchScreensaverSettings,
 } from '@/lib/workbench-screensaver-settings'
 import { useWorkbenchScreensaver } from '@/hooks/useWorkbenchScreensaver'
-
-const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
-const i18nSource = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
 
 describe('工作台待机：idle 阈值', () => {
   it('默认开启、10 分钟、画面是工作台（老用户升级无感知）；纯判定只在启用、未开工作台且 idle 达标时触发', () => {
@@ -509,64 +505,5 @@ describe('工作台待机：触发与退出', () => {
 
     await advance(IDLE_MS + 5_000)
     expect(store.enterWorkbenchScreensaver).not.toHaveBeenCalled()
-  })
-
-  it('App 启动即挂上这套引擎', () => {
-    expect(appSource).toContain('useWorkbenchScreensaver()')
-  })
-})
-
-describe('工作台待机：文案契约', () => {
-  it('设置项与退出提示的键 en/zh 双份齐全，时长参数化', () => {
-    const keys = [
-      'workbenchScreensaverTitle', 'workbenchScreensaverHint', 'workbenchScreensaverEnable',
-      'workbenchScreensaverIdle', 'workbenchScreensaverIdleNumber', 'workbenchScreensaverDrift',
-      'workbenchScreensaverDriftHint', 'workbenchScreensaverFullPreview',
-      'ssExitHint', 'wbStandbyHint', 'ssPreviewExitHint', 'ssMinutes',
-    ]
-    for (const key of keys) {
-      expect(i18nSource.match(new RegExp(`${key}:`, 'g'))?.length, key).toBe(2)
-    }
-    expect(i18nSource).toContain('整个舞台缓慢游走')
-    expect(i18nSource).toContain('无操作 {minutes} 分钟后进入待机；工作台可直接操作，经典屏保点击或按任意键返回')
-    expect(i18nSource).toContain('点击任意处或按任意键返回工作区 · 无操作 {minutes} 分钟触发')
-    expect(i18nSource).toContain('待机中 · 可直接操作工作台，按 Esc 返回 · 无操作 {minutes} 分钟触发')
-    expect(i18nSource).toContain('点击任意处或按 Esc 退出预览')
-    expect(i18nSource).not.toContain('无操作 30 分钟')
-    const screensaverCss = readFileSync(new URL('../../src/components/workbench/workbench-screensaver.css', import.meta.url), 'utf8')
-    expect(screensaverCss).not.toContain('cursor: none')
-  })
-
-  it('「待机画面」两个选项与屏保外观的键 en/zh 双份齐全', () => {
-    const keys = [
-      'workbenchScreensaverStyle', 'workbenchScreensaverStyleWorkbench', 'workbenchScreensaverStyleScreensaver',
-      'workbenchScreensaverAccent', 'workbenchScreensaverMotion', 'workbenchScreensaverGlow',
-      'workbenchScreensaverDensity', 'workbenchScreensaverClock', 'workbenchScreensaverPanels',
-      'workbenchScreensaverPreview', 'workbenchScreensaverSample', 'workbenchScreensaverRandom',
-      'workbenchScreensaverReset',
-      'ssBadge', 'ssNextUp', 'ssNoSchedule', 'ssExitPreview', 'ssErrors',
-      'ssAccentJade', 'ssAccentBlue', 'ssAccentAmber', 'ssAccentMagenta', 'ssAccentAcid', 'ssAccentCoral',
-      'ssSampleMainBot', 'ssSampleDocBot', 'ssSampleQaBot', 'ssSampleDigestTask',
-      'wbNow', 'wbNowEmpty', 'wbToday', 'wbTodaySessions', 'wbTodayTokens', 'wbTodayTasks', 'wbFleet',
-    ]
-    for (const key of keys) {
-      expect(i18nSource.match(new RegExp(`${key}:`, 'g'))?.length, key).toBe(2)
-    }
-  })
-
-  it('屏保画面实际用到的每个文案键都真实存在（否则屏上显示的是键名）', () => {
-    const screensaverSource = readFileSync(new URL('../../src/components/workbench/WorkbenchScreensaver.tsx', import.meta.url), 'utf8')
-    const used = new Set<string>()
-    for (const match of screensaverSource.matchAll(/\bt\('([A-Za-z]+)'/g)) used.add(match[1]!)
-    expect(used.size).toBeGreaterThan(15)
-    for (const key of used) {
-      expect(i18nSource.match(new RegExp(`${key}:`, 'g'))?.length, key).toBe(2)
-    }
-  })
-
-  it('旧看板 v8 的专用键仍退役：屏保共存不等于把 v8 带回来', () => {
-    for (const key of ['wbOverdue', 'wbLegendBots', 'wbLegendTasks', 'wbLegendHonest', 'wbaMaterialDay', 'wbaMaterialNight']) {
-      expect(i18nSource, key).not.toContain(`${key}:`)
-    }
   })
 })

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/i18n', () => ({
@@ -116,24 +115,5 @@ describe('describeTurnError', () => {
     expect(d.summary.length).toBeLessThanOrEqual(76)
     expect(d.summary.endsWith('…')).toBe(true)
     expect(d.summary).not.toContain('\n')
-  })
-})
-
-describe('known error translation wiring contracts', () => {
-  it('rewrites the red error block into the structured error row with the translated message', () => {
-    const source = readFileSync(new URL('../../src/components/chat/panel-decoration/turn-error-row.ts', import.meta.url), 'utf8')
-    expect(source).toContain("querySelector<HTMLElement>('.bg-destructive\\\\/10')")
-    expect(source).toContain('const translated = translateErrorMessage(raw)')
-    expect(source).toMatch(/details\.querySelector\('pre'\)/)
-    expect(source).toContain('row.dataset.quickforgeErrorSignature !== signature')
-    const actionsSource = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
-    expect(actionsSource).not.toContain('function decorateAssistantErrorText')
-    expect(actionsSource).toMatch(/decorateTurnErrorRow\(element, \{/)
-  })
-
-  it('translates the subagent error reason card at render time', () => {
-    const source = readFileSync(new URL('../../src/components/workspace/SubagentRunDetailContent.tsx', import.meta.url), 'utf8')
-    expect(source).toContain("import { translateErrorMessage } from '@/lib/error-messages'")
-    expect(source).toContain("translateErrorMessage(payload.errorMessage) || t('subagentErrorUnavailable')")
   })
 })

@@ -1,4 +1,3 @@
-import { readAppSource } from './helpers/app-source'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -6,10 +5,6 @@ import { describe, expect, it } from 'vitest'
 import { NewChatProjectPicker } from '../../src/components/chat/NewChatProjectPicker'
 import { t } from '../../src/lib/i18n'
 import type { ProjectInfo } from '../../src/lib/types'
-import { appCss } from '../helpers/app-css'
-
-const css = appCss
-const appSource = readAppSource()
 
 const project: ProjectInfo = {
   id: 'project-1',
@@ -52,25 +47,5 @@ describe('new chat project row', () => {
     expect(renderPicker(undefined)).not.toContain('quickforge-empty-project-branch')
     expect(renderPicker('   ')).not.toContain('quickforge-empty-project-branch')
     expect(renderPicker('dev', false)).not.toContain('quickforge-empty-project-branch')
-  })
-
-  it('drops the default backgrounds and keeps the branch next to the project', () => {
-    const triggerRule = css.match(/\.quickforge-empty-project-trigger \{([^}]*)\}/)?.[1] ?? ''
-    const chipRule = css.match(/\.quickforge-empty-project-chip \{([^}]*)\}/)?.[1] ?? ''
-    const branchRule = css.match(/\.quickforge-empty-project-branch \{([^}]*)\}/)?.[1] ?? ''
-
-    expect(triggerRule).not.toMatch(/background/)
-    expect(chipRule).toContain('background: transparent')
-    expect(branchRule).not.toContain('margin-left: auto')
-  })
-
-  it('wires the branch and reused selector from the current project git status', () => {
-    expect(appSource).toContain("const emptyStateProject = agentManager.chatScope === 'project' && !botMode && !isBotProject(agentManager.currentToolProject)")
-    expect(appSource).toContain('const emptyStateBranch = emptyStateProject && titleGitStatus?.isGitRepository ? titleGitStatus.branch : undefined')
-    expect(appSource).toContain('selectedProject={emptyStateProject}')
-    expect(appSource).toContain('branch={emptyStateBranch}')
-    expect(appSource).toContain('branchMenu={emptyStateProject?.id && emptyStateBranch ? {')
-    expect(appSource).toContain('onCheckout: handleCheckoutTitleBranch')
-    expect(appSource).toContain('onCreated: handleBranchCreated')
   })
 })

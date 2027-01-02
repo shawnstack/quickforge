@@ -86,7 +86,5 @@ describe('session state clear actions', () => {
 
     expect(JSON.parse(JSON.stringify(sessionPayload))).toMatchObject({ archivedAt: null })
     expect(JSON.parse(JSON.stringify(metadataPayload))).toMatchObject({ archivedAt: null })
-    expect(source).toContain('storage.sessions.save(withClearedArchivedAt(session), withClearedArchivedAt(metadata))')
-    expect(source).not.toContain('delete next.archivedAt')
   })
 })

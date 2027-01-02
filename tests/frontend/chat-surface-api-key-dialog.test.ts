@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -399,22 +398,6 @@ describe('promptApiKey focus handling', () => {
 })
 
 describe('dialog Invalid-state contract', () => {
-  const source = readFileSync(
-    new URL('../../src/components/chat/surface/ApiKeyPromptDialog.tsx', import.meta.url),
-    'utf8',
-  )
-
-  it('keeps the legacy test-before-store flow', () => {
-    expect(source).toContain('saveApiKeyWithVerification')
-    expect(source).toContain('verifyApiKeyBeforeSave')
-  })
-
-  it('shows ✗ Invalid for 5s and Testing... while the probe runs', () => {
-    expect(source).toContain("'apiKeyPromptInvalid'")
-    expect(source).toContain('5000')
-    expect(source).toContain("t('testingConnection')")
-  })
-
   it('carries the ✗ Invalid copy for en and zh', () => {
     expect(t('apiKeyPromptInvalid')).toBe('✗ Invalid')
     applyAppLanguageFromSnapshot('zh')

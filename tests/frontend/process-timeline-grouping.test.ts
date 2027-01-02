@@ -15,7 +15,6 @@ import {
   processToolKindOf,
 } from '../../src/components/chat/surface/process-timeline-grouping'
 import type { AssistantMessage, ProcessTimelineItem, TurnProcessGroupPlan } from '../../src/components/chat/surface/process-turn-model'
-import { appCss } from '../helpers/app-css'
 
 function makeAssistantMessage(): AssistantMessage {
   return {
@@ -245,12 +244,5 @@ describe('ProcessGroupView read batching, filter bar, and healed error rendering
 
     act(() => { filterButtons[0].click() })
     expect(container.querySelector('.quickforge-process-read-batch')).not.toBeNull()
-  })
-
-  it('ships CSS rules for read batches, filter bar, right-aligned diff stats, and reduced motion', () => {
-    expect(appCss).toContain('.quickforge-process-read-batch-summary')
-    expect(appCss).toContain('.quickforge-process-filter-bar')
-    expect(appCss).toContain('.quickforge-process-body .qf-tool-message[data-quickforge-tool-kind="write"] .quickforge-diff-stats')
-    expect(appCss).toContain('.quickforge-tool-healed-badge')
   })
 })

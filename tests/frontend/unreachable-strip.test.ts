@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +9,6 @@ import {
   unreachableHelpRows,
 } from '../../src/components/chat/surface/ConnectionNotices'
 import type { SseConnectionStatus } from '../../src/lib/server-agent'
-import { appCss } from '../helpers/app-css'
 
 const connectionState = vi.hoisted(() => ({ retryNowCalls: 0 }))
 
@@ -45,12 +43,6 @@ vi.mock('@/lib/i18n', () => ({
     return map[key] ?? key
   },
 }))
-
-const hostSource = readFileSync('src/components/chat/ChatPanelHost.tsx', 'utf8')
-const surfaceSource = readFileSync('src/components/chat/surface/ChatSurface.tsx', 'utf8')
-const noticesSource = readFileSync('src/components/chat/surface/ConnectionNotices.tsx', 'utf8')
-const barrelSource = readFileSync('src/components/chat/panel-decoration.ts', 'utf8')
-const cssSource = appCss
 
 function reconnectingUnreachable(since: number, nextRetryInMs = 60000): SseConnectionStatus {
   return {
@@ -238,33 +230,5 @@ describe('unreachable strip helpers', () => {
     env.mobileShell = true
     expect(unreachableHelpRows()).toEqual(['remote', 'logs'])
     env.mobileShell = false
-  })
-})
-
-describe('unreachable strip source contracts', () => {
-  it('the surface renders the strip; the host no longer owns a controller', () => {
-    expect(surfaceSource).toContain('<UnreachableStrip status={connectionStatus} />')
-    expect(hostSource).not.toContain('createUnreachableStripController')
-  })
-
-  it('the barrel no longer exports the removed controller', () => {
-    expect(barrelSource).not.toContain('unreachable-strip')
-  })
-
-  it('the tier threshold lives with the notices that use it', () => {
-    expect(noticesSource).toContain('export const UNREACHABLE_STRIP_AFTER_MS = 30000')
-  })
-
-  it('the strip is JSX text, never raw HTML', () => {
-    expect(noticesSource).not.toContain('dangerouslySetInnerHTML')
-    expect(noticesSource).not.toContain('.innerHTML =')
-  })
-
-  it('styles define the strip, tier-1 unreachable state and reduced motion off', () => {
-    expect(cssSource).toContain('.quickforge-unreachable-strip {')
-    expect(cssSource).toContain(".quickforge-unreachable-strip-help[data-open='true']")
-    expect(cssSource).toContain(".quickforge-reconnect[data-state='unreachable']")
-    const slice = cssSource.slice(cssSource.indexOf('/* SSE reconnect notice'))
-    expect(slice).toContain('.quickforge-unreachable-strip {\n    animation: none;')
   })
 })

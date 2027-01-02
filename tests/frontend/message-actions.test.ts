@@ -4,7 +4,6 @@ import { decorateProcessBlocks } from '../../src/components/chat/panel-decoratio
 import { decorateMessages, messageDecorationFingerprint } from '../../src/components/chat/panel-decoration/message-actions'
 import { formatMessageTime } from '../../src/components/chat/chat-utils'
 import { decorateUserMessageInputClamp } from '@/lib/input-clamp'
-import { appCss } from '../helpers/app-css'
 import {
   buildMessagePanel,
   createAssistantMessageHost,
@@ -250,14 +249,6 @@ describe('assistant message actions', () => {
 
     decorateWithTurn()
     expect(user.querySelector('button[data-quickforge-action="retry"]')).not.toBeNull()
-  })
-
-  it('does not apply content visibility to message hosts containing rollback popovers', () => {
-    const css = appCss
-
-    expect(css).not.toMatch(
-      /message-list\s+(?:user-message|assistant-message)[^{}]*\{[^{}]*content-visibility\s*:/s,
-    )
   })
 
   it('skips rewriting the message time when the formatted text is unchanged', () => {

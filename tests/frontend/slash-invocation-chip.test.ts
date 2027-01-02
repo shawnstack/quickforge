@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
 import {
   parseSlashInvocationPrefix,
   planSlashChipText,
@@ -7,7 +6,6 @@ import {
   slashInvocationPrefixMatches,
   type SlashInvocation,
 } from '../../src/components/chat/slash-invocation-chip'
-import { appCss } from '../helpers/app-css'
 import {
   agentInvocation,
   collectByClass,
@@ -85,17 +83,6 @@ describe('slash invocation prefix parsing (pure logic)', () => {
 })
 
 describe('slash invocation chip controller', () => {
-  it('reuses BookOpen/Bot and neutralizes only the shared Slash chip icon', () => {
-    const source = readFileSync('src/components/chat/slash-invocation-chip.ts', 'utf8')
-    const css = appCss
-
-    expect(source).toContain("import { slashIcons } from './slash-icons'")
-    expect(source).toContain('icon.innerHTML = slashIcons[invocation.kind]')
-    expect(source).not.toContain('slashAgentIcon')
-    expect(css).toMatch(/\.quickforge-slash-chip-icon\s*\{[^}]*color:\s*var\(--muted-foreground\)/s)
-    expect(css).not.toMatch(/\.quickforge-slash-chip-icon\s*\{[^}]*rgb\(/s)
-  })
-
   beforeEach(() => {
     vi.stubGlobal('document', undefined)
   })

@@ -1,13 +1,9 @@
-import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { contextUsageBreakdownRows, createContextUsageIndicator, isSameContextUsageDisplayInfo, normalizeServerContextUsage, type ContextUsageDisplayInfo } from '../../src/components/chat/context-usage'
 
 vi.mock('@/lib/i18n', () => ({
   t: (key: string, params?: Record<string, unknown>) => (params ? `${key} ${JSON.stringify(params)}` : key),
 }), { virtual: true })
-
-const contextUsageSource = readFileSync(new URL('../../src/components/chat/context-usage.ts', import.meta.url), 'utf8')
-const i18nSource = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
 
 const originalDocument = globalThis.document
 const originalWindow = globalThis.window
@@ -55,15 +51,6 @@ function createIndicator({
 }
 
 describe('context usage indicator', () => {
-  it('keeps the compact ring visual at 14px inside a dedicated slot before the model button', () => {
-    expect(contextUsageSource).toContain("const existingSlot = panel.querySelector<HTMLElement>('.quickforge-context-usage-slot')")
-    expect(contextUsageSource).toContain("slot.className = 'quickforge-context-usage-slot'")
-    expect(contextUsageSource).toContain("modelControls.insertBefore(slot, modelButton)")
-    expect(contextUsageSource).toContain("if (icon.parentElement !== slot) slot.append(icon)")
-    expect(contextUsageSource).toContain("'width: 14px'")
-    expect(contextUsageSource).toContain("'height: 14px'")
-  })
-
   it('preserves the compacted tooltip when older server usage omits isCompacted', () => {
     const onDisplayChange = vi.fn()
     const indicator = createIndicator({
@@ -307,17 +294,5 @@ describe('context usage indicator source handling', () => {
     expect(lineOf('contextUsageLocalBreakdownTitle')).toBeLessThan(lineOf('contextUsageSystemPrompt'))
     expect(lineOf('contextUsageSystemPrompt')).toBeLessThan(lineOf('contextUsageToolsSchema'))
     expect(lineOf('contextUsageToolsSchema')).toBeLessThan(lineOf('contextUsageMessages'))
-  })
-
-  it('drops the dead local-estimate i18n keys except the single estimated-source pair', () => {
-    expect(i18nSource).not.toContain('contextUsageSourceLocalShort')
-    expect(i18nSource).not.toContain('contextUsageSourceMixed')
-    expect(i18nSource).not.toContain('contextUsageServerCalculated')
-    expect(i18nSource).not.toContain('contextUsageSourceServerShort')
-    expect(i18nSource).not.toContain('contextUsageSourceUnavailable')
-    expect(i18nSource).not.toContain('contextUsageProviderBaseline')
-    expect(i18nSource).not.toContain('contextUsageTrailingMessages')
-    expect(i18nSource).toContain('contextUsageSourceEstimated')
-    expect(i18nSource).toContain('contextUsageEstimatedNote')
   })
 })

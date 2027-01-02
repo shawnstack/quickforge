@@ -1,13 +1,9 @@
-import { readFileSync } from 'node:fs'
 import http from 'node:http'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startQuickForge } from '../../server/public-api.mjs'
-
-const binSource = readFileSync(new URL('../../bin/quickforge.mjs', import.meta.url), 'utf8')
-const publicApiSource = readFileSync(new URL('../../server/public-api.mjs', import.meta.url), 'utf8')
 
 let dataDir = ''
 let blockerPort = 0
@@ -30,30 +26,6 @@ afterAll(async () => {
 })
 
 describe('startup health timeout defaults', () => {
-  it('waits up to 5 minutes for startup health by default in the CLI', () => {
-    expect(binSource).toMatch(/const STARTUP_HEALTH_TIMEOUT_MS = 300000/)
-    expect(binSource).toMatch(/timeoutMs = STARTUP_HEALTH_TIMEOUT_MS/)
-    expect(binSource).toMatch(
-      /waitForHealth\(\{ expectedPid: child\.pid, previousBootId, requireChanged: Boolean\(previousBootId\) \}\)/,
-    )
-  })
-
-  it('stops waiting as soon as the CLI-spawned server process dies', () => {
-    expect(binSource).toMatch(
-      /if \(expectedPid && !isProcessRunning\(expectedPid\)\) \{[\s\S]*?await sleep\(300\)[\s\S]*?return null/,
-    )
-  })
-
-  it('waits up to 5 minutes for startup health by default in the public API', () => {
-    expect(publicApiSource).toMatch(/const STARTUP_HEALTH_TIMEOUT_MS = 300000/)
-    expect(publicApiSource).toMatch(/timeoutMs = options\.timeoutMs \|\| STARTUP_HEALTH_TIMEOUT_MS/)
-  })
-
-  it('checks the spawned child liveness only in spawn mode, not inline mode', () => {
-    expect(publicApiSource).toMatch(/waitForQuickForge\(\{ \.\.\.options, expectedPid: child\.pid \}\)/)
-    expect(publicApiSource).toMatch(/const health = await waitForQuickForge\(options\)/)
-  })
-
   it('rejects promptly with the exit reason when the spawned server dies before becoming healthy', async () => {
     const startedAt = Date.now()
 

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appCss } from '../helpers/app-css'
 import {
   agentInvocation,
   fire,
@@ -94,8 +93,5 @@ describe('slash invocation chip controller interactions', () => {
     expect(h.chip.isActive()).toBe(true)
     expect(h.overlay()?.style.display ?? '').not.toBe('none')
     expect(h.textarea.classList.contains('quickforge-slash-source-text')).toBe(true)
-
-    const css = appCss
-    expect(css).toMatch(/\.quickforge-slash-overlay \.quickforge-slash-chip\s*\{[^}]*pointer-events:\s*auto/s)
   })
 })

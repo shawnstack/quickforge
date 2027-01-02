@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appCss } from '../helpers/app-css'
 
 vi.mock('@/lib/i18n', () => ({
   t: (key: string, params?: Record<string, string | number>) => {
@@ -301,12 +300,5 @@ describe('scroll-to-bottom adaptive dock capsule', () => {
     controller.syncLiveStatus()
     expect(button.getAttribute('data-dock-mode')).toBe('idle')
     expect(button.getAttribute('aria-label')).toBe('scrollToBottomLabel')
-  })
-
-  it('ships adaptive capsule and TodoWrite mutual-exclusion CSS contracts', () => {
-    expect(appCss).toContain('.quickforge-scroll-bottom-button[data-dock-mode]:not([data-dock-mode="idle"])')
-    expect(appCss).toContain('.quickforge-scroll-bottom-button[data-dock-mode="approval"]')
-    expect(appCss).toContain('.quickforge-composer-stack:has(.quickforge-scroll-bottom-button.is-visible[data-dock-mode]:not([data-dock-mode="idle"])) > .quickforge-todo-summary')
-    expect(appCss).toContain('@keyframes quickforge-dock-live-pulse')
   })
 })

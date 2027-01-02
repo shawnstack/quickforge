@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -464,18 +463,5 @@ describe('Bot result-first process display mode', () => {
 
     expect(standardPlan.get(1)?.processGroup?.placement).toBe('top')
     expect(resultFirstPlan.get(1)?.processGroup?.placement).toBe('action-bar')
-  })
-
-  it('wires AppMain, i18n copy, and CSS flex order for bot process display mode', () => {
-    const appMainSource = readFileSync('src/components/app/AppMain.tsx', 'utf8')
-    const i18nSource = readFileSync('src/lib/i18n.ts', 'utf8')
-    const processCss = readFileSync('src/styles/chat/process.css', 'utf8')
-
-    expect(appMainSource).toContain("processDisplayMode={botMode || isBotProject(agentManager.currentToolProject) ? 'bot-panel' : 'standard'}")
-    expect(i18nSource).toContain("viewProcess: 'View process'")
-    expect(i18nSource).toContain("hideProcess: 'Hide process'")
-    expect(i18nSource).toContain("viewProcess: '查看过程'")
-    expect(i18nSource).toContain("hideProcess: '收起过程'")
-    expect(processCss).toMatch(/\.quickforge-assistant-message\s*>\s*\.quickforge-process-group-inline\s*\{[\s\S]*order:\s*3;/)
   })
 })

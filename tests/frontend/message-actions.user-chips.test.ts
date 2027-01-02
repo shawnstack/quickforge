@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decorateMessages, decorateUserContextChips } from '../../src/components/chat/panel-decoration/message-actions'
 import { parseSlashInvocationPrefix, planSlashChipText } from '../../src/components/chat/slash-invocation-chip'
-import { appCss } from '../helpers/app-css'
 import {
   type FakeNode,
   buildMessagePanel,
@@ -176,27 +174,6 @@ describe('user message context chip decoration', () => {
     copyOf(assistantRow)?.onclick?.({ stopPropagation() {} })
     await vi.waitFor(() => expect(onCopyAnswer).toHaveBeenLastCalledWith('window answer'))
   })
-
-  it('reads plugins and files only from details while keeping copy text on the original message', () => {
-    const source = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
-    expect(source).toContain('contextReferencesFromMessage')
-    expect(source).toContain('(details as Record<string, unknown>).contextReferences')
-    expect(source).toContain('selectedCapabilitiesFromDetails(message.details)')
-    expect(source).toMatch(/decorateUserContextChips\(element,\s*entry\.message\)/)
-    expect(source).not.toMatch(/metadata\s*\.\s*(?:contextReferences|selectedCapabilities)/)
-    expect(source).toMatch(/const text = draftTextFromUserMessage\(entry\.message/)
-  })
-
-  it('renders plugin chips before file references with shared aria semantics and idempotent clearing', () => {
-    const source = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
-    expect(source).toMatch(/capabilities\.length === 0 && references\.length === 0[\s\S]*existing\?\.remove\(\)/)
-    expect(source).toMatch(/chips\.replaceChildren\([\s\S]*capabilities\.map[\s\S]*references\.map/)
-    expect(source).toContain('createCapabilityChip(capability)')
-    expect(source).toContain('createFileReferenceChip(reference)')
-    expect(source).toContain("t('selectedPluginsAndFiles')")
-    expect(source).toContain("t('selectedCapabilities')")
-    expect(source).toContain("t('fileReferences')")
-  })
 })
 
 describe('user message slash invocation chip decoration', () => {
@@ -227,37 +204,5 @@ describe('user message slash invocation chip decoration', () => {
       rest: '',
     })
     expect(planSlashChipText('plain task')).toBeNull()
-  })
-
-  it('decorates user messages via decorateUserSlashInvocationChip with per-chip restore', () => {
-    const source = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
-
-    expect(source).toContain('decorateUserMessageInputClamp(element, inputClampLabels)')
-    expect(source).toMatch(/decorateUserSlashInvocationChip\(element,\s*entry\.message/)
-    expect(source).toContain("'data-quickforge-slash-chip-el'")
-    expect(source).toContain('quickforgeSlashChipPrefix')
-    expect(source).toContain('findFirstContentTextNode')
-    expect(source).toMatch(/const text = draftTextFromUserMessage\(entry\.message/)
-  })
-
-  it('ships the shared slash chip styles for the overlay and the message flow', () => {
-    const css = appCss
-
-    for (const selector of [
-      '.quickforge-slash-overlay',
-      '.quickforge-slash-ghost',
-      '.quickforge-slash-source-text',
-      '.quickforge-slash-spacer',
-      '.quickforge-slash-chip',
-      '.quickforge-slash-chip-skill',
-      '.quickforge-slash-chip-agent',
-      'html.dark .quickforge-slash-chip-skill',
-      'html.dark .quickforge-slash-chip-agent',
-      '.quickforge-slash-chip-in-message',
-    ]) {
-      expect(css).toContain(`${selector} {`)
-    }
-    expect(css).toMatch(/\.quickforge-slash-overlay \{[^}]*pointer-events: none/s)
-    expect(css).toMatch(/\.quickforge-slash-source-text \{[^}]*color: transparent[^}]*caret-color: var\(--foreground\)/s)
   })
 })

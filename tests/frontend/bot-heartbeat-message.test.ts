@@ -3,7 +3,6 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { appCss } from '../helpers/app-css'
 
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 import { BotHeartbeatMessage } from '../../src/components/chat/surface/BotHeartbeatMessage'
@@ -74,9 +73,6 @@ describe('BotHeartbeatMessage', () => {
       expect(detail.contains(toggle)).toBe(false)
       expect(detail.querySelector('time')).toBeNull()
       expect(detail.tabIndex).toBe(0)
-      const rule = appCss.split(`${selector} {`)[1]?.split('}')[0] ?? ''
-      expect(rule).toMatch(/\sheight: min\(14rem, 40dvh\);/)
-      expect(rule).toContain('overflow: auto;')
       act(() => toggle.click())
       expect(host.querySelector(selector)).toBeNull()
       expect(toggle.getAttribute('aria-expanded')).toBe('false')

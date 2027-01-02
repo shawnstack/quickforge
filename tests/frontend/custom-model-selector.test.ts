@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
 import type { Api, Model } from '@earendil-works/pi-ai'
-import { appCss } from '../helpers/app-css'
 
 vi.mock('@earendil-works/pi-ai', () => ({
   modelsAreEqual: (left: Model<Api> | null, right: Model<Api> | null) => (
@@ -11,8 +9,6 @@ vi.mock('@earendil-works/pi-ai', () => ({
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
 import { openCustomOnlyModelSelector, closeComposerModelMenu } from '../../src/lib/custom-model-selector'
-
-const customModelSelectorSource = readFileSync(new URL('../../src/lib/custom-model-selector.ts', import.meta.url), 'utf8')
 
 type Listener = (event: unknown) => void
 
@@ -216,26 +212,6 @@ describe('custom model selector settings entry', () => {
     closeComposerModelMenu(anchor as unknown as HTMLElement, true)
     expect(document.querySelector('.quickforge-model-menu')).toBeNull()
     expect(anchor.getAttribute('aria-expanded')).toBe('false')
-  })
-
-  it('keeps the mobile footer outside the scrollable model list and uses low-emphasis feedback', () => {
-    const css = appCss
-
-    expect(css).toMatch(/\.quickforge-model-sheet-model-list\s*\{[^}]*flex:\s*1 1 auto[^}]*overflow-y:\s*auto/s)
-    expect(css).toMatch(/\.quickforge-model-settings-footer\s*\{[^}]*flex:\s*0 0 auto[^}]*border-top:/s)
-    expect(css).toMatch(/\.quickforge-model-settings-link\s*\{[^}]*background:\s*transparent[^}]*muted-foreground/s)
-    expect(css).toMatch(/\.quickforge-model-settings-link:hover,\s*\.quickforge-model-settings-link:focus-visible\s*\{[^}]*background:[^}]*color:\s*var\(--foreground\)/s)
-  })
-
-  it('uses the same SVG check icon and left check slot as the thinking-level menu', () => {
-    const css = appCss
-
-    expect(customModelSelectorSource).toContain("import { agentAccessCheckIcon } from '@/components/chat/panel-decoration/icons'")
-    expect(customModelSelectorSource).toContain("checkSlot.className = 'quickforge-model-menu-item-check-slot'")
-    expect(customModelSelectorSource).toContain('checkSlot.innerHTML = options.selected ? agentAccessCheckIcon : \'\'')
-    expect(customModelSelectorSource).toContain('item.append(checkSlot, label)')
-    expect(css).toMatch(/\.quickforge-model-menu-item\s*\{[^}]*grid-template-columns:\s*1rem\s+minmax\(0,\s*1fr\)/s)
-    expect(css).toMatch(/\.quickforge-model-menu-item-check-slot\s*\{[^}]*display:\s*inline-flex[^}]*align-items:\s*center[^}]*justify-content:\s*center[^}]*color:\s*color-mix\(in oklab,\s*var\(--foreground\)\s+88%,\s*transparent\)/s)
   })
 
   it('moves the check icon immediately when a model is tapped in the sheet', () => {

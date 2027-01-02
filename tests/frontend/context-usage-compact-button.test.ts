@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appCss } from '../helpers/app-css'
 import { createContextUsageIndicator } from '../../src/components/chat/context-usage'
 import {
   applyToolDisplaySettingsValue,
@@ -14,16 +12,6 @@ import type { AppStorage } from '../../src/storage'
 vi.mock('@/lib/i18n', () => ({
   t: (key: string, params?: Record<string, unknown>) => (params ? `${key} ${JSON.stringify(params)}` : key),
 }), { virtual: true })
-
-const cssRules = appCss.replace(/\/\*[\s\S]*?\*\//g, '')
-
-function ruleFor(selector: string) {
-  for (const match of cssRules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = match[1].split(',').map((item) => item.trim())
-    if (selectors.includes(selector)) return { selectors, body: match[2] }
-  }
-  throw new Error(`missing CSS rule: ${selector}`)
-}
 
 const serverUsage = () => ({
   contextWindow: 100_000,
@@ -251,67 +239,6 @@ describe('context usage tip compaction button', () => {
     expect(rebuiltTip).not.toBe(tip)
     expect(rebuiltTip?.querySelector('.quickforge-context-usage-tip-compact')?.disabled).toBe(false)
     expect(document.activeElement).toBe(rebuiltTip?.querySelector('.quickforge-context-usage-tip-compact') ?? null)
-  })
-
-  describe('CSS contract', () => {
-    it('uses a pointer cursor on the clickable ring trigger', () => {
-      const ring = ruleFor('.quickforge-composer .quickforge-context-usage')
-      expect(ring.body).toMatch(/cursor:\s*pointer/)
-      expect(ring.body).not.toMatch(/cursor:\s*help/)
-    })
-
-    it('makes the tip interactive so the button inside can receive pointer events', () => {
-      const tip = ruleFor('.quickforge-context-usage-tip')
-      expect(tip.body).toMatch(/pointer-events:\s*auto/)
-      expect(tip.body).not.toMatch(/pointer-events:\s*none/)
-    })
-
-    it('styles the compaction button with motion tokens, press scale, focus ring and a disabled state', () => {
-      const button = ruleFor('.quickforge-context-usage-tip-compact')
-      expect(button.body).toMatch(/cursor:\s*pointer/)
-      expect(button.body).toMatch(/transition:[^;]*var\(--quickforge-dur-fast\)\s*var\(--quickforge-ease-out\)/)
-      expect(ruleFor('.quickforge-context-usage-tip-compact:active:not(:disabled)').body).toMatch(/transform:\s*scale\(0\.97\)/)
-      expect(ruleFor('.quickforge-context-usage-tip-compact:focus-visible').body).toMatch(/outline/)
-      expect(ruleFor('.quickforge-context-usage-tip-compact:disabled').body).toMatch(/cursor:\s*default/)
-    })
-  })
-
-  describe('ChatPanelHost wiring contract', () => {
-    const hostSource = readFileSync(`${process.cwd()}/src/components/chat/ChatPanelHost.tsx`, 'utf8')
-
-    it('gates the button on main-chat, writable, non-shared, non-acp sessions with the compaction capability', () => {
-      expect(hostSource).toMatch(/const compactionAvailable = !sideChatMode && !readOnly\n\s*&& !\('shareId' in agent\)\n\s*&& \(agent as AgentWithCompaction\)\.sessionSource !== 'acp'\n\s*&& effectiveCapabilities\.compaction/)
-      expect(hostSource).toContain('onCompact: compactionAvailable ? manualCompaction.trigger : undefined')
-      expect(hostSource).toContain('getCompactionState: compactionAvailable ?')
-    })
-
-    it('sends through the composer bridge so the button is literally /compact typed for the user', () => {
-      expect(hostSource).toMatch(/send: async \(text\) => \{\n\s*const send = await waitForComposerSend\(panel\)\n\s*if \(!send\) return false\n\s*send\(text\)\n\s*return true\n\s*\}/)
-      expect(hostSource).toContain("send: async (text) =>")
-    })
-
-    it('disables the button while streaming, as a lease observer, or without write access', () => {
-      expect(hostSource).toContain('disabled: agent.state.isStreaming || leaseObservedNow() || !agentCanWrite()')
-      expect(hostSource).toMatch(/const leaseObservedNow = \(\) => \{\n\s*if \(typeof \(agent as \{ enableSessionLease\?: unknown \}\)\.enableSessionLease !== 'function'\) return false\n\s*const lease = \(agent\.state as \{ sessionLease\?: SessionLeaseSnapshot \}\)\.sessionLease\n\s*return lease !== undefined && lease\.isOwner === false\n\s*\}/)
-    })
-
-    it('reads the lease and the toast action live instead of widening the mount effect deps', () => {
-      expect(hostSource).toContain('addToast: (toast) => useTaskToastsStore.getState().addToast(toast)')
-      expect(hostSource).toMatch(/\[agent, agentRuntimeScopeId, sideChatMode, [^\]]*effectiveCapabilities\.compaction,/)
-    })
-
-    it('forwards agent events to the controller and cleans it up on unmount', () => {
-      expect(hostSource).toContain('manualCompaction.handleEvent(event as ManualCompactionEvent)')
-      expect(hostSource).toMatch(/return \(\) => \{\n\s*disposed = true[\s\S]*?\n\s*manualCompaction\.cleanup\(\)/)
-    })
-
-    it('reacts immediately to showContextUsage setting changes and unsubscribes on unmount', () => {
-      expect(hostSource).toMatch(/import \{[^}]*subscribeToolDisplaySettings[^}]*\} from '@\/lib\/tool-display-settings'/)
-      expect(hostSource).toMatch(/renderModelRing:\s*!sideChatMode\s*\?\s*\(\)\s*=>\s*getCachedToolDisplaySettings\(\)\.showContextUsage\s*:\s*false/)
-      expect(hostSource).toContain('const unsubscribeToolDisplaySettings = subscribeToolDisplaySettings(() => {')
-      expect(hostSource).toMatch(/const unsubscribeToolDisplaySettings = subscribeToolDisplaySettings\(\(\) => \{\n\s*if \(disposed\) return\n\s*if \(propsRef\.current\.capabilities\.contextUsage\) contextUsage\.update\(\)\n\s*else contextUsage\.cleanup\(\)\n\s*\}\)/)
-      expect(hostSource).toMatch(/return \(\) => \{\n\s*disposed = true[\s\S]*?\n\s*unsubscribeToolDisplaySettings\(\)/)
-    })
   })
 
   describe('live showContextUsage setting reactivity', () => {

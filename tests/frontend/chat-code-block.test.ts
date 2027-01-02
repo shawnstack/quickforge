@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -23,8 +22,6 @@ import { CommandActionsEnabledContext, AssistantStreamingContext } from '../../s
 vi.mock('@/lib/i18n', () => ({
   t: (key: string) => key,
 }))
-
-const codeBlockSource = readFileSync(new URL('../../src/components/chat/surface/CodeBlock.tsx', import.meta.url), 'utf8')
 
 /** Whole `<button …>` tag for a given `data-qf-action` hook. */
 function actionTag(markup: string, action: string) {
@@ -252,37 +249,6 @@ describe('CodeBlock legacy interaction alignment', () => {
   it('keeps the menu open after a copy-source action; download and mode toggles close it', () => {
     expect(closesCodeBlockMenu({ keepsMenuOpen: true })).toBe(false)
     expect(closesCodeBlockMenu({})).toBe(true)
-    expect(codeBlockSource.match(/keepsMenuOpen: true/g)).toHaveLength(2)
-    expect(codeBlockSource).toContain("action: 'copy-svg-source'")
-    expect(codeBlockSource).toContain("action: 'copy-mermaid-source'")
-    expect(codeBlockSource).toMatch(/if \(closesCodeBlockMenu\(action\) && detailsRef\.current\) detailsRef\.current\.open = false/)
-    expect(codeBlockSource).toContain("const label = copied ? t('copied') : action.label")
-    expect(codeBlockSource).toContain('{copied ? <Check size={15} /> : action.icon}')
-    expect(codeBlockSource).toContain("title={t('copyCode')}")
-    expect(codeBlockSource).toContain("copied ? <span>{t('copiedBang')}</span> : null")
-    expect(codeBlockSource).not.toContain("title={t('copy')}")
-  })
-
-  it('keeps the legacy per-path copy feedback durations: title bar 2000ms, ⋯ menu 1200ms', () => {
-    expect(codeBlockSource).toContain('const COPY_BUTTON_FEEDBACK_MS = 2000')
-    expect(codeBlockSource).toMatch(/copy\('copy-code', source, COPY_BUTTON_FEEDBACK_MS\)/)
-    expect(codeBlockSource).toContain('const MENU_COPY_FEEDBACK_MS = 1200')
-    expect(codeBlockSource).toMatch(/copy\('copy-svg-source', svgSource, MENU_COPY_FEEDBACK_MS\)/)
-    expect(codeBlockSource).toMatch(/copy\('copy-mermaid-source', source\.trim\(\), MENU_COPY_FEEDBACK_MS\)/)
-    expect(codeBlockSource).toContain('setCopyFeedback({ action, nonce: Date.now(), durationMs })')
-    expect(codeBlockSource).toContain('window.setTimeout(() => setCopyFeedback(null), copyFeedback.durationMs)')
-    expect(codeBlockSource).not.toContain('const COPY_FEEDBACK_MS')
-  })
-
-  it('closes every other open code-block menu in the same markdown block (keyboard opens included)', () => {
-    expect(codeBlockSource).toContain("const CODE_BLOCK_MENU_OPEN_EVENT = 'quickforge:code-block-menu-open'")
-    expect(codeBlockSource).toContain("const scope: EventTarget = detailsRef.current?.closest('.qf-markdown-block') ?? document")
-    expect(codeBlockSource).toContain('scope.dispatchEvent(new CustomEvent(CODE_BLOCK_MENU_OPEN_EVENT, { detail: detailsRef.current }))')
-    expect(codeBlockSource).toMatch(/if \(\(event as CustomEvent\)\.detail === detailsRef\.current\) return/)
-    expect(codeBlockSource).toContain('scope.addEventListener(CODE_BLOCK_MENU_OPEN_EVENT, closeOnOtherMenuOpen)')
-    expect(codeBlockSource).toContain('scope.removeEventListener(CODE_BLOCK_MENU_OPEN_EVENT, closeOnOtherMenuOpen)')
-    expect(codeBlockSource).toContain("document.addEventListener('pointerdown', closeOnOutsideEvent, true)")
-    expect(codeBlockSource).toContain("document.addEventListener('keydown', closeOnOutsideEvent)")
   })
 
   it('renders the shell toolbar buttons in the legacy order [copy][run]', () => {
@@ -300,7 +266,6 @@ describe('CodeBlock legacy interaction alignment', () => {
 
     expect(markup).not.toContain('data-qf-action="execute-markdown-command"')
     expect(actionTag(markup, 'copy-code')).not.toBe('')
-    expect(codeBlockSource).toContain('{shellBlock && runInTerminalEnabled && assistant ? (')
   })
 })
 

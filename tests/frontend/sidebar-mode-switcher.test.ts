@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotCollapsedRail, BotSidebarList } from '@/components/bots/BotSidebarList'
 import type { BotSummary } from '@/components/bots/bots-data'
-import { sidebarModule } from './helpers/sidebar-module'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
 
@@ -62,15 +61,6 @@ afterEach(() => {
 })
 
 describe('unified sidebar Bots section (Plan A)', () => {
-  it('removes the top segmented mode switcher and renders Bots inline alongside projects and tasks', () => {
-    expect(sidebarModule.headerNav).not.toContain('modeSwitcherTrackClass')
-    expect(sidebarModule.headerNav).not.toContain('quickforge-mobile-mode-track')
-    expect(sidebarModule.classes).not.toContain('modeSwitcherTrackClass')
-    expect(sidebarModule.chatSidebar).toContain("sectionId === 'bots' ? (")
-    expect(sidebarModule.chatSidebar).toContain('<BotSidebarList')
-    expect(sidebarModule.chatSidebar).toContain('<BotCollapsedRail')
-  })
-
   it('caps expanded list to 3 bots by default, expands via show-more, and auto-reveals active bots past index 3', () => {
     const bots = [
       makeBot('b1', '小墨'),

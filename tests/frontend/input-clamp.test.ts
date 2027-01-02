@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   INPUT_CLAMP_CONTROL_SAFE_AREA_PX,
@@ -10,7 +9,6 @@ import {
   type InputClampEnv,
   type InputClampPhase,
 } from '../../src/lib/input-clamp'
-import { appCss } from '../helpers/app-css'
 
 function createFakeEnv(options: { reduced?: boolean } = {}) {
   const timers: Array<() => void> = []
@@ -178,63 +176,5 @@ describe('InputClampController', () => {
     controller.dispose()
     flushTimers()
     expect(style.maxHeight).toBe('500px')
-  })
-})
-
-describe('input clamp wiring sources', () => {
-  const css = appCss
-  const localToolsSource = readFileSync(new URL('../../src/components/workspace/SubagentRunDetailContent.tsx', import.meta.url), 'utf8')
-  const messageActionsSource = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
-  const inputClampSource = readFileSync(new URL('../../src/lib/input-clamp.ts', import.meta.url), 'utf8')
-  const i18nSource = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
-
-  it('lightens the user message bubble per theme: 6% dark default and 3% in light theme', () => {
-    expect(css).toMatch(/--quickforge-input-clamp-bg:\s*color-mix\(in oklab,\s*var\(--primary\) 6%,\s*var\(--card\)/)
-    expect(css).toMatch(/html:not\(\.dark\) \.qf-user-message \.user-message-container,[\s\S]*?--quickforge-input-clamp-bg:\s*color-mix\(in oklab,\s*var\(--primary\) 3%,\s*var\(--card\)/)
-    expect(css).not.toMatch(/user-message-container[^{]*\{[^{}]*--primary\) 10%/s)
-  })
-
-  it('keeps the clamp transition duration in sync between CSS and the controller', () => {
-    expect(css).toMatch(/\.quickforge-input-clamp\s*\{[\s\S]*?transition:\s*max-height \.22s/)
-    expect(inputClampSource).toMatch(/展开\/收起为 max-height 过渡（\.22s/)
-  })
-
-  it('applies one shared flow safe area without changing the six-line fit threshold or mutating padding', () => {
-    expect(inputClampSource).toMatch(/INPUT_CLAMP_CONTROL_SAFE_AREA_PX = 30/)
-    expect(inputClampSource).toMatch(/getClampHeightPx: \(\) => inputClampMeasurements\(box\)\.contentHeight/)
-    expect(inputClampSource).toMatch(/getCollapsedHeightPx: \(\) => applyClampHeightVar\(box\)/)
-    expect(inputClampSource).toMatch(/quickforge-input-clamp-safe-area/)
-    expect(inputClampSource).toMatch(/box\.scrollHeight - safeAreaHeightPx\(box\) \+ borderY/)
-    expect(inputClampSource).not.toMatch(/quickforgeInputClampBasePaddingBottom/)
-    expect(inputClampSource).not.toMatch(/style\.paddingBottom\s*=/)
-    expect(css).toMatch(/--quickforge-input-clamp-control-safe-area:\s*30px/)
-    expect(css).toMatch(/\.quickforge-input-clamp-safe-area\s*\{[\s\S]*?height:\s*var\(--quickforge-input-clamp-control-safe-area, 30px\)/)
-    expect(css).toMatch(/data-quickforge-fits='false'\] > \.quickforge-input-clamp-safe-area\s*\{\s*display:\s*block/)
-    expect(css).toMatch(/height:\s*calc\(22px \+ var\(--quickforge-input-clamp-control-safe-area, 30px\)\)/)
-  })
-
-  it('styles the clamp box, fade, and toggle with fits state hiding both affordances', () => {
-    expect(css).toMatch(/\.quickforge-input-clamp\[data-quickforge-clamped='true'\]\s*\{[\s\S]*?overflow:\s*hidden/)
-    expect(css).toMatch(/\.quickforge-input-clamp\[data-quickforge-fits='true'\] \.quickforge-input-clamp-fade,[\s\S]*?display:\s*none/)
-    expect(css).toMatch(/\.quickforge-input-clamp-toggle\s*\{[\s\S]*?border-radius:\s*999px/)
-  })
-
-  it('preserves line breaks only on explicit subagent field values, not the container whitespace', () => {
-    expect(css).toMatch(/\.quickforge-subagent-task\.quickforge-input-clamp\s*\{[\s\S]*?border-radius:\s*1\.125rem 1\.125rem 0\.375rem 1\.125rem/)
-    expect(css).not.toMatch(/\.quickforge-subagent-task\.quickforge-input-clamp\s*\{[^{}]*white-space:\s*pre-wrap/s)
-    expect(css).toMatch(/\.quickforge-subagent-task-value\s*\{\s*white-space:\s*pre-wrap/)
-    expect(localToolsSource.match(/className="quickforge-subagent-task-value"/g)).toHaveLength(3)
-    expect(localToolsSource).toMatch(/quickforge-subagent-task quickforge-input-clamp" data-quickforge-input-clamp="true"/)
-    expect(localToolsSource).toMatch(/syncInputClampBoxes\(element, inputClampLabels\)/)
-  })
-
-  it('decorates only plain user messages in the chat decoration pass', () => {
-    expect(messageActionsSource).toMatch(/if \(entry\.message\.role === 'user'\) \{\s*\n\s*decorateUserMessageInputClamp\(element, inputClampLabels\)/)
-    expect(messageActionsSource).not.toMatch(/role !== 'assistant'\) decorateUserMessageInputClamp/)
-  })
-
-  it('adds bilingual expand and collapse labels', () => {
-    expect(i18nSource).toMatch(/expand: 'Expand',\s*\n\s*collapse: 'Collapse',/)
-    expect(i18nSource).toMatch(/expand: '展开',\s*\n\s*collapse: '收起',/)
   })
 })

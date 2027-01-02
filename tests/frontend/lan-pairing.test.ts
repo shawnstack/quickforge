@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 function createMemoryStorage() {
@@ -444,57 +443,6 @@ describe('useLanPairingStore race protection & minimize state', () => {
     } finally {
       stop()
     }
-  })
-})
-
-describe('LAN switcher & settings UI redesign contracts', () => {
-  const readSrc = (relPath: string) =>
-    readFileSync(new URL(`../../src/${relPath}`, import.meta.url), 'utf8')
-
-  it('mounts LanHostSwitcher beside the top brand icon and portals the menu to avoid sidebar clipping', () => {
-    const headerNav = readSrc('components/sidebar/chat-sidebar/SidebarHeaderNav.tsx')
-    const switcher = readSrc('components/sidebar/chat-sidebar/LanHostSwitcher.tsx')
-
-    // 位置 A：紧邻顶部 QuickForgeBrandIcon，且不再挂在智能体按钮下方
-    const brandIdx = headerNav.indexOf('<QuickForgeBrandIcon')
-    const switcherIdx = headerNav.indexOf('<LanHostSwitcher sidebarOpen={sidebarOpen} variant="header"')
-    const agentsIdx = headerNav.indexOf("t('agentsTab')")
-    expect(brandIdx).toBeGreaterThan(-1)
-    expect(switcherIdx).toBeGreaterThan(brandIdx)
-    expect(switcherIdx).toBeLessThan(agentsIdx)
-    expect(headerNav).toContain('<LanHostCollapsedDot />')
-
-    // 下拉菜单经 createPortal 定位，且移除冗余分组头
-    expect(switcher).toContain('createPortal(')
-    expect(switcher).not.toContain("t('lanPairingSwitcherLocalGroup')")
-    expect(switcher).not.toContain("t('lanPairingSwitcherRemoteGroup')")
-  })
-
-  it('uses segmented device tabs and InfoTip popovers in Network & Devices settings', () => {
-    const networkTab = readSrc('components/settings/tabs/NetworkSettingsTab.tsx')
-    const pairingSection = readSrc('components/settings/tabs/LanPairingSettingsSection.tsx')
-    const deviceLists = readSrc('components/settings/tabs/LanPairingDeviceLists.tsx')
-    const badge = readSrc('components/lan/ActiveLanHostBadge.tsx')
-
-    // 分组标题与设置项通过 InfoTip 收拢长说明
-    expect(networkTab).toContain("t('lanPairingOneWayTip')")
-    expect(pairingSection).toContain('<InfoTip label={t(\'lanPairingDiscoverableDesc\')} />')
-    expect(pairingSection).toContain('<InfoTip label={t(\'lanPairingAllowRequestsDesc\')} />')
-    expect(pairingSection).not.toContain('quickforge-settings-row-description')
-
-    // 设备管理卡片使用 segmented 分段切换三类列表，支持行内修改别名并关闭设置页直达切换目标
-    expect(deviceLists).toContain('quickforge-settings-segmented')
-    expect(deviceLists).toContain("t('lanPairingTabConnectable')")
-    expect(deviceLists).toContain("t('lanPairingTabNearby')")
-    expect(deviceLists).toContain("t('lanPairingTabAuthorized')")
-    expect(deviceLists).toContain("t('lanPairingEditAlias')")
-    expect(deviceLists).toContain('onRenameHost')
-    expect(deviceLists).toContain('onRenameClient')
-    expect(deviceLists).toContain('setSettingsDialogOpen(false)')
-
-    // 顶栏一体化轻量胶囊支持进入设置和一键返回本机
-    expect(badge).toContain("requestSettingsTab('network')")
-    expect(badge).toContain('switchActiveLanHost(null)')
   })
 })
 

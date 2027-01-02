@@ -1,13 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { appCss } from '../../helpers/app-css'
-
-/** 读取 src/ 下的源码文本，供契约与样式断言复用。 */
-export function readWorkflowSource(relativeToSrc: string): string {
-  return readFileSync(new URL(`../../../src/${relativeToSrc}`, import.meta.url), 'utf8')
-}
-
-export const workflowCss = appCss
-
 export const runningDetails = {
   workflow: true,
   runId: 'tool-1',

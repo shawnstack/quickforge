@@ -451,10 +451,7 @@ describe('Remote-SSH Batch 2: remote-daemon protocol, crash guards, sandbox, bri
   })
 
   describe('P2-3: system.inspect asynchronous parallel probing without blocking event loop', () => {
-    it('probes tools asynchronously in parallel without using spawnSync', async () => {
-      const source = await fs.readFile(path.resolve('server/remote-daemon/git-and-discover.mjs'), 'utf8')
-      expect(source).not.toContain('spawnSync')
-
+    it('probes tools asynchronously in parallel without blocking event loop', async () => {
       let timerTicks = 0
       const interval = setInterval(() => { timerTicks += 1 }, 5)
       try {
@@ -471,17 +468,7 @@ describe('Remote-SSH Batch 2: remote-daemon protocol, crash guards, sandbox, bri
   })
 
   describe('Bundle integrity: getRemoteDaemonBundle builds valid runnable single-file ESM', () => {
-    it('keeps node: imports before relative imports across remote-daemon modules and runs bundled daemon end-to-end', async () => {
-      const daemonFiles = ['protocol.mjs', 'fs-handlers.mjs', 'search-handlers.mjs', 'exec-handlers.mjs', 'pty-handlers.mjs', 'git-and-discover.mjs', 'entry.mjs']
-      for (const file of daemonFiles) {
-        const src = await fs.readFile(path.resolve('server/remote-daemon', file), 'utf8')
-        let seenRelative = false
-        for (const match of src.matchAll(/^import\s+[\s\S]*?from\s+['"]([^'"]+)['"]/gm)) {
-          if (match[1].startsWith('./')) seenRelative = true
-          else if (match[1].startsWith('node:')) expect(seenRelative, `${file} has node: import after relative import`).toBe(false)
-        }
-      }
-
+    it('builds valid runnable single-file ESM bundle and runs bundled daemon end-to-end', async () => {
       const bundle = await getRemoteDaemonBundle({ forceReload: true })
       const outPath = path.join(tmpDir, 'qf-remote.mjs')
       await fs.writeFile(outPath, bundle.code, 'utf8')

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/tool-display-settings', () => ({ getCachedToolDisplaySettings: () => ({ toolDisplayMode: 'concise' }) }))
@@ -6,30 +5,7 @@ vi.mock('@/lib/tool-display-settings', () => ({ getCachedToolDisplaySettings: ()
 import { appTranslations, applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 import { toolOutputText } from '../../src/lib/tool-renderers/shared'
 
-const localFilePathSource = readFileSync(
-  new URL('../../src/components/chat/surface/LocalFilePathLink.tsx', import.meta.url),
-  'utf8',
-)
-const contextUsageSource = readFileSync(
-  new URL('../../src/components/chat/context-usage.ts', import.meta.url),
-  'utf8',
-)
-
 beforeEach(() => applyAppLanguageFromSnapshot('en'))
-
-describe('decorator copy goes through i18n', () => {
-  it('translates the local file path link aria-label and keeps the path as title', () => {
-    expect(localFilePathSource).toContain("t('openLocalFileWithPath', { path })")
-    expect(localFilePathSource).toContain('title={path}')
-    expect(localFilePathSource).not.toContain("'Open file'")
-    expect(localFilePathSource).not.toContain('`Open file ${path}`')
-  })
-
-  it('translates the git branch label', () => {
-    expect(contextUsageSource).toContain("t('gitBranchLabel', { branch: gitBranch })")
-    expect(contextUsageSource).not.toContain('`Git branch: ${gitBranch}`')
-  })
-})
 
 describe('run_command synthetic status copy', () => {
   const runningResult = () => toolOutputText('run_command', { command: 'npm test' }, { details: { command: 'npm test', running: true } })

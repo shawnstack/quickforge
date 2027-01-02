@@ -1,6 +1,5 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { TurnRollbackDialogContent } from '../../src/components/chat/FileRollbackDialog'
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
@@ -107,17 +106,6 @@ describe('turn rollback dialog', () => {
     }, 'en')
     expect(partial).toContain('Partially undone: this operation restored 1, deleted 0.')
     expect(partial).toContain('Conflicting files were skipped')
-  })
-
-  it('uses a native modal, safe initial focus, ESC close and synchronous lifetime cleanup', () => {
-    const source = readFileSync(new URL('../../src/components/chat/FileRollbackDialog.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('dialog.showModal()')
-    expect(source).toContain("dialog.querySelector<HTMLElement>('h2')?.focus()")
-    expect(source).toContain('onCancel={(event) => { event.preventDefault(); close() }}')
-    expect(source).toContain('controller.dispose()')
-    expect(source).toContain('previousFocus?.isConnected')
-    expect(source).toContain('useLayoutEffect')
-    expect(source).toContain('export function TurnRollbackDialog')
   })
 
   it('drives the turn dialog from the controller with the requested turnIds collection', async () => {

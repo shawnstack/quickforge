@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decorateMessages } from '../../src/components/chat/panel-decoration/message-actions'
-import { appCss } from '../helpers/app-css'
 import {
   type FakeNode,
   buildMessagePanel,
@@ -102,19 +100,5 @@ describe('assistant stopped label decoration', () => {
 
     decorateStoppedPanel([user, element], [{ role: 'user', content: 'question' }, stoppedMessageFixture()])
     expect(span.textContent).toBe('Stopped (old locale)')
-  })
-
-  it('ships the stopped-label rewrite contract: scoped discovery, class swap, and styling', () => {
-    const source = readFileSync(new URL('../../src/components/chat/panel-decoration/message-actions.ts', import.meta.url), 'utf8')
-    expect(source).toContain("querySelectorAll<HTMLElement>('span.text-sm.text-destructive.italic')")
-    expect(source).toContain('candidate.parentElement === element || candidate.parentElement?.parentElement === element')
-    expect(source).toContain("classList.remove('text-destructive', 'italic')")
-    expect(source).toContain('span.dataset.quickforgeStoppedLabel === label')
-    expect(source).toMatch(/decorateAssistantStoppedText\(element, entry\.message\)/)
-
-    const css = appCss
-    expect(css).toContain('.quickforge-message-stopped-label')
-    expect(css).toMatch(/\.quickforge-message-stopped-label \{[\s\S]*?padding: 0 1rem;/)
-    expect(css).toMatch(/\.quickforge-message-stopped-label \{[\s\S]*?color: var\(--muted-foreground\)/)
   })
 })

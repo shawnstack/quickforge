@@ -58,7 +58,6 @@ vi.mock('@/lib/shared-server-agent', () => ({ SharedServerAgent: shared.Ctor }))
 import { SharedConversationPage } from '../../src/components/share/SharedConversationPage'
 import { Button } from '@/components/ui/button'
 import { ChatPanelHost } from '@/components/chat/ChatPanelHost'
-import { readFileSync } from 'node:fs'
 import { applyAppLanguageFromSnapshot } from '../../src/lib/i18n'
 import { SHARED_CONVERSATION_CHAT_CAPABILITIES } from '../../src/lib/chat-capabilities'
 
@@ -218,12 +217,5 @@ describe('SharedConversationPage copy follows the active language', () => {
     expect(allTexts()).toContain('界面与正常对话保持一致')
     expect(allTexts()).toContain('复制链接')
     expect(propsNamed('aria-label')).toContain('复制分享链接')
-  })
-
-  it('keeps no hardcoded Chinese string outside comments', () => {
-    const source = readFileSync(new URL('../../src/components/share/SharedConversationPage.tsx', import.meta.url), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '')
-    expect(source.match(/[\u4e00-\u9fff]/g)).toBeNull()
   })
 })

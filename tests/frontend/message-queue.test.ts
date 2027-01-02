@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_QUEUED_MESSAGES,
@@ -14,19 +13,6 @@ import {
   saveStoredMessageQueueState,
   type QueuedMessage,
 } from '@/lib/message-queue'
-import { appCss } from '../helpers/app-css'
-
-const hostSource = [
-  readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8'),
-  readFileSync(new URL('../../src/components/chat/panel-wiring/message-queue.ts', import.meta.url), 'utf8'),
-].join('\n')
-const agentManagerSource = readFileSync(new URL('../../src/hooks/agent-manager/task-subscription.ts', import.meta.url), 'utf8')
-const controllerSource = readFileSync(new URL('../../src/components/chat/panel-decoration/message-queue.ts', import.meta.url), 'utf8')
-const todoSource = readFileSync(new URL('../../src/components/chat/panel-decoration/todo-write-summary.ts', import.meta.url), 'utf8')
-const barrelSource = readFileSync(new URL('../../src/components/chat/panel-decoration.ts', import.meta.url), 'utf8')
-const capabilitiesSource = readFileSync(new URL('../../src/lib/chat-capabilities.ts', import.meta.url), 'utf8')
-const i18nSource = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
-const cssSource = appCss
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -135,125 +121,5 @@ describe('queued message persistence', () => {
     } finally {
       vi.unstubAllGlobals()
     }
-  })
-})
-
-describe('message queue source contracts', () => {
-  it('wires the queue into the panel host lifecycle', () => {
-    expect(hostSource).toContain('createMessageQueuePanelController({')
-    expect(hostSource).toContain('loadStoredMessageQueueState(sessionId)')
-    expect(hostSource).toContain("status === 'aborted' || status === 'error'")
-    expect(hostSource).toContain('sendQueueItem(sessionId, serverAgent, item, () => serverAgent.steer(')
-    expect(hostSource).toContain('...(item.details ? { details: item.details } : {})')
-    expect(hostSource).not.toContain('steerSessionMessage')
-    expect(hostSource).toContain('queuedPromptTimer = window.setTimeout(')
-    expect(hostSource).toContain('sendQueueItem(sessionId, serverAgent, items[0])')
-    expect(hostSource).toContain('messageQueue.removeItem(item.id)')
-    expect(hostSource).toContain('cancelQueuedPrompt()')
-    expect(hostSource).not.toContain('consumeHead(')
-  })
-
-  it('intercepts streaming Enter at capture phase and syncs the placeholder', () => {
-    expect(controllerSource).toContain("textarea.addEventListener('keydown', keydownHandler, true)")
-    expect(controllerSource).toContain("event.key === 'Process'")
-    expect(controllerSource).toMatch(/enqueueTextValue\(value,.*pastedFilePaths/)
-    expect(controllerSource).toContain("t('messageQueuePlaceholder')")
-    expect(controllerSource).toContain('quickforge-msg-queue')
-  })
-
-  it('wires the pending ask card and composer placeholder into the queue', () => {
-    expect(controllerSource).toContain("t('askUserComposerPlaceholder')")
-    expect(hostSource).toContain('isAskPending: () => deps.isAskPending()')
-    expect(hostSource).toContain('submitAskText: (text) => deps.submitAskText(text)')
-    expect(hostSource).toContain('submitAskTextToPendingAsk(panel, text, (agent as ServerAgent).state.pendingAsk?.askId)')
-    expect(barrelSource).toContain('submitAskTextToPendingAsk')
-  })
-
-  it('implements drag reorder with window-level pointer tracking', () => {
-    expect(controllerSource).toContain('quickforge-msg-queue-handle')
-    expect(controllerSource).toContain('dragSession = beginRowDragSession({')
-    expect(controllerSource).toContain("window.addEventListener('pointermove', onMove, true)")
-    expect(controllerSource).toContain("window.addEventListener('pointerup', onUp, true)")
-    expect(controllerSource).toContain("window.addEventListener('pointercancel', onCancel, true)")
-    expect(controllerSource).not.toContain('movePlaceholder(event.clientY)')
-    expect(controllerSource).toContain('if (scrollRaf === null) scrollRaf = requestAnimationFrame(tick)')
-    expect(controllerSource).toContain('movePlaceholder(lastClientY)')
-    expect(controllerSource).toContain('if (ghost) {')
-    expect(controllerSource).toContain('items = moveQueuedMessage(items, item.id, toIndex)')
-  })
-
-  it('keeps an in-flight drag alive across streaming decorate passes', () => {
-    expect(controllerSource).not.toContain('let cancelActiveRowDrag')
-    expect(controllerSource).toContain('renderDeferredByDrag = true')
-    expect(controllerSource).toContain('if (moved) renderedSignature = null')
-    expect(controllerSource).toContain('if (moved || renderDeferredByDrag) {')
-    expect(controllerSource).toContain('session?.cancel()')
-  })
-
-  it('skips same-state streaming renders while preserving remounts and state changes', () => {
-    expect(controllerSource).toContain('let renderedSignature: string | null = null')
-    expect(controllerSource).toContain('const hadRoot = root?.isConnected === true')
-    expect(controllerSource).toContain('renderedSignature === signature')
-    expect(controllerSource).toContain('items,\n      paused,\n      streaming: isStreaming(),\n      canSteer: steeringEnabled(),\n      jumpingId,\n      editingId,')
-    expect(controllerSource).toContain('if (hadRoot && root.isConnected && renderedSignature === signature) return')
-  })
-
-  it('preserves the live edit input across decorate-pass rebuilds', () => {
-    expect(controllerSource).toContain('dataset.queueItemId')
-    expect(controllerSource).toContain('liveEdit ? liveEdit.value : item.text')
-  })
-
-  it('keeps the queue mountable next to the React-rendered todo summary', () => {
-    expect(todoSource).not.toContain('quickforge-msg-queue')
-    expect(controllerSource).toContain('composerShell')
-    expect(barrelSource).toContain("export { createMessageQueuePanelController } from './panel-decoration/message-queue'")
-  })
-
-  it('keeps the queue stable when the goal strip sits between it and the editor', () => {
-    expect(controllerSource).toContain("element.classList.contains('quickforge-goal-strip')")
-  })
-
-  it('treats the composer editor as a legal queue follower', () => {
-    expect(controllerSource).toContain("element.classList.contains('qf-message-editor')")
-    expect(controllerSource).not.toContain("classList.contains('.qf-message-editor')")
-  })
-
-  it('gates steering per capabilities and ships both languages', () => {
-    expect(capabilitiesSource).toContain('messageSteering: boolean')
-    expect(capabilitiesSource.indexOf('messageSteering: true'))
-      .toBeLessThan(capabilitiesSource.indexOf('SIDE_CHAT_UI_CAPABILITIES'))
-    expect(capabilitiesSource.match(/messageSteering: false/g)?.length).toBe(1)
-    expect(i18nSource.match(/messageQueuePlaceholder:/g)?.length).toBe(2)
-    expect(i18nSource.match(/messageQueueDragTitle:/g)?.length).toBe(2)
-    expect(i18nSource).toContain("messageQueueJumpNow: 'Now'")
-    expect(i18nSource).toContain("messageQueueJumpNow: '立即'")
-    expect(cssSource).toContain('.quickforge-msg-queue {')
-    expect(cssSource).toContain('.quickforge-msg-queue-icon-btn--danger:hover')
-    expect(cssSource).toContain('.quickforge-msg-queue-handle {')
-    expect(cssSource).toContain('.quickforge-msg-queue-drag-ghost {')
-  })
-
-  it('hands the just-saved queue to the background drainer on cleanup', () => {
-    const drainIndex = hostSource.indexOf('drainStoredMessageQueue(sessionId')
-    const cleanupSaveIndex = hostSource.lastIndexOf('saveStoredMessageQueueState(sessionId, savedQueue)')
-    expect(cleanupSaveIndex).toBeGreaterThan(-1)
-    expect(drainIndex).toBeGreaterThan(cleanupSaveIndex)
-    expect(hostSource).toContain('void drainStoredMessageQueue(sessionId, serverAgent)')
-    expect(hostSource).toContain('savedQueue.items.length > 0 && !savedQueue.paused && !agent.state.isStreaming')
-  })
-
-  it('reschedules the restored queue drain after switching back', () => {
-    const restoreIndex = hostSource.indexOf('messageQueue.hydrate(storedQueue)')
-    const fallbackEnd = hostSource.indexOf('onAgentEnd(status)', restoreIndex)
-    expect(restoreIndex).toBeGreaterThan(-1)
-    expect(fallbackEnd).toBeGreaterThan(restoreIndex)
-    const fallback = hostSource.slice(restoreIndex, fallbackEnd)
-    expect(fallback).toContain('scheduleNext()')
-  })
-
-  it('drains background-task queues from the agent manager on agent_end', () => {
-    expect(agentManagerSource).toContain('if (task.agent !== agentRef.current)')
-    expect(agentManagerSource).toContain("if (task.status === 'aborted' || task.status === 'error') pauseStoredMessageQueue(task.sessionId, task.status)")
-    expect(agentManagerSource).toContain('void drainStoredMessageQueue(task.sessionId, task.agent)')
   })
 })

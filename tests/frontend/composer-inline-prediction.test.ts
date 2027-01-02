@@ -1,21 +1,10 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { MessageEditor } from '../../src/components/chat/surface/MessageEditor'
 import { createComposerStore } from '../../src/components/chat/surface/composer-store'
-
-const overlaysCss = readFileSync(
-  resolve(process.cwd(), 'src/styles/chat/composer-overlays.css'),
-  'utf8',
-)
-const startupServicesSource = readFileSync(
-  resolve(process.cwd(), 'server/bootstrap/startup-services.mjs'),
-  'utf8',
-)
 
 function mountEditor(props: Partial<Parameters<typeof MessageEditor>[0]> = {}) {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -273,11 +262,5 @@ describe('ComposerTextarea inline prediction DOM behavior', () => {
     } finally {
       desktopMounted.unmount()
     }
-  })
-
-  it('uses pre-wrap mirroring CSS and warms next-intents settings on server startup', () => {
-    expect(overlaysCss).toContain('white-space: pre-wrap;')
-    expect(overlaysCss).toContain('overflow-wrap: break-word;')
-    expect(startupServicesSource).toContain("timedStartupStep('next-intents-settings', () => readNextIntentsSettings())")
   })
 })

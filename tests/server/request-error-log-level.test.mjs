@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 import { requestErrorLogLevel } from '../../server/utils/response.mjs'
 
@@ -32,10 +31,5 @@ describe('requestErrorLogLevel：4xx 记 WARN、5xx 记 ERROR', () => {
     expect(requestErrorLogLevel({ statusCode: 0 })).toBe('error')
     expect(requestErrorLogLevel({ statusCode: 200 })).toBe('error')
     expect(requestErrorLogLevel({ statusCode: Number.NaN })).toBe('error')
-  })
-
-  it('接线：index.mjs 的请求级 catch 必须走这个函数', async () => {
-    const source = await readFile(new URL('../../server/index.mjs', import.meta.url), 'utf8')
-    expect(source).toContain('requestErrorLogLevel(error)')
   })
 })

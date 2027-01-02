@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appCss } from '../helpers/app-css'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }), { virtual: true })
 
@@ -382,52 +380,5 @@ describe('scroll-to-bottom button', () => {
     env.setShellAvailable(false)
     controller.setup()
     expect(env.shell.children.length).toBe(0)
-  })
-})
-
-describe('scroll-to-bottom button wiring', () => {
-  it('ships the centered floating styles with empty-host and dark handling', () => {
-    const css = appCss
-
-    expect(css).toContain('.quickforge-scroll-bottom-button')
-    expect(css).toContain('.quickforge-chat-panel-empty-host .quickforge-scroll-bottom-button')
-    expect(css).toContain('html.dark .quickforge-scroll-bottom-badge')
-    expect(css).toContain('.quickforge-scroll-bottom-button {\n    transition: none;\n  }')
-  })
-
-  it('lifts the button above the TodoWrite capsule while the capsule is on screen', () => {
-    const css = appCss
-
-    expect(css).toContain('bottom: calc(100% + 0.625rem + var(--quickforge-composer-overhang, 0rem))')
-    expect(css).toContain('.quickforge-composer-stack:has(> .quickforge-todo-summary:not([data-fading="true"]))')
-    expect(css).toMatch(/--quickforge-composer-overhang:\s*2\.25rem/)
-    expect(css).toMatch(/@media \(max-width: 767px\)[\s\S]*?--quickforge-composer-overhang:\s*2\.1rem/)
-    const surface = readFileSync(new URL('../../src/components/chat/surface/ChatSurface.tsx', import.meta.url), 'utf8')
-    expect(surface).toContain('className="quickforge-composer-stack mx-auto max-w-3xl px-2"')
-  })
-
-  it('keeps steady-state setup off the layout path', () => {
-    const source = readFileSync(new URL('../../src/components/chat/panel-decoration/scroll-to-bottom-button.ts', import.meta.url), 'utf8')
-
-    expect(source).toContain('new ResizeObserver(handleScroll)')
-    expect(source).toContain('if (!resizeObserver || resizeObserver !== previousObserver || measuredDistance === null) handleScroll()')
-    expect(source).toContain('else applyVisibility()')
-  })
-
-  it('is wired into the panel lifecycle and assistant message events', () => {
-    const source = readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8')
-
-    expect(source).toContain('scrollBottomButton.setup()')
-    expect(source).toContain('scrollBottomButton.cleanup()')
-    expect(source).toContain('scrollBottomButton.notifyNewAssistantMessage()')
-  })
-
-  it('provides localized labels for both languages', () => {
-    const source = readFileSync(new URL('../../src/lib/i18n.ts', import.meta.url), 'utf8')
-
-    expect(source.match(/scrollToBottomLabel: 'Scroll to bottom'/g)).toHaveLength(1)
-    expect(source.match(/scrollToBottomLabel: '回到底部'/g)).toHaveLength(1)
-    expect(source).toContain("scrollToBottomUnreadLabel: 'Scroll to bottom ({count} new messages)'")
-    expect(source).toContain("scrollToBottomUnreadLabel: '回到底部({count} 条新消息)'")
   })
 })

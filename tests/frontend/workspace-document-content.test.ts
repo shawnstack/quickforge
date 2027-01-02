@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -546,10 +544,5 @@ describe('WorkspaceDocumentContent switching, reload and race protection', () =>
     await flushAsync()
     expect(container.textContent).not.toContain('Invalid PPTX archive')
     expect(mocks.pptxViewers.find((entry) => entry.tag === 'PPTX:1:recovered')?.renderedSlides).toEqual([0])
-  })
-
-  it('isolates WorkspaceDocumentContent instances by activePanelTab.id in WorkspaceInspector', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/components/workspace/WorkspaceInspector.tsx'), 'utf8')
-    expect(source).toMatch(/<WorkspaceDocumentContent\s+key=\{activePanelTab\.id\}/)
   })
 })

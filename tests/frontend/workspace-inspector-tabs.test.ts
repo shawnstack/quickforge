@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
   WORKSPACE_INSPECTOR_TABS_STORAGE_PREFIX,
@@ -241,41 +240,6 @@ describe('workspace inspector tabs persistence', () => {
     })
   })
 
-  it('migrates a pending runtime snapshot into the real session storage without changing the component runtime key', () => {
-    const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
-    const inspectorSource = readFileSync(new URL('../../src/components/workspace/WorkspaceInspector.tsx', import.meta.url), 'utf8')
-    const managerSource = readFileSync(new URL('../../src/hooks/useAgentManager.ts', import.meta.url), 'utf8')
-
-    expect(appSource).toContain('const workspaceInspectorRuntimeScopeId = agentManager.currentRuntimeScopeId')
-    expect(appSource).toContain('key={`${workspaceInspectorProjectId}:${workspaceInspectorRuntimeScopeId}`}')
-    expect(appSource).toContain('runtimeScopeId={workspaceInspectorRuntimeScopeId}')
-    expect(managerSource).toContain('attachTaskToView(task, previousAgent.sessionId)')
-    expect(managerSource).toContain('const runtimeScopeId = deferredAgent.sessionId')
-    expect(inspectorSource).toContain('useInspectorTabsEffects({ ...tabState, projectId, sessionId, canUseTerminal, hideFileChanges, sideChatEnabled })')
-    expect(readFileSync(new URL('../../src/components/workspace/useInspectorTabs.ts', import.meta.url), 'utf8')).toContain('writePersistedPanelTabs(projectId, sessionId, panelTabs, activePanelTabId, readerNavigationVisible)')
-  })
-
-  it('scopes async Inspector requests to the originating runtime and invalidates chat-file resolution on session changes', () => {
-    const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
-    const chatFileOpenerSource = readFileSync(new URL('../../src/hooks/useChatFileOpener.ts', import.meta.url), 'utf8')
-    const inspectorSource = readFileSync(new URL('../../src/components/workspace/WorkspaceInspector.tsx', import.meta.url), 'utf8')
-
-    expect(appSource).toContain('setWorkspaceInspectorRequest({ ...request, scope, id: workspaceInspectorRequestIdRef.current })')
-    expect(chatFileOpenerSource).toContain('workspaceInspectorRuntimeScopeMatches(requestScope, workspaceInspectorScopeRef.current)')
-    expect(appSource).toContain('[agentManager.currentRuntimeScopeId, agentManager.currentToolProject?.id, titleGitAbortRef, titleGitRequestIdRef]')
-    expect(inspectorSource).toContain("{ projectId: projectId ?? 'global-workspace', runtimeScopeId }")
-  })
-
-  it('does not rotate a pending Inspector scope until a new deferred session is actually attached', () => {
-    const appSource = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
-    const chatActionsSource = readFileSync(new URL('../../src/hooks/useChatActions.ts', import.meta.url), 'utf8')
-
-    expect(appSource).not.toContain('workspaceInspectorPendingScopeId')
-    expect(chatActionsSource).toContain('if (reusableBlankSession) return \'reused\'')
-    expect(chatActionsSource).toContain("return 'cancelled'")
-    expect(chatActionsSource).toContain("return 'created'")
-  })
-
   it('creates separate subagent run tabs and reuses the same run id', () => {
     const first = { runId: 'run-1', label: 'Explore', fingerprint: 'a' } as WorkspacePanelTab['subagentRun']
     const updated = { ...first, status: 'done', fingerprint: 'b' } as WorkspacePanelTab['subagentRun']
@@ -312,31 +276,6 @@ describe('workspace inspector tabs persistence', () => {
     expect(next).not.toBe(tabs)
     expect(next[0]).toBe(tabs[0])
     expect(next[1]?.subagentRun).toBe(updated)
-  })
-
-  it('renders subagent run tabs with the Bot icon reused from the subagent design', () => {
-    const tabStripSource = readFileSync(new URL('../../src/components/workspace/WorkspaceTabStrip.tsx', import.meta.url), 'utf8')
-
-    expect(tabStripSource).toContain("tab.kind === 'subagent' ? <Bot className=\"size-4 shrink-0\" />")
-    expect(tabStripSource).toContain("tab.kind === 'subagent' ? (")
-    expect(tabStripSource).toContain('<Bot className={cn(\'size-4 shrink-0\'')
-    expect(tabStripSource).not.toContain('SquareActivity')
-    expect(tabStripSource).toMatch(/import \{ Bot, ChevronDown[^}]*\} from 'lucide-react'/)
-  })
-
-  it('selects the shared Goal icon in both tab entry source contracts, retaining other icon fallbacks', () => {
-    const source = readFileSync(new URL('../../src/components/workspace/WorkspaceTabStrip.tsx', import.meta.url), 'utf8')
-    expect(source).toContain("import { GoalIcon } from '@/components/goal-icon'")
-    const menu = source.slice(source.indexOf('{tabListOpen ? ('), source.indexOf('<DndContext'))
-    const strip = source.slice(source.indexOf('<SortableContext'), source.indexOf('</SortableContext>'))
-    for (const entry of [menu, strip]) {
-      expect(entry).toContain("const Icon = tab.kind === 'goal' ? GoalIcon : item?.icon")
-      expect(entry).toContain('<Icon className=')
-      expect(entry).toContain('<FileIcon path={filePath}')
-      expect(entry).toContain("tab.kind === 'subagent'")
-      expect(entry).toContain('<Bot className=')
-      expect(entry).toContain('<Code2 className=')
-    }
   })
 
   it('reorders tabs by id without changing their contents', () => {

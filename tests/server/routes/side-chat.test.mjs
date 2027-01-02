@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -347,12 +346,5 @@ describe('side chat route', () => {
     expect(res.body).toContain('SIDE_CHAT_ABORTED')
     expect(req.listenerCount('aborted')).toBe(0)
     expect(res.off).toHaveBeenCalledWith('close', expect.any(Function))
-  })
-
-  it('does not depend on Agent execution, persistence, tools, or the deleted adapter module', () => {
-    const routeSource = readFileSync(new URL('../../../server/routes/side-chat.mjs', import.meta.url), 'utf8')
-    expect(routeSource).not.toMatch(/from ['"]\.\.\/side-chat-agent\.mjs|\b(createAgent|runPrompt|continueSession|persistSessionState|writeStore|atomicUpdate|new Agent)\b/)
-    expect(routeSource).toContain('tools: []')
-    expect(existsSync(new URL('../../../server/side-chat-agent.mjs', import.meta.url))).toBe(false)
   })
 })

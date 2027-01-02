@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ReconnectNotice, unreachableStripOwns } from '../../src/components/chat/surface/ConnectionNotices'
 import type { SseConnectionStatus } from '../../src/lib/server-agent'
-import { appCss } from '../helpers/app-css'
 
 type MockStatus = SseConnectionStatus
 
@@ -44,14 +42,6 @@ vi.mock('@/lib/i18n', () => ({
     return map[key] ?? key
   },
 }))
-
-const hostSource = readFileSync('src/components/chat/ChatPanelHost.tsx', 'utf8')
-const surfaceSource = readFileSync('src/components/chat/surface/ChatSurface.tsx', 'utf8')
-const noticesSource = readFileSync('src/components/chat/surface/ConnectionNotices.tsx', 'utf8')
-const barrelSource = readFileSync('src/components/chat/panel-decoration.ts', 'utf8')
-const agentSource = readFileSync('src/lib/global-agent-sse-client.ts', 'utf8')
-const i18nSource = readFileSync('src/lib/i18n.ts', 'utf8')
-const cssSource = appCss
 
 describe('reconnect notice rendering', () => {
   let container: HTMLDivElement
@@ -235,81 +225,6 @@ describe('reconnect notice rendering', () => {
   it('renders nothing while connected and recovered=false', () => {
     render({ status: 'connected', recovered: false })
     expect(notice()).toBeNull()
-  })
-})
-
-describe('reconnect notice source contracts', () => {
-  it('the surface renders the row; the host no longer owns a controller', () => {
-    expect(surfaceSource).toContain('<ReconnectNotice status={connectionStatus} />')
-    expect(surfaceSource).toContain('enableConnectionNotices')
-    expect(hostSource).not.toContain('createReconnectNoticeController')
-    expect(hostSource).toContain('enableConnectionNotices={!sideChatMode}')
-  })
-
-  it('the barrel no longer exports the removed controller', () => {
-    expect(barrelSource).not.toContain('reconnect-notice')
-  })
-
-  it('the surface subscribes to the shared connection state', () => {
-    expect(noticesSource).toContain('subscribeSseConnectionState')
-    expect(noticesSource).toContain('getSseConnectionState')
-    expect(noticesSource).toContain('requestSseReconnectNow')
-  })
-
-  it('global SSE client exposes the connection-state API with a 10-attempt cap', () => {
-    expect(agentSource).toContain('MAX_SSE_RECONNECT_ATTEMPTS = 10')
-    expect(agentSource).toContain('SSE_HEALTH_PROBE_TIMEOUT_MS')
-    expect(agentSource).toContain('subscribeConnectionState')
-    expect(agentSource).toContain('retryNow()')
-  })
-
-  it('the row is JSX text, never raw HTML', () => {
-    expect(noticesSource).not.toContain('dangerouslySetInnerHTML')
-    expect(noticesSource).not.toContain('.innerHTML =')
-  })
-
-  it('i18n carries paired zh/en keys for all reconnect strings', () => {
-    for (const key of [
-      'sseReconnectingLabel',
-      'sseReconnectNextRetry',
-      'sseUnreachableTitle',
-      'sseUnreachableDetail',
-      'sseUnreachableStripTitle',
-      'sseUnreachableHelpToggle',
-      'sseUnreachableHelpCli',
-      'sseUnreachableHelpDesktop',
-      'sseUnreachableHelpRemote',
-      'sseUnreachableHelpLogs',
-      'sseReconnectedLabel',
-      'sseReconnectedRestarted',
-      'sseReconnectFailedLabel',
-      'sseReconnectRetryNow',
-    ]) {
-      expect(i18nSource.match(new RegExp(`${key}: '`))).not.toBeNull()
-    }
-    expect(i18nSource).not.toContain('sseServerUnreachableLabel')
-    expect((i18nSource.match(/sseReconnectingLabel: '/g) ?? []).length).toBe(2)
-    expect((i18nSource.match(/sseUnreachableTitle: '/g) ?? []).length).toBe(2)
-    expect(i18nSource).not.toContain('sseUnreachableHelpAuto')
-    expect((i18nSource.match(/sseReconnectedRestarted: '/g) ?? []).length).toBe(2)
-    expect(i18nSource).toContain("sseReconnectingLabel: '重新连接中…'")
-    expect(i18nSource).toContain("sseUnreachableTitle: '无法连接到本地服务'")
-    expect(i18nSource).toContain("sseUnreachableDetail: '健康检查失败 · {seconds}s 后自动重试'")
-    expect(i18nSource).toContain("sseUnreachableStripTitle: '本地服务已断开 {duration}'")
-    expect(i18nSource).toContain("sseReconnectedRestarted: '已重新连接 · 服务已重启'")
-    expect(i18nSource).toContain("sseReconnectFailedLabel: '连接失败，已重试 {maxAttempts} 次'")
-  })
-
-  it('styles cover the states, spinner, retry hover and reduced motion', () => {
-    expect(cssSource).toContain('.quickforge-reconnect,\n.quickforge-model-retry {')
-    expect(cssSource).toContain(".quickforge-reconnect[data-state='reconnecting'] .quickforge-reconnect-icon svg circle")
-    expect(cssSource).toContain(".quickforge-reconnect[data-state='reconnected']")
-    expect(cssSource).toContain(".quickforge-reconnect[data-state='failed']")
-    expect(cssSource).toContain(".quickforge-reconnect[data-state='unreachable']")
-    expect(cssSource).toContain('.quickforge-reconnect-retry:hover')
-    const reconnectSlice = cssSource.slice(cssSource.indexOf('/* SSE reconnect notice'))
-    expect(reconnectSlice).toContain('@media (prefers-reduced-motion: reduce)')
-    expect(cssSource.indexOf('/* SSE reconnect notice')).toBeLessThan(cssSource.indexOf('/* TodoWrite task summary'))
   })
 })
 

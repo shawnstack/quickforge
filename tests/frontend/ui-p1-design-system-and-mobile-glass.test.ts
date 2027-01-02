@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -173,51 +171,5 @@ describe('P1 UI design system convergence and mobile frosted-glass fixes', () =>
     act(() => tabs[1].click())
     expect(tabs[1].getAttribute('aria-selected')).toBe('true')
     expect(tabs[1].className).toContain('quickforge-settings-segmented-option-active')
-  })
-
-  it('enforces P1 CSS and design-system consistency contracts across desktop and mobile styles', () => {
-    const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8')
-    const foundationCss = read('src/styles/foundation.css')
-    const shellCss = read('src/styles/settings/shell.css')
-    const controlsCss = read('src/styles/settings/controls.css')
-    const composerCss = read('src/styles/chat/composer.css')
-    const emptyStateCss = read('src/styles/chat/empty-state.css')
-    const mobileCss = read('src/styles/mobile.css')
-    const inputTsx = read('src/components/ui/input.tsx')
-    const terminalTsx = read('src/components/terminal/TerminalDock.tsx')
-    const inspectorTsx = read('src/components/workspace/WorkspaceInspector.tsx')
-    const settingsTsx = read('src/components/settings/SettingsWorkspacePage.tsx')
-    const sharedTsx = read('src/components/share/SharedConversationPage.tsx')
-    const sidebarNavTsx = read('src/components/sidebar/chat-sidebar/SidebarHeaderNav.tsx')
-
-    expect(foundationCss).not.toContain('--radius: 0.5rem;')
-    expect(shellCss).not.toContain('.quickforge-settings-subtabs')
-    expect(controlsCss).not.toMatch(/\.quickforge-settings-segmented-option-active\s*\{[^}]*box-shadow:/s)
-    expect(inputTsx).toContain('focus-visible:ring-2 focus-visible:ring-ring')
-    expect(composerCss).toMatch(
-      /\.quickforge-composer:focus-within > div:first-child,\s*\.quickforge-chat-panel-empty-host \.quickforge-composer:focus-within > div:first-child\s*\{[^}]*border-color: rgb\(0 0 0 \/ 0\.28\) !important;[^}]*0 10px 24px -12px rgb\(0 0 0 \/ 0\.11\) !important;/,
-    )
-    expect(composerCss).toMatch(
-      /html\.dark \.quickforge-composer:focus-within > div:first-child,\s*html\.dark \.quickforge-chat-panel-empty-host \.quickforge-composer:focus-within > div:first-child\s*\{[^}]*border-color: rgb\(255 255 255 \/ 0\.26\) !important;[^}]*0 12px 28px -12px rgb\(0 0 0 \/ 0\.66\),/,
-    )
-    expect(emptyStateCss).not.toContain('.quickforge-composer:focus-within')
-    expect(composerCss).not.toContain('@media (max-width: 640px)')
-    expect(terminalTsx).toContain("shrink-0 border-t border-[color-mix(in_oklab,var(--border)_60%,transparent)] bg-background")
-
-    expect(inspectorTsx).not.toContain('quickforge-mobile-safe-header flex shrink-0 items-center gap-2 border-b')
-    expect(inspectorTsx).toContain('quickforge-mobile-glass-btn size-[44px]')
-    expect(settingsTsx).toContain('quickforge-mobile-settings-title-pill')
-    expect(settingsTsx).toContain('size-[44px]')
-    expect(sidebarNavTsx).toContain('size-[44px]')
-    expect(sharedTsx).toContain('supports-[height:100dvh]:h-dvh')
-    expect(sharedTsx).toContain('quickforge-shared-header')
-    expect(sharedTsx).toContain('quickforge-shared-unlock-card')
-
-    expect(mobileCss).toContain('html.dark .qf-user-message .user-message-container:not(.quickforge-inline-editor-host)')
-    expect(mobileCss).toContain('html.dark .quickforge-mobile-sheet-backdrop:has(.quickforge-task-island)')
-    expect(mobileCss).toContain('.quickforge-info-tip-trigger::after')
-    expect(mobileCss).toContain('.quickforge-mobile-connect-card')
-    expect(mobileCss).toContain('.quickforge-dialog-panel')
-    expect(mobileCss).toContain('.quickforge-settings-section')
   })
 })

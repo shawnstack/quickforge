@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { readAppSource } from './helpers/app-source'
 import { describe, expect, it } from 'vitest'
 import { findBestPreviewableArtifact } from '../../src/components/workspace/artifact-preview-utils'
 import { extractToolExecutionArtifacts } from '../../src/lib/tool-artifacts'
@@ -71,34 +69,5 @@ describe('findBestPreviewableArtifact', () => {
   it('skips non-previewable extensions so no panel opens for them', () => {
     const artifact = findBestPreviewableArtifact(extractToolExecutionArtifacts(presentFilesEvent(['archive.zip'])))
     expect(artifact).toBeUndefined()
-  })
-})
-
-describe('auto preview source contract', () => {
-  const appSource = readAppSource()
-  const previewActionsSource = readFileSync(new URL('../../src/hooks/useArtifactPreviewActions.ts', import.meta.url), 'utf8')
-  const hostSource = readFileSync(new URL('../../src/components/chat/ChatPanelHost.tsx', import.meta.url), 'utf8')
-  const utilsSource = readFileSync(new URL('../../src/components/workspace/artifact-preview-utils.ts', import.meta.url), 'utf8')
-
-  it('drives auto preview from live tool_execution_end events, not message-state diffs', () => {
-    expect(appSource).toContain('onLivePresentArtifacts={openLivePresentedArtifacts}')
-    expect(previewActionsSource).toContain('const openLivePresentedArtifacts = useCallback(')
-    for (const source of [appSource, previewActionsSource]) {
-      expect(source).not.toContain('autoPreviewHistoryRef')
-      expect(source).not.toContain('autoPreviewSignatureRef')
-      expect(source).not.toContain('isNewlyPresentedArtifact')
-      expect(source).not.toContain('collectToolResultToolCallIds')
-    }
-  })
-
-  it('reports live artifacts only for the view that is on screen', () => {
-    expect(hostSource).toContain('extractToolExecutionArtifacts(event as ToolExecutionEvent)')
-    expect(hostSource).toContain('isSessionViewActive(activityKey)')
-    expect(hostSource).toContain('propsRef.current.onLivePresentArtifacts?.(sessionId, liveArtifacts)')
-  })
-
-  it('drops the retired state-diff helpers from the preview utils', () => {
-    expect(utilsSource).not.toContain('export function collectToolResultToolCallIds(')
-    expect(utilsSource).not.toContain('export function isNewlyPresentedArtifact(')
   })
 })

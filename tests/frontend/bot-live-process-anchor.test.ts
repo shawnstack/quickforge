@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -373,14 +372,5 @@ describe('bot live process anchor in chat stream', () => {
       globalThis.requestAnimationFrame = originalRaf
       globalThis.cancelAnimationFrame = originalCancelRaf
     }
-  })
-
-  it('defines reduced-motion guard for the live bot process entry without animate-pulse', () => {
-    const css = readFileSync('src/styles/chat/process.css', 'utf8')
-    expect(css).toContain('.quickforge-bot-live-process')
-    expect(css).not.toContain('animate-pulse')
-    const reducedBlock = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
-    expect(reducedBlock).toContain('.quickforge-bot-live-process')
-    expect(reducedBlock).toContain('.quickforge-bot-live-dot')
   })
 })

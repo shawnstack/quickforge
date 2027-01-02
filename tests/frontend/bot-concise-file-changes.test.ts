@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { createElement, act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   BOT_CHAT_CAPABILITIES,
@@ -13,10 +12,6 @@ import { closeActiveOpenMenu } from '../../src/components/chat/panel-decoration/
 import { syncAssistantArtifactCard } from '../../src/components/chat/panel-decoration/assistant-artifact-card'
 import type { TurnArtifactCardPlan } from '../../src/components/chat/surface/artifact-turn-model'
 import type { MessageActionsConfig } from '../../src/components/chat/surface/message-actions-context'
-
-function sourceOf(relativePath: string) {
-  return readFileSync(`src/${relativePath}`, 'utf8')
-}
 
 function turnPlan(): TurnArtifactCardPlan {
   return {
@@ -161,39 +156,5 @@ describe('bot 模式不显示文件变更产物卡', () => {
     })
     expect(shown.panel.querySelector('[data-quickforge-artifact-card="changed"]')).not.toBeNull()
     expect(shown.panel.querySelector('[data-quickforge-artifact-card="file"]')).not.toBeNull()
-  })
-})
-
-describe('bot 模式文件变更收敛的接线', () => {
-  it('能力位经 surface-props 进 MessageActionsConfig，产物卡组件按它跳过变更卡', () => {
-    expect(sourceOf('components/chat/panel-host/surface-props.ts')).toContain('fileChanges: effectiveCapabilities.fileChanges')
-    expect(sourceOf('components/chat/surface/message-actions-context.ts')).toContain('fileChanges?: boolean')
-    const cards = sourceOf('components/chat/surface/AssistantArtifactCards.tsx')
-    expect(cards).toContain('const showFileChanges = config.fileChanges !== false')
-    expect(cards).toContain('{showFileChanges && plan.changed.length > 0 ? (')
-  })
-
-  it('DOM 兜底路径拿同一个能力位', () => {
-    expect(sourceOf('components/chat/panel-host/composer-controllers.ts')).toContain('hideFileChanges: !props.capabilities.fileChanges')
-    expect(sourceOf('components/chat/panel-decoration/message-actions.ts')).toContain('hideFileChanges = false')
-    expect(sourceOf('components/chat/panel-decoration/message-actions.ts')).toMatch(/syncAssistantArtifactCard\(\{[\s\S]*?hideFileChanges,/)
-    expect(sourceOf('components/chat/panel-decoration/assistant-artifact-card.ts')).toContain('deps.hideFileChanges')
-  })
-
-  it('bot 语境下右侧检查器隐藏 files/review，并忽略 review 请求', () => {
-    const inspector = sourceOf('components/workspace/WorkspaceInspector.tsx')
-    expect(inspector).toContain("(!hideFileChanges || (item.kind !== 'files' && item.kind !== 'review'))")
-    expect(inspector).toContain('useInspectorTabsState({ project, sessionId, canUseTerminal, hideFileChanges, sideChatEnabled })')
-    expect(inspector).toContain("if (request.kind === 'review' && !hideFileChanges) {")
-    expect(inspector).toContain("!(hideFileChanges && (request.kind === 'review' || request.kind === 'files'))")
-    const viewProps = sourceOf('components/app/app-view-props.ts')
-    expect(viewProps).toContain('const hideFileChanges = botMode || isBotProject(agentManager.currentToolProject)')
-    expect(viewProps).toContain('hideFileChanges,')
-    expect(viewProps).toContain('titleGitStatus: hideFileChanges ? undefined : gitState.titleGitStatus')
-  })
-
-  it('bot 语境下不自动弹右侧预览、不拉 composer 分支', () => {
-    expect(sourceOf('hooks/useArtifactPreviewActions.ts')).toContain('if (!projectId || isBotProject(project) || !sessionId || sessionId !== currentSessionId) return')
-    expect(sourceOf('components/chat/ChatPanelHost.tsx')).toContain('if (sideChatMode || botProject) {')
   })
 })

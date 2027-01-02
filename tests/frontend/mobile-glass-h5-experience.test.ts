@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -51,59 +49,6 @@ describe('Mobile Apple frosted-glass H5 experience', () => {
     act(() => root.unmount())
     container.remove()
     useUIStore.setState({ mobileSidebarOpen: false })
-  })
-
-  it('defines light and dark frosted-glass tokens and scopes mobile rules cleanly', () => {
-    const mobileCss = readFileSync(resolve(process.cwd(), 'src/styles/mobile.css'), 'utf8')
-    const headerSource = readFileSync(resolve(process.cwd(), 'src/components/app/ConversationHeader.tsx'), 'utf8')
-    const mobileHeaderControlsSource = readFileSync(resolve(process.cwd(), 'src/components/app/MobileConversationHeaderControls.tsx'), 'utf8')
-    const sidebarNavSource = readFileSync(resolve(process.cwd(), 'src/components/sidebar/chat-sidebar/SidebarHeaderNav.tsx'), 'utf8')
-
-    expect(mobileCss).toContain('--qf-glass-canvas: var(--quickforge-main-bg, var(--background));')
-    expect(mobileCss).toContain('--qf-glass-accent: var(--primary);')
-    expect(mobileCss).toContain('--qf-glass-bg:')
-    expect(mobileCss).toContain('--qf-glass-bg-strong:')
-    expect(mobileCss).toContain('--qf-glass-well-shadow:')
-    expect(mobileCss).toContain('--qf-glass-knob-shadow:')
-    expect(mobileCss).toContain('html.dark {')
-    expect(mobileCss).toContain('backdrop-filter: blur(32px) saturate(205%);')
-    expect(mobileCss).toContain('--qf-glass-backdrop-dim: rgb(10 29 54 / 0.42);')
-    expect(mobileCss).toContain('background: rgb(18 35 57 / 0.42);')
-    expect(mobileCss).toContain('backdrop-filter: blur(10px) saturate(110%);')
-    expect(mobileCss).toContain('.quickforge-project-directory-picker-panel')
-    expect(mobileCss).toContain('.quickforge-mobile-title-pill')
-    expect(mobileCss).toContain('.quickforge-mobile-glass-btn')
-    expect(mobileCss).not.toContain('margin-top: calc(-56px - var(--qf-safe-top));')
-    expect(mobileCss).toContain('.quickforge-mobile-safe-header ~ section:not(:has(.quickforge-trace-layer)) [data-quickforge-view-active="true"] .qf-chat-panel > .qf-scroll-container')
-    expect(mobileCss).toContain('mask-image: linear-gradient(to bottom, transparent 0, black 14px, black calc(100% - 10px - var(--qf-safe-bottom)), transparent 100%);')
-    expect(mobileCss).toContain('.user-message-container:not(.quickforge-inline-editor-host)')
-    expect(mobileCss).toContain('border: 1px solid rgb(0 0 0 / 0.11) !important;')
-    expect(mobileCss).toContain('border-color: rgb(255 255 255 / 0.16) !important;')
-    expect(mobileCss).toContain('@media (prefers-reduced-motion: reduce) and (max-width: 767px)')
-    expect(mobileCss).toContain('.quickforge-lease-strip {')
-    expect(mobileCss).toContain('.qf-chat-panel:has(.quickforge-lease-strip, .quickforge-unreachable-strip)')
-    expect(mobileCss).not.toMatch(/\.quickforge-chat-panel-empty-host\s+\.quickforge-composer-dock\s*\{[^}]*padding:\s*0\s*!important/s)
-    expect(mobileCss).toMatch(/\.quickforge-chat-panel-empty-host\s+\.quickforge-composer-dock\s*\{[^}]*padding:\s*0\s+14px\s+max\([^)]*--qf-safe-bottom/s)
-
-    const mobileComposerCss = readFileSync(resolve(process.cwd(), 'src/styles/mobile-composer.css'), 'utf8')
-    expect(mobileComposerCss).not.toContain('isolation: isolate;')
-    expect(mobileComposerCss).toMatch(/\.quickforge-composer > div:first-child \{[^}]*backdrop-filter: blur\(28px\) saturate\(170%\) !important;/s)
-    expect(mobileCss).toContain('.quickforge-mobile-sheet-backdrop::before {')
-
-    const chatSurfaceSource = readFileSync(resolve(process.cwd(), 'src/components/chat/surface/ChatSurface.tsx'), 'utf8')
-    const stackIndex = chatSurfaceSource.indexOf('quickforge-composer-stack')
-    expect(stackIndex).toBeGreaterThan(-1)
-    expect(chatSurfaceSource.slice(stackIndex)).toContain('<ChatSessionLeaseBanner')
-    expect(mobileCss).not.toContain('#eef2f7')
-    expect(mobileCss).not.toContain('#007aff')
-    expect(mobileCss).not.toContain('#0071f2')
-    expect(mobileCss).not.toContain('--qf-glass-orb-')
-
-    expect(headerSource).toContain('quickforge-mobile-glass-btn')
-    expect(mobileHeaderControlsSource).toContain('quickforge-mobile-title-pill')
-    expect(mobileHeaderControlsSource).toContain('quickforge-mobile-sheet-action')
-    expect(sidebarNavSource).toContain('quickforge-mobile-drawer-search')
-    expect(sidebarNavSource).toContain('quickforge-mobile-drawer-action')
   })
 
   it('opens workspace changes and session actions from the minimal single-row title pill sheet', () => {

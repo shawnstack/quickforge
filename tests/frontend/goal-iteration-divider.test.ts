@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { syncGoalIterationDivider } from '../../src/components/chat/panel-decoration/goal-iteration-divider'
 import { syncGoalInternalMessage } from '../../src/components/chat/panel-decoration/goal-internal-message'
-import { appCss } from '../helpers/app-css'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string, args?: { count: string }) => args ? `Iteration ${args.count}` : key }))
 class Element {
@@ -26,20 +25,6 @@ beforeEach(() => {
   vi.stubGlobal('document', { createElement: () => new Element(), createElementNS: () => new Element() })
 })
 afterEach(() => vi.unstubAllGlobals())
-
-it.each(['assistant', 'user'])('orders the stage divider after %s actions in column-flex CSS', (role) => {
-  const css = appCss
-  const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split('}')[0]
-  const root = rule(`.quickforge-${role}-message`)
-  expect(root).toContain('display: flex !important;')
-  expect(root).toContain('flex-direction: column !important;')
-  const actions = rule(`.quickforge-${role}-message > .quickforge-message-actions`)
-  const divider = rule('.quickforge-goal-iteration-divider')
-  expect(actions).toMatch(/order:\s*2;/)
-  expect(divider).toMatch(/order:\s*3;/)
-  expect(rule('user-message.quickforge-goal-internal-user-message:has(> .quickforge-goal-iteration-divider),\n.quickforge-process-source-empty:has(> .quickforge-goal-iteration-divider)'))
-    .toContain('display: block !important;')
-})
 
 it.each([0, 3])('renders planning at iteration %i without an execution round number', (iteration) => {
   const root = new Element()

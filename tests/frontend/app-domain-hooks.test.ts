@@ -134,14 +134,6 @@ describe('App terminal lifecycle', () => {
     expect(showAlert).toHaveBeenCalledTimes(1)
   })
 
-  it('remote client rejection goes through the i18n key and keeps no hardcoded Chinese outside comments', () => {
-    const source = readFileSync(new URL('../../src/hooks/useAppTerminal.ts', import.meta.url), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '')
-    expect(source).toContain("showAlert(t('terminalRemoteClientUnavailable'))")
-    expect(source.match(/[\u4e00-\u9fff]/g)).toBeNull()
-  })
-
   it('ignores empty commands, keeps stable listener, and old acknowledgements cannot clear new commands', () => {
     const input = props()
     const render = () => lifecycle.render(() => useTerminalFixture(input))

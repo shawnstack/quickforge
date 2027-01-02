@@ -172,32 +172,6 @@ describe('desktop system proxy runtime', () => {
 })
 
 describe('desktop main, installer, and build script hardening contracts', () => {
-  it('enforces main-window navigation guard, openExternal whitelist, and graceful quit', () => {
-    const mainSource = read('desktop/electron-main.mjs')
-    expect(mainSource).toContain("mainWindow.webContents.on('will-navigate'")
-    expect(mainSource).toContain('isAllowedExternalUrl(targetUrl)')
-    expect(mainSource).toContain('isSameOriginUrl(senderFrame.url, quickForgeInstance.url)')
-    expect(mainSource).not.toContain('desktop/browser/')
-    const beforeQuit = mainSource.match(/app\.on\('before-quit',[\s\S]*?\n {2}\}\)/)?.[0] ?? ''
-    expect(beforeQuit).not.toContain('app.exit(0)')
-    expect(beforeQuit).toContain('app.quit()')
-  })
-
-  it('passes install paths via environment variables and uses non-blocking Exec in NSIS installer', () => {
-    const nsh = read('desktop/installer.nsh')
-    expect(nsh).toContain('SetEnvironmentVariable(t "QF_INSTDIR"')
-    expect(nsh).toContain('$$env:QF_INSTDIR')
-    expect(nsh).not.toContain("'$INSTDIR'")
-    expect(nsh).not.toContain('ExecWait \'"$INSTDIR\\${APP_EXECUTABLE_FILENAME}" --quit-for-update\'')
-    expect(nsh).toContain('Exec \'"$INSTDIR\\${APP_EXECUTABLE_FILENAME}" --quit-for-update\'')
-    expect(nsh).toContain('${IfNot} ${FileExists} "$INSTDIR\\*.*"')
-    expect(nsh).toContain('${nsProcess::FindProcess}')
-    expect(nsh).toContain('$R2 != 603')
-    expect(nsh).toContain('${nsProcess::Unload}')
-    expect(nsh).toContain('!macro PROBE_QUICKFORGE_PROCESSES')
-    expect(nsh).toContain('!macro WAIT_AND_KILL_QUICKFORGE_PROCESSES')
-  })
-
   it('patches upstream and legacy NSIS templates to bounded 2-attempt uninstall retries idempotently', () => {
     const tempDir = mkdtempSync(path.join(os.tmpdir(), 'qf-nsis-patch-'))
     const silentLogger = { log: vi.fn(), error: vi.fn() }

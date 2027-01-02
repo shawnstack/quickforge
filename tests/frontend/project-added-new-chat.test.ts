@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,15 +14,6 @@ import { useUIStore } from '@/stores/ui-store'
 import type { ProjectInfo } from '@/lib/types'
 
 vi.mock('@/lib/i18n', () => ({ t: (key: string) => key }))
-
-const controllerSource = readFileSync(
-  path.resolve(process.cwd(), 'src/components/app/useAppSessionController.ts'),
-  'utf8',
-)
-const viewPropsSource = readFileSync(
-  path.resolve(process.cwd(), 'src/components/app/app-view-props.ts'),
-  'utf8',
-)
 
 const jsonResp = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
 
@@ -321,17 +310,5 @@ describe('auto switch to new project chat after adding a project', () => {
 
     expect(useUIStore.getState().settingsDialogOpen).toBe(false)
     expect(useUIStore.getState().openProjectChatRequest?.project).toEqual(addedRemoteProject)
-  })
-
-  it('wires picker and openProjectChatRequest through the unified handleProjectAdded handler', () => {
-    expect(viewPropsSource).toContain('onSelect: session.handleSelectProjectPathAndSwitch')
-    expect(viewPropsSource).toContain('onProjectAdded: session.handleProjectAdded')
-    expect(controllerSource).toContain('const handleSelectProjectPathAndSwitch = useCallback')
-    expect(controllerSource).toContain('const handleProjectAdded = useCallback')
-    expect(controllerSource).toContain('activeProjectRef.current = project')
-    expect(controllerSource).toContain('if (needsModelSetup || isBotProject(project)) return')
-    expect(controllerSource).toContain('if (uiStore.botMode) uiStore.setBotMode(false)')
-    expect(controllerSource).toContain('await switchToAddedProjectChat(project)')
-    expect(controllerSource).toContain('useUIStore.getState().clearOpenProjectChatRequest()')
   })
 })

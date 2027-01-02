@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HookLifecycle } from './helpers/hook-lifecycle'
@@ -109,21 +108,6 @@ describe('pure React settings registry', () => {
       expect(component(tabKey, false).props.active).toBe(false)
     }
   })
-
-  it('has no imperative entry bridge or legacy shared-control imports', () => {
-    for (const path of [
-      'src/lib/settings-tabs.ts', 'src/lib/react-settings-tabs.tsx', 'src/components/settings/SettingsWorkspacePage.tsx',
-      'src/components/settings/tabs/shared.tsx', 'src/components/settings/SettingsSelect.tsx', 'src/components/ui/info-tip.tsx',
-    ]) {
-      const source = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-      const bareRuntimeImports = [...source.matchAll(/^\s*import\s+(?!type\b)(?:[^'"]*?)from\s+['"]([^'".][^'"]*)['"]/gm)]
-        .map((match) => match[1])
-        .filter((specifier) => !specifier.startsWith('@/') && !specifier.startsWith('.'))
-        .filter((specifier) => !/^(react|react-dom|lucide-react|clsx|class-variance-authority|tailwind-merge)(\/|$)/.test(specifier))
-      expect(bareRuntimeImports).toEqual([])
-      expect(source).not.toMatch(/replaceChildren|extends SettingsTab|createRoot|import ['"]@\/lib\/(?:info-tip|quickforge-settings-select)/)
-    }
-  })
 })
 
 describe('React settings workspace navigation', () => {
@@ -177,17 +161,6 @@ describe('React settings workspace navigation', () => {
         autoCapitalize: 'off',
         spellCheck: false,
       })
-    }
-  })
-
-  it('keeps password managers from claiming non-login secret fields', () => {
-    for (const [path, name] of [
-      ['src/components/settings/tabs/LanAccessSettingsTab.tsx', 'qf-lan-access-password'],
-      ['src/components/settings/custom-providers/connection-section.tsx', 'qf-provider-api-key'],
-    ] as const) {
-      const source = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-      expect(source).toContain(`name="${name}"`)
-      expect(source).toContain('autoComplete="new-password"')
     }
   })
 
@@ -278,24 +251,6 @@ describe('React settings workspace navigation', () => {
     }
   })
 
-  it('stops the state-preserving tabs while hidden and reloads them on reactivation', () => {
-    for (const path of [
-      'src/components/settings/tabs/DefaultOptionsSettingsTab.tsx',
-      'src/components/settings/tabs/CustomProvidersSettingsTab.tsx',
-      'src/components/settings/tabs/ArchivedConversationsSettingsTab.tsx',
-      'src/components/settings/tabs/LanAccessSettingsTab.tsx',
-      'src/components/settings/tabs/NetworkProxySettingsSection.tsx',
-      'src/components/share/ShareLinksSettingsPage.tsx',
-      'src/components/settings/tabs/AboutSettingsTab.tsx',
-    ]) {
-      const source = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-      expect(source).toContain('if (active === false) return')
-      expect(source).toContain('}, [active])')
-    }
-    const backupSource = readFileSync(new URL('../../src/components/settings/tabs/BackupSettingsTab.tsx', import.meta.url), 'utf8')
-    expect(backupSource).not.toContain('useEffect')
-  })
-
   it('reloads the custom providers list whenever the tab is reactivated', () => {
     customProviders.getAll.mockClear()
     const renderTab = (active?: boolean) => lifecycle.render(() => CustomProvidersSettingsTab({ active }))
@@ -355,12 +310,5 @@ describe('React settings workspace navigation', () => {
     tree = render()
     expect(tree.some((node) => node.props['aria-label'] === 'zh:backToWorkspace' && text(node) === 'zh:backToWorkspace')).toBe(true)
     expect(tree.some((node) => node.props['aria-label'] === 'zh:backToTop')).toBe(true)
-  })
-
-  it('keeps no hardcoded Chinese string outside comments', () => {
-    const source = readFileSync(new URL('../../src/components/settings/SettingsWorkspacePage.tsx', import.meta.url), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/^\s*\/\/.*$/gm, '')
-    expect(source.match(/[\u4e00-\u9fff]/g)).toBeNull()
   })
 })

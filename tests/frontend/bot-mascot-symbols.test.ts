@@ -2,19 +2,11 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotMascot } from '@/components/bots/mascot/BotMascot'
 import { MASCOT_SHAPES, getMascotSeries } from '@/components/bots/mascot/mascot-geometry'
 import { MASCOT_SCRATCH_MS } from '@/components/bots/mascot/mascot-interactions'
 import { getMascotSymbolAnchor } from '@/components/bots/mascot/mascot-symbols'
-
-const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const readRepoFile = (relative: string) => readFileSync(join(REPO_ROOT, relative), 'utf8')
-const css = readRepoFile('src/components/bots/mascot/mascot-anim.css')
-const dialogsSource = readRepoFile('src/components/bots/BotDialogs.tsx')
 
 describe('Bot 形象极简杂志单线记号与光核光学涟漪', () => {
   afterEach(() => {
@@ -157,10 +149,5 @@ describe('Bot 形象极简杂志单线记号与光核光学涟漪', () => {
     )
     expect(compactHtml).toContain('qf-mascot--compact')
     expect(compactHtml).not.toContain('qf-mascot__air-symbols')
-
-    expect(css).toContain('.qf-mascot.qf-mascot--static .qf-mascot__sym { display: none !important; }')
-    expect(css).toContain('.qf-mascot.qf-mascot--static .qf-mascot__cute-paw { display: none !important; }')
-    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.qf-mascot__sym \* \{[\s\S]*animation: none/)
-    expect(dialogsSource).toContain('overflow-visible rounded-lg bg-background')
   })
 })

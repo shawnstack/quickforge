@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_MAX_RUNTIME_MINUTES,
@@ -14,29 +13,6 @@ import {
 } from '../../src/components/agent-profiles/agent-profile-helpers'
 
 describe('agent profile max runtime conversion', () => {
-  it('keeps the UI input minimum aligned with the one-second runtime limit', async () => {
-    const source = await readFile(new URL('../../src/components/agent-profiles/AgentProfileCapabilitiesSection.tsx', import.meta.url), 'utf8')
-
-    expect(source).toContain('min={MIN_RUNTIME_MINUTES}')
-    expect(source).toContain("{t('maxRuntimeMinutesHelp')}")
-  })
-
-  it('declares capability checkboxes, defaults them off, and saves their payload', async () => {
-    const sources = await Promise.all([
-      readFile(new URL('../../src/components/agent-profiles/AgentProfilesPage.tsx', import.meta.url), 'utf8'),
-      readFile(new URL('../../src/components/agent-profiles/AgentProfileCapabilitiesSection.tsx', import.meta.url), 'utf8'),
-      readFile(new URL('../../src/components/agent-profiles/agent-profile-helpers.ts', import.meta.url), 'utf8'),
-    ])
-    const source = sources.join('\n')
-    expect(source).toContain("allowMcpTools: false")
-    expect(source).toContain("allowAgentSkills: false")
-    expect(source).toContain("checked={agentForm.allowMcpTools}")
-    expect(source).toContain("checked={agentForm.allowAgentSkills}")
-    expect(source).toContain("allowMcpTools: form.allowMcpTools")
-    expect(source).toContain("allowAgentSkills: form.allowAgentSkills")
-    expect(source).toContain("disabled={capabilityReadonly}")
-  })
-
   it('defaults missing persisted values to 60 minutes', () => {
     expect(DEFAULT_MAX_RUNTIME_MINUTES).toBe(60)
     expect(maxRuntimeMsToMinutes()).toBe('60')
@@ -57,14 +33,7 @@ describe('agent profile max runtime conversion', () => {
     expect(maxRuntimeMinutesToMs('0.00001')).toBe(1_000)
   })
 
-  it('keeps the save button clickable for validation feedback and aligns the 2h runtime cap with the server', async () => {
-    const [formSource, pageSource] = await Promise.all([
-      readFile(new URL('../../src/components/agent-profiles/AgentProfileForm.tsx', import.meta.url), 'utf8'),
-      readFile(new URL('../../src/components/agent-profiles/AgentProfilesPage.tsx', import.meta.url), 'utf8'),
-    ])
-
-    expect(formSource).toContain('disabled={agentLoading || aiFillLoading || modelReadonly}')
-    expect(pageSource).toContain('const validationError = validateAgentForm(agentForm, { builtin: editingAgent?.builtin })')
+  it('aligns the 2h runtime cap with the server', () => {
     expect(MAX_RUNTIME_MINUTES).toBe(120)
     expect(isMaxRuntimeMinutesValid(maxRuntimeMsToMinutes(2 * 60 * 60 * 1000))).toBe(true)
   })

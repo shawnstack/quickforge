@@ -59,5 +59,3 @@ export function initializeLanAccessService() {
   }
   return readLanAccessStorageState()
 }
-
-export function stopLanAccessService() {}

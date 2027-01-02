@@ -16,7 +16,7 @@ import {
   exportSessionStateForBackup,
   restoreSessionStateSnapshot,
 } from '../../server/session-state-backup.mjs'
-import { initializeShareService, configureShareService, stopShareService } from '../../server/share-service.mjs'
+import { initializeShareService, configureShareService } from '../../server/share-service.mjs'
 import {
   exportShareStateForBackup,
   restoreShareStateSnapshot,
@@ -31,7 +31,6 @@ import {
 import {
   initializeLanAccessService,
   configureLanAccessService,
-  stopLanAccessService,
 } from '../../server/lan-access-service.mjs'
 import { createLanAccessRepository } from '../../server/sqlite/lan-access-repository.mjs'
 import {
@@ -206,14 +205,11 @@ try {
   let lanJsonWritten = true
   try { await readFile(lanAccessFile, 'utf8') } catch { lanJsonWritten = false }
   if (lanJsonWritten) throw new Error('runtime lan-access writes materialized a JSON store')
-  stopLanAccessService()
-
   await saveSessionBody('big3', { messages: bigMessages(210), title: 'Big 3' })
   const big3Json = path.join(sessionsDir, 'big3.json')
   let big3Written = true
   try { await readFile(big3Json, 'utf8') } catch { big3Written = false }
   if (big3Written) throw new Error('runtime save leaked a session body to JSON')
-  stopShareService()
   await closeSqliteStorage()
 
   const lanAccessExportScript = path.join(projectRoot, 'server', 'maintenance', 'export-lan-access-v1.mjs')

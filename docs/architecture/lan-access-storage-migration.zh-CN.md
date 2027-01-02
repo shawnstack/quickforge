@@ -87,7 +87,7 @@ Phase 1 **不接线**：`lan-access-store.mjs` 仍为 JSON 唯一权威；不接
 
 ## 9. Phase 2 / Phase 3 完成状态
 
-- **Phase 2（lan-access-store 接入 + 生命周期 + routes）**（已完成，见 `progress.md`）：`lan-access-store.mjs` 全部读写路径按 phase 路由；`server/index.mjs` 启动链 `initializeLanAccessCutover() → initializeLanAccessService() → recoverLanAccessRestorePlan() → drainLanAccessJsonMirror()`，pending/authoritative 常规启动只恢复/排空事务性 mirror outbox，不做全表完整性扫描或 `quick_check`；shutdown `stopLanAccessService()`；`routes/lan-access.mjs` 无需改动；`isAuthorizedRemoteRequest` 消费 repository `verifyToken`。
+- **Phase 2（lan-access-store 接入 + 生命周期 + routes）**（已完成，见 `progress.md`）：`lan-access-store.mjs` 全部读写路径已收口到 SQLite repository；`server/index.mjs` 启动链为 `initializeLanAccessService() → recoverLanAccessRestorePlan()`，SQLite 是唯一权威，不再有 cutover、mirror outbox 或 phase 路由；`routes/lan-access.mjs` 无需改动；`isAuthorizedRemoteRequest` 消费 repository `verifyToken`。
 - **Phase 3（backup/restore + 离线工具 + 全量门禁）**：见 §10。
 
 ## 10. Phase 3（backup/restore + 离线工具 + 全量门禁）
@@ -97,7 +97,7 @@ Phase 1 **不接线**：`lan-access-store.mjs` 仍为 JSON 唯一权威；不接
 - `server/lan-access-backup.mjs` 提供 `exportLanAccessStateForBackup()` 与 `restoreLanAccessStateSnapshot()`（含 `recoverLanAccessRestorePlan()`），镜像 F10 share-backup 的独立域模式。
 - **导出**：`server/routes/backup.mjs` 新增 `lan-access` scope；`all`/`lan-access` scope 在 authoritative 下经 `exportLanAccessStateForBackup()` —— lan-access 维护锁内 `quick_check` + `verifyIntegrity` + `exportSnapshot`，count/digest 校验 **fail closed**；导出包新增顶层 `lanAccessState: { phase, count, digest }`（count = token 数），`data.lanAccess` 为单个配置对象——**只含 token 哈希非明文，剔除 revision**；非权威路径直接读 `security/lan-access.json`。
 - **恢复**：`restoreSectionIds` 新增 `lanAccess`；authoritative 下经 `restoreLanAccessStateSnapshot()`（lan-access 维护锁 + `lan-access-restore-plan.json` 计划文件 + 失败补偿：apply 失败自动补偿回 before，补偿失败保留 `compensation_failed` 计划）。replace 全量替换；merge 保留本地配置字段（含本地 tokens）、backup 同 key 覆盖。**恢复会覆盖 `enabled` 开关**（inspect 警告新增「将替换局域网访问配置」）。只触碰 `lan_access_state`/`lan_access_tokens`/`lan_access_json_mirror_queue`，不破坏 F5 `scheduled_task_runs`、F7 `session_index`、F9 `session_messages`、F10 `share_sessions`（route 测试断言四域行数不变）。v1 `lan-access.json` 形状（无 envelope、token 缺 issuedAt 等）经 `buildLanAccessJsonSnapshot`/`normalizeLanAccessConfig` 归一化导入（issuedAt 缺失归一为确定性哨兵 `1970-01-01T00:00:00.000Z`）。维护锁占用时含 lanAccess 的 import 返回 423 `lan_access_maintenance`。
-- `recoverLanAccessRestorePlan()` 已接入 `server/index.mjs` 启动链（`initializeLanAccessCutover` → `initializeLanAccessService` → `recoverLanAccessRestorePlan` → `drainLanAccessJsonMirror`）：applying 类状态 roll-forward target、compensating 类状态 rollback before。
+- `recoverLanAccessRestorePlan()` 已接入 `server/index.mjs` 启动链（`initializeLanAccessService` → `recoverLanAccessRestorePlan`）：applying 类状态 roll-forward target、compensating 类状态 rollback before。
 
 ### 10.2 离线工具
 

@@ -18,7 +18,6 @@ export function activeGoalStatus(session) {
   return goal && isGoalActivePhase(goal.phase) ? goal : null
 }
 
-export const isGoalPlanning = v2.isGoalPlanning
 export const startGoalPlanning = v2.startGoalPlanning
 export const handleGoalAction = v2.handleGoalAction
 export const beginGoalRun = v2.beginGoalRun

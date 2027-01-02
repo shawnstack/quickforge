@@ -273,8 +273,7 @@ export async function listAgentProfiles(options = {}) {
   await ensureCustomAgentStoreMigrated()
   const workspaceRoot = await resolveWorkspaceRoot(options)
   const file = await loadFileAgentProfiles(workspaceRoot, { reservedNames: RESERVED_NAMES })
-  const profiles = mergeProfiles({ builtin: await listBuiltinAgentProfiles(), file, custom: [] })
-  return options.includeDisabled ? profiles : profiles.filter((profile) => profile.enabledAsSubagent || profile.builtin || profile.enabledAsSubagent === false)
+  return mergeProfiles({ builtin: await listBuiltinAgentProfiles(), file, custom: [] })
 }
 
 export async function listSubagentProfiles(options = {}) {

@@ -104,7 +104,6 @@ describe('share lifecycle (startup wiring, single store path, shutdown)', () => 
     expect(await shareStore.readConversationShare(share.id)).toMatchObject({ sessionId: 'restart-session' })
     expect(service.initializeShareService().shareCount).toBe(1)
 
-    service.stopShareService()
     await databaseModule.closeSqliteStorage()
   })
 })

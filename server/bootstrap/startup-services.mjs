@@ -10,10 +10,10 @@ import {
   createPhysicalSessionStateFsAdapter,
 } from '../storage.mjs'
 import { migrateNotesSettingsKey } from '../working-memory.mjs'
-import { initializeSessionStateService, stopSessionStateService } from '../session-state-service.mjs'
+import { initializeSessionStateService } from '../session-state-service.mjs'
 import { importSessionStateFromJson } from '../session-state-import.mjs'
-import { initializeShareService, stopShareService } from '../share-service.mjs'
-import { initializeLanAccessService, stopLanAccessService } from '../lan-access-service.mjs'
+import { initializeShareService } from '../share-service.mjs'
+import { initializeLanAccessService } from '../lan-access-service.mjs'
 import { initializeLanPairingService, stopLanPairingService } from '../lan-pairing-service.mjs'
 import { recoverSessionStateRestorePlan } from '../session-state-backup.mjs'
 import { recoverShareRestorePlan } from '../share-backup.mjs'
@@ -148,12 +148,9 @@ export async function stopRuntimeServices({ stopVite }) {
   await sshConnectionManager.shutdownAll()
 }
 
-// 关闭 SQLite 之前先释放各存储服务的定时刷新器。
+// 关闭 SQLite 之前释放仍持有独立资源的存储服务。
 export function stopStorageServices() {
-  stopSessionStateService()
-  stopShareService()
   stopLanPairingService()
-  stopLanAccessService()
 }
 
 // 组装并按远端权限脱敏的系统健康快照。

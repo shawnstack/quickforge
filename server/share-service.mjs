@@ -55,5 +55,3 @@ export function initializeShareService() {
   initializedAt = new Date().toISOString()
   return readShareStorageState()
 }
-
-export function stopShareService() {}

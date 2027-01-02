@@ -31,7 +31,6 @@ describe('lan-access-store single-path storage', () => {
 
   afterEach(async () => {
     service.configureLanAccessService({ repository: null })
-    service.stopLanAccessService()
     await databaseModule.closeSqliteStorage()
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()

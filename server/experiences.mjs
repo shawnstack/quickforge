@@ -76,11 +76,12 @@ export function experienceMetaOf(content) {
   )
   const resolvedGeneral = general === undefined ? true : general
   const legacyCandidate = LEGACY_CANDIDATE_SKILL_PATTERN.test(String(content ?? ''))
+  const candidateSkillClaimed = declared === true || legacyCandidate
   return {
     description: firstString(metadata.description, metadata.summary, metadata['描述']) || '',
     general: resolvedGeneral,
-    candidateSkillClaimed: declared === true || legacyCandidate,
-    candidateSkill: (declared === true || legacyCandidate) && resolvedGeneral,
+    candidateSkillClaimed,
+    candidateSkill: candidateSkillClaimed && resolvedGeneral,
   }
 }
 

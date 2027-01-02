@@ -98,7 +98,7 @@ export function normalizeAskQuestions(params) {
       return {
         question: String(q.question),
         multiSelect: q.multiSelect === true,
-        allowCustom: options.length === 0 ? true : (q.allowCustom === false ? false : true),
+        allowCustom: options.length === 0 || q.allowCustom !== false,
         options,
       }
     })

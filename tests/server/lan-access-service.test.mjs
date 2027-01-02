@@ -60,6 +60,5 @@ describe('LAN access storage service', () => {
   it('degrades the token count (never the phase) when SQLite is closed', async () => {
     await databaseModule.closeSqliteStorage()
     expect(service.readLanAccessStorageState()).toMatchObject({ phase: 'authoritative', stateCount: null })
-    expect(service.stopLanAccessService()).toBeUndefined()
   })
 })

@@ -83,8 +83,6 @@ export function isSessionStateAuthoritative() {
   return true
 }
 
-export function stopSessionStateService() {}
-
 export const {
   storedMessagesState,
   readSessionMessageAt,

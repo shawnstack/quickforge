@@ -110,10 +110,6 @@ export function sessionGoal(session) {
   return session?.goal || null
 }
 
-export function isGoalPlanning(_session) {
-  return false
-}
-
 export function requestError(message, statusCode = 409, errorCode = 'GOAL_CONFLICT') {
   return Object.assign(new Error(message), { statusCode, errorCode })
 }

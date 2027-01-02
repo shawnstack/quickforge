@@ -9,7 +9,6 @@ import {
   configureSessionStateService,
   initializeSessionStateService,
   readSessionStorageState,
-  stopSessionStateService,
 } from '../../server/session-state-service.mjs'
 import { isSessionStateMaintenanceActive } from '../../server/session-state-maintenance.mjs'
 
@@ -51,7 +50,6 @@ describe('session state lifecycle (startup order, import, shutdown)', () => {
 
   afterEach(async () => {
     configureSessionStateService({ repository: null })
-    stopSessionStateService()
     await closeSqliteStorage()
     const { flushLogger } = await import('../../server/utils/logger.mjs')
     flushLogger()
@@ -120,7 +118,6 @@ describe('session state lifecycle (startup order, import, shutdown)', () => {
   it('reports the authoritative phase throughout and shuts down cleanly', async () => {
     initializeSessionStateService()
     expect(readSessionStorageState()).toMatchObject({ phase: 'authoritative' })
-    stopSessionStateService()
     await closeSqliteStorage()
     storage = await initializeSqliteStorage({ dataDir: directory })
     repository = createSessionStateRepository(storage)

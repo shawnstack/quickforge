@@ -82,7 +82,7 @@ Phase 1 **不接线**：share-store.mjs 仍为 JSON 唯一权威；不接入 `se
 - JSON 文件降级为 best-effort mirror：repository 每次写后入 `share_json_mirror_queue`，`requestShareJsonMirrorDrain()` 调度 drain（默认 mirror 物化回 `conversation-shares.json`，文件保持可读）。
 - 保留：`onConversationShareInvalidated` 事件（superseded/updated/revoked/deleted）、`assertShareActive` 404/410 状态机、operate 需密码、7 天 / ≤50 / authVersion 语义、`shareCookieName`/`parseCookies`、API shape 不变。
 - 维护锁：authoritative 下若 `share_maintenance_lock` 被持有，share-store 写路径返回 423 `SHARE_MAINTENANCE_ACTIVE`（cutover 期间 JSON 路径照常）。
-- 生命周期（`server/index.mjs`）：session state 初始化之后按序 `initializeShareCutover()` → `initializeShareService()` → `recoverShareRestorePlan()` → `drainShareJsonMirror()`；pending/authoritative 的常规路径只恢复/排空事务性 mirror outbox，不做全表完整性扫描或 `quick_check`。`shutdownRuntime` finally 调 `stopShareService()`（清 mirror timer）。
+- 生命周期（`server/index.mjs`）：session state 初始化之后接入 `initializeShareService()` → `recoverShareRestorePlan()`；SQLite 是唯一权威，不再有 cutover、mirror outbox 或 phase 路由。关闭 SQLite 前无需额外停止 share service。
 - routes：`routes/shares.mjs` restore 改用 `readConversationShare`（get，含 revoked 记录）；`routes/shared-conversation.mjs` `verifyShareToken`/`readConversationShare` 消费 repository 记录；CAS 409 / 维护锁 423 由 `sendError` 稳定映射。
 - `share-service.mjs` 补回 `json` 配置项与 `requireShareJsonAdapter`（按 session-state-service 模式，作为 JSON 权威读路径扩展点）+ `getShareRepository()`。
 - 测试：新增 `tests/server/share-store.authoritative.test.mjs`（4 项：authoritative 全生命周期走 repository、CAS 409 + 维护锁 423、json_authoritative 回退、mirror drain 后文件可读）与 `tests/server/share-lifecycle.test.mjs`（5 项：启动顺序、authoritative fail-closed、json 回退、mirror 队列跨启动恢复、shutdown 释放）。

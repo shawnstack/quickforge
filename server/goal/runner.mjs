@@ -14,7 +14,6 @@ import {
   getGoalRunnerDeps,
   goalRef,
   isGoalModeAvailable,
-  isGoalPlanning,
   persistGoal,
   requestError,
   serviceFor,
@@ -34,7 +33,6 @@ export {
   configureGoalRunner,
   hasGoalCompletionWaiter,
   isGoalModeAvailable,
-  isGoalPlanning,
   sessionGoal,
   waitForGoalCompletion,
 }

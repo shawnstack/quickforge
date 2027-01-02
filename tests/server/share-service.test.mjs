@@ -84,7 +84,6 @@ describe('share storage service', () => {
     expect(initialized.updatedAt).toBeTruthy()
     expect(service.readShareStorageState().updatedAt).toBe(initialized.updatedAt)
 
-    service.stopShareService()
     return databaseModule.closeSqliteStorage().then(() => {
       expect(service.readShareStorageState()).toMatchObject({ phase: 'authoritative', shareCount: null })
     })

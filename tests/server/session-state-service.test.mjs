@@ -16,7 +16,6 @@ import {
   saveSessionBody,
   saveSessionMetadata,
   saveSessionStatePair,
-  stopSessionStateService,
   updateSessionMetadataBucket,
 } from '../../server/session-state-service.mjs'
 
@@ -60,7 +59,6 @@ describe('session state service facade (storage v2)', () => {
 
   afterEach(async () => {
     configureSessionStateService({ repository: null })
-    stopSessionStateService()
     await closeSqliteStorage()
     await rm(directory, { recursive: true, force: true })
   })

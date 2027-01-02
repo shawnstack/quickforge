@@ -214,6 +214,10 @@ export function useSurfaceSendMessage({
         },
         enableAutoScroll: resumeTail,
         prompt: (message) => (typeof message === 'string' ? agent.prompt(message) : agent.prompt(message)),
+        getErrorMessage: () => {
+          const message = agent.state.errorMessage
+          return typeof message === 'string' && message.trim() ? message.trim().replace(/[.。]+$/, '') : undefined
+        },
         onError: (message) => {
           console.error(message)
           void showAlert(message)

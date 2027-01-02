@@ -96,10 +96,9 @@ export function useComposerPlusMenu(onBeforeOpen?: () => void): ComposerPlusMenu
 export type ComposerPlusTriggerProps = {
   controller: ComposerPlusMenuController
   disabled?: boolean
-  showAccessWarning?: boolean
 }
 
-export function ComposerPlusTrigger({ controller, disabled = false, showAccessWarning = false }: ComposerPlusTriggerProps) {
+export function ComposerPlusTrigger({ controller, disabled = false }: ComposerPlusTriggerProps) {
   const { open, triggerRef, toggle } = controller
   const mobileViewport = useMobileViewport()
   return (
@@ -136,7 +135,6 @@ export function ComposerPlusTrigger({ controller, disabled = false, showAccessWa
       }}
     >
       {PlusIcon}
-      {showAccessWarning ? <span className="quickforge-plus-warn-dot" aria-hidden="true" /> : null}
     </button>
   )
 }

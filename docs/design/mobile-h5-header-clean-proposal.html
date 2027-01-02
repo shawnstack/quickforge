@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>QuickForge · 手机 H5 顶栏防对话透出设计方案</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      color-scheme: light;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --page-bg: #eef1f6;
+      --panel-bg: #ffffff;
+      --panel-border: rgba(15, 23, 42, 0.08);
+      --text: #141820;
+      --text-muted: #5c6575;
+      --text-subtle: #8892a2;
+      --accent: #181c24;
+      --accent-fg: #ffffff;
+      --blue: #2563eb;
+      --warn: #b45309;
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-bg: rgba(220, 38, 38, 0.10);
+      --ok: #15803d;
+      --ok-bg: rgba(22, 163, 74, 0.10);
+
+      /* QuickForge Mobile H5 Liquid Glass Tokens (Synced with src/styles/mobile.css) */
+      --qf-canvas: #ffffff;
+      --qf-glass-sky: rgb(147 197 253 / 0.18);
+      --qf-glass-violet: rgb(196 181 253 / 0.14);
+      --qf-glass-mint: rgb(165 243 252 / 0.13);
+      --qf-glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.90) 0%, rgb(246 248 252 / 0.85) 100%);
+      --qf-glass-bg-strong: linear-gradient(180deg, rgb(255 255 255 / 0.96) 0%, rgb(245 247 252 / 0.93) 100%);
+      --qf-glass-bg-subtle: linear-gradient(180deg, rgb(255 255 255 / 0.86) 0%, rgb(246 248 252 / 0.80) 100%);
+      --qf-glass-bar-bg: linear-gradient(180deg, rgb(255 255 255 / 0.94) 0%, rgb(248 250 253 / 0.88) 100%);
+      --qf-glass-border: rgb(255 255 255 / 0.88);
+      --qf-glass-hairline: rgba(15, 23, 42, 0.08);
+      --qf-glass-specular: rgb(255 255 255 / 0.95);
+      --qf-glass-shadow:
+        0 12px 30px -10px rgb(24 42 74 / 0.14),
+        0 2px 6px rgb(24 42 74 / 0.055),
+        0 0 0 0.5px rgb(15 23 42 / 0.05),
+        inset 0 1px 0.5px rgb(255 255 255 / 0.94),
+        inset 0 -1px 1px rgb(15 23 42 / 0.045);
+      --qf-glass-shadow-sm:
+        0 5px 16px -6px rgb(24 42 74 / 0.12),
+        0 1px 3px rgb(24 42 74 / 0.05),
+        0 0 0 0.5px rgb(15 23 42 / 0.045),
+        inset 0 1px 0.5px rgb(255 255 255 / 0.92),
+        inset 0 -0.5px 0.5px rgb(15 23 42 / 0.04);
+      --qf-glass-well-bg: rgb(15 23 42 / 0.052);
+      --qf-glass-well-shadow:
+        inset 0 1.5px 3px rgb(15 23 42 / 0.085),
+        inset 0 -1px 0 rgb(255 255 255 / 0.92);
+      --qf-glass-accent-bg: linear-gradient(160deg, #343a47 0%, #14171f 72%);
+      --qf-glass-accent-fg: #ffffff;
+      --qf-bubble-bg: linear-gradient(145deg, rgb(255 255 255 / 0.94) 0%, rgb(240 245 252 / 0.88) 100%);
+      --qf-bubble-shadow: 0 3px 12px -5px rgb(24 42 74 / 0.09), 0 0 0 0.5px rgb(15 23 42 / 0.045), inset 0 1px 0 rgb(255 255 255 / 0.95);
+      --qf-code-bg: rgba(15, 23, 42, 0.045);
+      --qf-backdrop-dim: rgb(10 29 54 / 0.36);
+
+      --phone-bezel: #16181f;
+      --phone-shadow: 0 24px 54px -22px rgba(15, 23, 42, 0.24), 0 4px 14px -4px rgba(15, 23, 42, 0.08);
+      --ease-spring: cubic-bezier(0.28, 0.84, 0.32, 1.08);
+      --ease-out: cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --page-bg: #0c0e13;
+      --panel-bg: #151820;
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --text: #f1f4f9;
+      --text-muted: #9aa4b5;
+      --text-subtle: #6e7788;
+      --accent: #f1f4f9;
+      --accent-fg: #14171f;
+      --blue: #60a5fa;
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.14);
+      --danger: #f87171;
+      --danger-bg: rgba(248, 113, 113, 0.14);
+      --ok: #4ade80;
+      --ok-bg: rgba(74, 222, 128, 0.13);
+
+      --qf-canvas: #161920;
+      --qf-glass-sky: rgb(56 118 214 / 0.17);
+      --qf-glass-violet: rgb(109 88 196 / 0.13);
+      --qf-glass-mint: rgb(36 140 168 / 0.12);
+      --qf-glass-bg: linear-gradient(180deg, rgb(34 38 46 / 0.88) 0%, rgb(25 28 35 / 0.84) 100%);
+      --qf-glass-bg-strong: linear-gradient(180deg, rgb(33 37 45 / 0.96) 0%, rgb(24 27 34 / 0.94) 100%);
+      --qf-glass-bg-subtle: linear-gradient(180deg, rgb(33 37 45 / 0.84) 0%, rgb(24 27 34 / 0.78) 100%);
+      --qf-glass-bar-bg: linear-gradient(180deg, rgb(28 32 40 / 0.94) 0%, rgb(22 25 32 / 0.90) 100%);
+      --qf-glass-border: rgb(255 255 255 / 0.14);
+      --qf-glass-hairline: rgb(255 255 255 / 0.085);
+      --qf-glass-specular: rgb(255 255 255 / 0.18);
+      --qf-glass-shadow:
+        0 14px 34px -8px rgb(0 0 0 / 0.64),
+        0 2px 8px rgb(0 0 0 / 0.34),
+        inset 0 1px 0.5px rgb(255 255 255 / 0.22),
+        inset 0 -1px 1px rgb(0 0 0 / 0.38);
+      --qf-glass-shadow-sm:
+        0 6px 18px -5px rgb(0 0 0 / 0.52),
+        inset 0 1px 0.5px rgb(255 255 255 / 0.20),
+        inset 0 -0.5px 0.5px rgb(0 0 0 / 0.34);
+      --qf-glass-well-bg: rgb(0 0 0 / 0.32);
+      --qf-glass-well-shadow:
+        inset 0 1.5px 3px rgb(0 0 0 / 0.54),
+        inset 0 -0.5px 0 rgb(255 255 255 / 0.10);
+      --qf-glass-accent-bg: linear-gradient(165deg, #ffffff 0%, #dbe4f2 100%);
+      --qf-glass-accent-fg: #14171f;
+      --qf-bubble-bg: linear-gradient(145deg, rgb(46 58 80 / 0.88) 0%, rgb(35 44 62 / 0.84) 100%);
+      --qf-bubble-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.42), inset 0 1px 0 rgb(255 255 255 / 0.14);
+      --qf-code-bg: rgba(255, 255, 255, 0.06);
+      --qf-backdrop-dim: rgb(0 0 0 / 0.56);
+
+      --phone-bezel: #090b0f;
+      --phone-shadow: 0 28px 64px -20px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text);
+      background: var(--page-bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+
+    svg {
+      display: block;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.85;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex: none;
+    }
+
+    /* ================= Page Header & Controls ================= */
+    .page-shell {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 20px clamp(14px, 2.6vw, 32px) 48px;
+    }
+
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .hero-copy h1 {
+      margin: 0 0 6px;
+      font-size: clamp(19px, 2.1vw, 24px);
+      font-weight: 680;
+      letter-spacing: -0.02em;
+    }
+
+    .hero-copy p {
+      margin: 0;
+      max-width: 760px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .hero-copy code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--qf-code-bg);
+      color: var(--text);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      margin-bottom: 22px;
+      border-radius: 16px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+    }
+
+    .tool-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tool-label {
+      font-size: 12px;
+      font-weight: 560;
+      color: var(--text-subtle);
+      margin-right: 2px;
+    }
+
+    .tool-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--panel-border);
+      margin: 0 4px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--qf-glass-well-bg);
+      gap: 2px;
+    }
+
+    .segmented button {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 520;
+      color: var(--text-muted);
+      transition: background 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+
+    .segmented button[aria-pressed="true"] {
+      background: var(--panel-bg);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 0.5px var(--panel-border);
+    }
+
+    .pill-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      font-size: 12.5px;
+      color: var(--text-muted);
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .pill-toggle[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+    }
+
+    .scroll-hint {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--text-subtle);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .scroll-hint .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--blue);
+    }
+
+    /* ================= Grid of Mobile Previews ================= */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(310px, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 1380px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(310px, 1fr));
+      }
+    }
+
+    @media (max-width: 720px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .scroll-hint {
+        margin-left: 0;
+        width: 100%;
+      }
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 22px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      transition: border-color 160ms ease;
+    }
+
+    .card--recommended {
+      border-color: color-mix(in oklab, var(--blue) 42%, var(--panel-border));
+    }
+
+    .card-head {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 92px;
+    }
+
+    .card-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 660;
+      letter-spacing: -0.01em;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge--current {
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+
+    .badge--rec {
+      background: color-mix(in oklab, var(--blue) 14%, transparent);
+      color: var(--blue);
+    }
+
+    .badge--alt {
+      background: var(--qf-glass-well-bg);
+      color: var(--text-muted);
+    }
+
+    .card-desc {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+
+    .card-subtoggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .mini-chip {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: var(--qf-glass-well-bg);
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .mini-chip[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    /* ================= Realistic Phone Shell ================= */
+    .phone-wrap {
+      display: flex;
+      justify-content: center;
+    }
+
+    .phone {
+      position: relative;
+      width: 100%;
+      max-width: 356px;
+      height: 640px;
+      border-radius: 38px;
+      padding: 8px;
+      background: var(--phone-bezel);
+      box-shadow: var(--phone-shadow);
+    }
+
+    .screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 31px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(ellipse 76% 24% at 14% -2%, var(--qf-glass-sky), transparent 72%),
+        radial-gradient(ellipse 68% 22% at 88% 2%, var(--qf-glass-violet), transparent 70%),
+        radial-gradient(ellipse 66% 20% at 8% 102%, var(--qf-glass-mint), transparent 72%),
+        radial-gradient(ellipse 62% 20% at 92% 104%, var(--qf-glass-violet), transparent 72%),
+        var(--qf-canvas);
+      --safe-top: 34px;
+      --header-h: 56px;
+    }
+
+    /* Simulated iOS Status Bar (non-interactive, sits inside safe-top) */
+    .status-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--safe-top);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 22px 0;
+      font-size: 12px;
+      font-weight: 650;
+      color: var(--text);
+      pointer-events: none;
+    }
+
+    .status-island {
+      position: absolute;
+      left: 50%;
+      top: 7px;
+      transform: translateX(-50%);
+      width: 78px;
+      height: 20px;
+      border-radius: 999px;
+      background: #07080b;
+    }
+
+    .status-icons {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      opacity: 0.85;
+    }
+
+    .home-indicator {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 110px;
+      height: 4px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--text) 28%, transparent);
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    /* ================= Common Header Controls ================= */
+    .qf-header {
+      position: relative;
+      z-index: 20;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: calc(var(--header-h) + var(--safe-top));
+      padding: calc(8px + var(--safe-top)) 12px 8px;
+      transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .qf-glass-btn {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      border: 1px solid var(--qf-glass-border);
+      border-bottom-color: var(--qf-glass-hairline);
+      background: var(--qf-glass-bg);
+      backdrop-filter: blur(26px) saturate(165%);
+      -webkit-backdrop-filter: blur(26px) saturate(165%);
+      box-shadow: var(--qf-glass-shadow-sm);
+      color: var(--text);
+      transition: transform 140ms var(--ease-spring), box-shadow 160ms ease, background 160ms ease;
+    }
+
+    .qf-glass-btn::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+    }
+
+    .qf-glass-btn:active {
+      transform: scale(0.93);
+      box-shadow: var(--qf-glass-well-shadow);
+    }
+
+    .qf-glass-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .qf-title-center {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      justify-content: center;
+    }
+
+    .qf-title-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-width: 0;
+      max-width: 100%;
+      height: 40px;
+      padding: 0 15px;
+      border-radius: 9999px;
+      border: 1px solid var(--qf-glass-border);
+      border-bottom-color: var(--qf-glass-hairline);
+      background: var(--qf-glass-bg);
+      backdrop-filter: blur(26px) saturate(165%);
+      -webkit-backdrop-filter: blur(26px) saturate(165%);
+      box-shadow: var(--qf-glass-shadow-sm);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      transition: transform 140ms var(--ease-spring), background 180ms ease, box-shadow 180ms ease;
+    }
+
+    .qf-title-pill:active {
+      transform: scale(0.95);
+      box-shadow: var(--qf-glass-well-shadow);
+    }
+
+    .qf-title-pill .title-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .qf-header[data-scrolled="true"] .qf-title-pill {
+      background: var(--qf-glass-bg-strong);
+      box-shadow: var(--qf-glass-shadow);
+    }
+
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--text);
+      flex: none;
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+
+    .pulse-dot--warn {
+      background: var(--warn);
+    }
+
+    .is-warn-text {
+      color: var(--warn);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.78); }
+    }
+
+    /* ================= Chat Stream & Messages ================= */
+    .chat-section {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+      padding: 12px 14px 96px;
+    }
+
+    .chat-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .msg-user {
+      max-width: 85%;
+      width: fit-content;
+      margin: 0 0 14px auto;
+      padding: 10px 14px;
+      border-radius: 20px 20px 6px 20px;
+      border: 1px solid var(--qf-glass-border);
+      background: var(--qf-bubble-bg);
+      box-shadow: var(--qf-bubble-shadow);
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+
+    .msg-process {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 2px 0 10px;
+      padding: 4px 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .msg-process svg {
+      width: 14px;
+      height: 14px;
+      color: var(--ok);
+    }
+
+    .msg-ai {
+      margin-bottom: 18px;
+      font-size: 14.5px;
+      line-height: 1.65;
+      color: var(--text);
+    }
+
+    .msg-ai h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 660;
+      letter-spacing: -0.01em;
+    }
+
+    .msg-ai p {
+      margin: 0 0 11px;
+    }
+
+    .msg-ai ul {
+      margin: 0 0 12px;
+      padding-left: 18px;
+    }
+
+    .msg-ai li {
+      margin-bottom: 5px;
+    }
+
+    .msg-code {
+      margin: 10px 0 12px;
+      padding: 10px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--qf-glass-hairline);
+      background: var(--qf-code-bg);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      overflow-x: auto;
+      color: var(--text);
+    }
+
+    .artifact-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      margin: 10px 0 14px;
+      border-radius: 16px;
+      border: 1px solid var(--qf-glass-border);
+      border-bottom-color: var(--qf-glass-hairline);
+      background: var(--qf-glass-bg-subtle);
+      box-shadow: var(--qf-glass-shadow-sm);
+    }
+
+    .artifact-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: color-mix(in oklab, var(--blue) 12%, transparent);
+      color: var(--blue);
+      flex: none;
+    }
+
+    .artifact-icon svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    .artifact-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .artifact-meta b {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .artifact-meta small {
+      display: block;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* Floating Bottom Composer (Shared across all 4 phones) */
+    .composer-wrap {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 15;
+      padding: 0 12px 18px;
+      pointer-events: none;
+    }
+
+    .composer {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 6px;
+      border-radius: 26px;
+      border: 1px solid var(--qf-glass-border);
+      border-bottom-color: var(--qf-glass-hairline);
+      background: var(--qf-glass-bg);
+      backdrop-filter: blur(28px) saturate(170%);
+      -webkit-backdrop-filter: blur(28px) saturate(170%);
+      box-shadow: var(--qf-glass-shadow);
+    }
+
+    .composer-plus {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--qf-glass-well-bg);
+      box-shadow: var(--qf-glass-well-shadow);
+      color: var(--text-muted);
+      flex: none;
+    }
+
+    .composer-plus svg,
+    .composer-send svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .composer-placeholder {
+      flex: 1;
+      font-size: 14px;
+      color: var(--text-subtle);
+      padding: 0 4px;
+      user-select: none;
+    }
+
+    .composer-send {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--qf-glass-accent-bg);
+      color: var(--qf-glass-accent-fg);
+      flex: none;
+    }
+
+    /* =====================================================================
+       VARIANT 0: CURRENT (Reproducing the exact mobile.css bleed problem)
+       ===================================================================== */
+    .screen--current .qf-header {
+      pointer-events: none;
+    }
+
+    .screen--current .qf-header .qf-glass-btn,
+    .screen--current .qf-header .qf-title-pill {
+      pointer-events: auto;
+    }
+
+    .screen--current .chat-section {
+      /* Exact current mobile.css rule: pulls stream behind header */
+      margin-top: calc(0px - var(--header-h) - var(--safe-top));
+    }
+
+    .screen--current .chat-scroll {
+      padding-top: calc(var(--header-h) + var(--safe-top) + 6px);
+      /* Exact current mobile.css mask: only fades top 14px + safe-top! */
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        black calc(14px + var(--safe-top)),
+        black calc(100% - 14px),
+        transparent 100%
+      );
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        black calc(14px + var(--safe-top)),
+        black calc(100% - 14px),
+        transparent 100%
+      );
+    }
+
+    /* Highlight ring on Variant 0 showing where content leaks into header row */
+    .leak-callout {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      top: calc(var(--safe-top) + 4px);
+      height: 48px;
+      border-radius: 14px;
+      border: 1.5px dashed color-mix(in oklab, var(--danger) 55%, transparent);
+      background: color-mix(in oklab, var(--danger) 4%, transparent);
+      z-index: 25;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+
+    .leak-callout span {
+      position: absolute;
+      right: 8px;
+      bottom: -18px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--danger);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .screen--current[data-show-callout="true"] .leak-callout {
+      opacity: 1;
+    }
+
+    /* =====================================================================
+       VARIANT A (Recommended): Clean Flow Header + Glass Pills
+       Header sits in normal flow; scroll container starts strictly below it.
+       ===================================================================== */
+    .screen--opt-a .qf-header {
+      background: transparent;
+      border-bottom: 1px solid transparent;
+    }
+
+    .screen--opt-a .chat-section {
+      margin-top: 0;
+    }
+
+    .screen--opt-a .chat-scroll {
+      padding-top: 10px;
+      /* Soft feather only BELOW the header row so text fades gracefully */
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        black 14px,
+        black calc(100% - 14px),
+        transparent 100%
+      );
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        black 14px,
+        black calc(100% - 14px),
+        transparent 100%
+      );
+    }
+
+    /* Sub-option A2: Hairline divider when scrolled instead of soft feather */
+    .screen--opt-a[data-a-style="hairline"] .qf-header[data-scrolled="true"] {
+      border-bottom-color: var(--qf-glass-hairline);
+    }
+
+    .screen--opt-a[data-a-style="hairline"] .chat-scroll {
+      mask-image: linear-gradient(to bottom, black 0, black calc(100% - 14px), transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, black 0, black calc(100% - 14px), transparent 100%);
+    }
+
+    /* =====================================================================
+       VARIANT B: Unified Full-Width Frosted Bar (iOS Native Style)
+       No floating pill gaps at all; crisp single frosted navigation bar.
+       ===================================================================== */
+    .screen--opt-b .qf-header {
+      min-height: calc(52px + var(--safe-top));
+      padding: calc(6px + var(--safe-top)) 10px 6px;
+      background: var(--qf-glass-bar-bg);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border-bottom: 1px solid var(--qf-glass-hairline);
+    }
+
+    .screen--opt-b .qf-header[data-scrolled="true"] {
+      box-shadow: 0 4px 16px -10px rgba(15, 23, 42, 0.14);
+    }
+
+    html.dark .screen--opt-b .qf-header[data-scrolled="true"] {
+      box-shadow: 0 6px 20px -10px rgba(0, 0, 0, 0.55);
+    }
+
+    .screen--opt-b .qf-bar-btn {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      color: var(--text);
+      transition: background 140ms ease, transform 130ms var(--ease-spring);
+    }
+
+    .screen--opt-b .qf-bar-btn:hover {
+      background: var(--qf-glass-well-bg);
+    }
+
+    .screen--opt-b .qf-bar-btn:active {
+      transform: scale(0.92);
+      background: var(--qf-glass-well-bg);
+    }
+
+    .screen--opt-b .qf-bar-btn svg {
+      width: 19px;
+      height: 19px;
+    }
+
+    .screen--opt-b .qf-bar-title-btn {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      max-width: 100%;
+      padding: 4px 12px;
+      border-radius: 12px;
+      transition: background 140ms ease, transform 130ms var(--ease-spring);
+    }
+
+    .screen--opt-b .qf-bar-title-btn:hover {
+      background: var(--qf-glass-well-bg);
+    }
+
+    .screen--opt-b .qf-bar-title-btn:active {
+      transform: scale(0.96);
+    }
+
+    .screen--opt-b .qf-bar-title-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+      font-size: 14.5px;
+      font-weight: 630;
+      line-height: 1.25;
+      color: var(--text);
+    }
+
+    .screen--opt-b .qf-bar-title-main .title-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .screen--opt-b .qf-bar-title-main .chev {
+      width: 13px;
+      height: 13px;
+      color: var(--text-subtle);
+      margin-left: 1px;
+    }
+
+    .screen--opt-b .qf-bar-title-sub {
+      font-size: 11px;
+      line-height: 1.2;
+      color: var(--text-subtle);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 1px;
+    }
+
+    .screen--opt-b .chat-section {
+      margin-top: 0;
+    }
+
+    .screen--opt-b .chat-scroll {
+      padding-top: 12px;
+      mask-image: linear-gradient(to bottom, black 0, black calc(100% - 14px), transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, black 0, black calc(100% - 14px), transparent 100%);
+    }
+
+    /* =====================================================================
+       VARIANT C: Full-Height Top Mask (Minimal CSS Patch)
+       Keeps floating pills & negative margin, extends transparent mask
+       past the full 56px header so content disappears BEFORE reaching it.
+       ===================================================================== */
+    .screen--opt-c .qf-header {
+      pointer-events: none;
+    }
+
+    .screen--opt-c .qf-header .qf-glass-btn,
+    .screen--opt-c .qf-header .qf-title-pill {
+      pointer-events: auto;
+    }
+
+    .screen--opt-c .chat-section {
+      margin-top: calc(0px - var(--header-h) - var(--safe-top));
+    }
+
+    .screen--opt-c .chat-scroll {
+      padding-top: calc(var(--header-h) + var(--safe-top) + 8px);
+      /* Transparent through the ENTIRE header row (56px + safe-top), then 22px soft fade */
+      mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(var(--header-h) + var(--safe-top)),
+        black calc(var(--header-h) + var(--safe-top) + 22px),
+        black calc(100% - 14px),
+        transparent 100%
+      );
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(var(--header-h) + var(--safe-top)),
+        black calc(var(--header-h) + var(--safe-top) + 22px),
+        black calc(100% - 14px),
+        transparent 100%
+      );
+    }
+
+    /* ================= Task Island Bottom Sheet Preview ================= */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: flex-end;
+      padding: 10px;
+      background: var(--qf-backdrop-dim);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      animation: fadeIn 180ms var(--ease-out) both;
+    }
+
+    .sheet-backdrop[hidden] {
+      display: none;
+    }
+
+    .sheet-panel {
+      width: 100%;
+      padding: 8px 14px 16px;
+      border-radius: 26px;
+      border: 1px solid var(--qf-glass-border);
+      background: var(--qf-glass-bg-strong);
+      backdrop-filter: blur(32px) saturate(200%);
+      -webkit-backdrop-filter: blur(32px) saturate(200%);
+      box-shadow: var(--qf-glass-shadow);
+      animation: sheetIn 240ms var(--ease-spring) both;
+    }
+
+    .sheet-handle {
+      width: 34px;
+      height: 4px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--text-muted) 42%, transparent);
+      margin: 2px auto 10px;
+    }
+
+    .sheet-title {
+      font-size: 15px;
+      font-weight: 650;
+      margin: 0 0 2px;
+    }
+
+    .sheet-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin: 0 0 10px;
+    }
+
+    .sheet-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 4px;
+      border-top: 1px solid var(--qf-glass-hairline);
+      font-size: 13px;
+    }
+
+    .sheet-row svg {
+      width: 16px;
+      height: 16px;
+      color: var(--text-muted);
+    }
+
+    .sheet-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--qf-glass-hairline);
+    }
+
+    .sheet-strip-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 4px;
+      border-radius: 13px;
+      border: 1px solid var(--qf-glass-border);
+      background: var(--qf-glass-bg-subtle);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .sheet-strip-btn svg {
+      width: 16px;
+      height: 16px;
+      color: var(--text);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes sheetIn {
+      from { opacity: 0; transform: translateY(18px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ================= Card Footer Notes ================= */
+    .card-pros {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 13px;
+      background: var(--qf-glass-well-bg);
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .card-pros li {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .card-pros .tag {
+      flex: none;
+      font-weight: 650;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .tag--ok { color: var(--ok); }
+    .tag--warn { color: var(--warn); }
+    .tag--bad { color: var(--danger); }
+
+    /* ================= Comparison Matrix ================= */
+    .matrix-section {
+      margin-top: 26px;
+      padding: 18px 20px;
+      border-radius: 20px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+    }
+
+    .matrix-section h2 {
+      margin: 0 0 12px;
+      font-size: 15.5px;
+      font-weight: 650;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--panel-border);
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 12px;
+      font-weight: 620;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    td code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--qf-code-bg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="hero">
+      <div class="hero-copy">
+        <h1>QuickForge · 手机 H5 顶栏防对话透出设计方案</h1>
+        <p>
+          当前 <code>src/styles/mobile.css</code> 给对话滚动区设置了 <code>margin-top: calc(-56px - var(--qf-safe-top))</code>，但顶部淡出遮罩仅覆盖 <code>14px</code>，导致滚动时气泡与正文会直接穿过 <code>56px</code> 标题行、从左右玻璃钮与标题胶囊之间的缝隙露出来。下方 4 台可交互手机默认停在滚动中段，可直接滑动对比。
+        </p>
+      </div>
+    </header>
+
+    <section class="toolbar" aria-label="预览控制">
+      <div class="tool-group">
+        <span class="tool-label">滚动定位</span>
+        <div class="segmented" role="group" aria-label="滚动定位">
+          <button type="button" data-scroll-preset="0" aria-pressed="false">停在顶部</button>
+          <button type="button" data-scroll-preset="158" aria-pressed="true">穿帮中段（推荐对比）</button>
+          <button type="button" data-scroll-preset="360" aria-pressed="false">代码块区</button>
+        </div>
+      </div>
+
+      <span class="tool-divider" aria-hidden="true"></span>
+
+      <div class="tool-group">
+        <span class="tool-label">会话状态</span>
+        <div class="segmented" role="group" aria-label="会话状态">
+          <button type="button" data-state="idle" aria-pressed="true">普通标题</button>
+          <button type="button" data-state="running" aria-pressed="false">执行中</button>
+          <button type="button" data-state="approval" aria-pressed="false">等待确认</button>
+        </div>
+      </div>
+
+      <span class="tool-divider" aria-hidden="true"></span>
+
+      <div class="tool-group">
+        <button type="button" id="syncScrollBtn" class="pill-toggle" aria-pressed="true">
+          联动滚动：开
+        </button>
+        <button type="button" id="themeBtn" class="pill-toggle" aria-pressed="false">
+          切换深色模式
+        </button>
+      </div>
+
+      <div class="scroll-hint">
+        <span class="dot" aria-hidden="true"></span>
+        <span>可直接上下滑动任意手机；点击标题栏可预览「任务岛」底抽屉</span>
+      </div>
+    </section>
+
+    <main class="grid">
+      <!-- ==================== CARD 0: CURRENT ==================== -->
+      <article class="card">
+        <div class="card-head">
+          <div class="card-title-row">
+            <h2 class="card-title">当前现状（问题复现）</h2>
+            <span class="badge badge--current">标题行可见对话</span>
+          </div>
+          <p class="card-desc">
+            滚动区通过负边距拉到顶栏背后，且仅顶部 14px 渐隐。滚动时对话气泡和文字会卡在菜单钮、标题胶囊与新建钮的缝隙里。
+          </p>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="screen screen--current" data-variant="current" data-show-callout="true">
+              <div class="status-bar" aria-hidden="true">
+                <span>9:41</span>
+                <span class="status-island"></span>
+                <span class="status-icons">5G · 100%</span>
+              </div>
+
+              <div class="leak-callout" aria-hidden="true">
+                <span>对话文字从标题行缝隙露出</span>
+              </div>
+
+              <header class="qf-header" data-header>
+                <button type="button" class="qf-glass-btn" aria-label="打开侧栏" data-icon="menu"></button>
+                <div class="qf-title-center">
+                  <button type="button" class="qf-title-pill" data-open-island>
+                    <span class="pulse-dot" data-dot hidden></span>
+                    <span class="title-text" data-title-text>移动端 H5 顶栏排版优化</span>
+                  </button>
+                </div>
+                <button type="button" class="qf-glass-btn" aria-label="新建对话" data-icon="edit"></button>
+              </header>
+
+              <section class="chat-section">
+                <div class="chat-scroll" data-scroll-pane></div>
+              </section>
+
+              <div class="composer-wrap" data-composer></div>
+              <div class="sheet-backdrop" data-sheet hidden></div>
+              <div class="home-indicator" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="card-pros">
+          <li><span class="tag tag--bad">问题</span><span>文字/气泡从胶囊两侧缝隙透出，视觉杂乱、干扰阅读标题。</span></li>
+          <li><span class="tag tag--bad">问题</span><span>高对比度代码块或气泡滚过半透明胶囊后方时，标题可读性下降。</span></li>
+        </ul>
+      </article>
+
+      <!-- ==================== CARD 1: OPTION A (RECOMMENDED) ==================== -->
+      <article class="card card--recommended">
+        <div class="card-head">
+          <div class="card-title-row">
+            <h2 class="card-title">方案 A · 独立流式顶栏 + 玻璃胶囊</h2>
+            <span class="badge badge--rec">推荐</span>
+          </div>
+          <p class="card-desc">
+            取消负边距，让对话滚动区严格从标题栏下方开始；保留现有「左圆钮 + 中胶囊 + 右圆钮」液态玻璃质感，顶栏下沿仅做极轻羽化或细发丝线。
+          </p>
+          <div class="card-subtoggle">
+            <button type="button" class="mini-chip" data-a-sub="feather" aria-pressed="true">下沿柔雾羽化</button>
+            <button type="button" class="mini-chip" data-a-sub="hairline" aria-pressed="false">滚动时显细线</button>
+          </div>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="screen screen--opt-a" data-variant="opt-a" data-a-style="feather">
+              <div class="status-bar" aria-hidden="true">
+                <span>9:41</span>
+                <span class="status-island"></span>
+                <span class="status-icons">5G · 100%</span>
+              </div>
+
+              <header class="qf-header" data-header>
+                <button type="button" class="qf-glass-btn" aria-label="打开侧栏" data-icon="menu"></button>
+                <div class="qf-title-center">
+                  <button type="button" class="qf-title-pill" data-open-island>
+                    <span class="pulse-dot" data-dot hidden></span>
+                    <span class="title-text" data-title-text>移动端 H5 顶栏排版优化</span>
+                  </button>
+                </div>
+                <button type="button" class="qf-glass-btn" aria-label="新建对话" data-icon="edit"></button>
+              </header>
+
+              <section class="chat-section">
+                <div class="chat-scroll" data-scroll-pane></div>
+              </section>
+
+              <div class="composer-wrap" data-composer></div>
+              <div class="sheet-backdrop" data-sheet hidden></div>
+              <div class="home-indicator" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="card-pros">
+          <li><span class="tag tag--ok">优点</span><span>标题行 100% 干净，无论怎么滚动都不会看到半截对话内容。</span></li>
+          <li><span class="tag tag--ok">优点</span><span>完整保留 QuickForge 移动端 Liquid Glass 胶囊语言，不显得厚重。</span></li>
+          <li><span class="tag tag--ok">优点</span><span>去掉负边距与 <code>:has()</code> 特殊补丁，顶部 Worktree / 提示条自然排布。</span></li>
+        </ul>
+      </article>
+
+      <!-- ==================== CARD 2: OPTION B ==================== -->
+      <article class="card">
+        <div class="card-head">
+          <div class="card-title-row">
+            <h2 class="card-title">方案 B · 通栏磨玻璃导航栏</h2>
+            <span class="badge badge--alt">原生稳重风</span>
+          </div>
+          <p class="card-desc">
+            顶部改为一整条全宽磨玻璃导航栏（带 1px 轻底线），消除三枚独立胶囊之间的缝隙；消息区严格在其下方滚动，标题横向空间更充裕。
+          </p>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="screen screen--opt-b" data-variant="opt-b">
+              <div class="status-bar" aria-hidden="true">
+                <span>9:41</span>
+                <span class="status-island"></span>
+                <span class="status-icons">5G · 100%</span>
+              </div>
+
+              <header class="qf-header" data-header>
+                <button type="button" class="qf-bar-btn" aria-label="打开侧栏" data-icon="menu"></button>
+                <div class="qf-title-center">
+                  <button type="button" class="qf-bar-title-btn" data-open-island>
+                    <span class="qf-bar-title-main">
+                      <span class="pulse-dot" data-dot hidden></span>
+                      <span class="title-text" data-title-text>移动端 H5 顶栏排版优化</span>
+                      <span data-icon="chev"></span>
+                    </span>
+                    <span class="qf-bar-title-sub">quickforge · 3 项变更</span>
+                  </button>
+                </div>
+                <button type="button" class="qf-bar-btn" aria-label="新建对话" data-icon="edit"></button>
+              </header>
+
+              <section class="chat-section">
+                <div class="chat-scroll" data-scroll-pane></div>
+              </section>
+
+              <div class="composer-wrap" data-composer></div>
+              <div class="sheet-backdrop" data-sheet hidden></div>
+              <div class="home-indicator" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="card-pros">
+          <li><span class="tag tag--ok">优点</span><span>标题行边界最清晰，极度接近 iOS 原生对话 App，零碎裂感。</span></li>
+          <li><span class="tag tag--ok">优点</span><span>长会话标题可展示更多字数，还可顺带显示项目名/变更数副行。</span></li>
+          <li><span class="tag tag--warn">取舍</span><span>顶栏从“悬浮玻璃胶囊”变为“通栏导航条”，需同步调整设置页顶栏风格。</span></li>
+        </ul>
+      </article>
+
+      <!-- ==================== CARD 3: OPTION C ==================== -->
+      <article class="card">
+        <div class="card-head">
+          <div class="card-title-row">
+            <h2 class="card-title">方案 C · 全高顶雾遮罩</h2>
+            <span class="badge badge--alt">最小 CSS 改动</span>
+          </div>
+          <p class="card-desc">
+            保留现有 DOM 与负边距结构，仅把顶部透明遮罩从 <code>14px</code> 扩到完整顶栏高度 <code>56px + safe-top</code>，外加 <code>22px</code> 渐隐带，让内容在进入标题行前完全淡出。
+          </p>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="screen screen--opt-c" data-variant="opt-c">
+              <div class="status-bar" aria-hidden="true">
+                <span>9:41</span>
+                <span class="status-island"></span>
+                <span class="status-icons">5G · 100%</span>
+              </div>
+
+              <header class="qf-header" data-header>
+                <button type="button" class="qf-glass-btn" aria-label="打开侧栏" data-icon="menu"></button>
+                <div class="qf-title-center">
+                  <button type="button" class="qf-title-pill" data-open-island>
+                    <span class="pulse-dot" data-dot hidden></span>
+                    <span class="title-text" data-title-text>移动端 H5 顶栏排版优化</span>
+                  </button>
+                </div>
+                <button type="button" class="qf-glass-btn" aria-label="新建对话" data-icon="edit"></button>
+              </header>
+
+              <section class="chat-section">
+                <div class="chat-scroll" data-scroll-pane></div>
+              </section>
+
+              <div class="composer-wrap" data-composer></div>
+              <div class="sheet-backdrop" data-sheet hidden></div>
+              <div class="home-indicator" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+
+        <ul class="card-pros">
+          <li><span class="tag tag--ok">优点</span><span>几乎只改 <code>mobile.css</code> 2 行 <code>mask-image</code>，回归风险最低。</span></li>
+          <li><span class="tag tag--ok">优点</span><span>视觉上最接近方案 A，标题行区域内不会露出任何对话内容。</span></li>
+          <li><span class="tag tag--warn">取舍</span><span>仍保留负边距，滚动条/选中态与极端机型上的 <code>:has()</code> 维护成本不如方案 A 干净。</span></li>
+        </ul>
+      </article>
+    </main>
+
+    <!-- ================= Comparison Table ================= -->
+    <section class="matrix-section" aria-label="方案对比">
+      <h2>四项维度对比与落地建议</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>方案</th>
+              <th>标题行是否可见对话</th>
+              <th>视觉风格与一致度</th>
+              <th>窄屏标题空间</th>
+              <th>改动范围（落地成本）</th>
+              <th>适合场景</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>当前现状</strong></td>
+              <td>会透出（42px 高度暴露在缝隙与胶囊后方）</td>
+              <td>悬浮液态玻璃胶囊</td>
+              <td>中等</td>
+              <td>—</td>
+              <td>易造成滚动阅读杂乱</td>
+            </tr>
+            <tr>
+              <td><strong>方案 A（推荐）</strong><br>独立流式顶栏 + 玻璃胶囊</td>
+              <td><strong>完全不透出</strong>（滚动容器从顶栏正下方开始）</td>
+              <td>完整延续 <code>DESIGN_LANGUAGE.md</code> 移动端轻拟物玻璃胶囊，与设置页/抽屉一致</td>
+              <td>中等（与现有一致）</td>
+              <td>仅改 <code>src/styles/mobile.css</code>（删除负边距规则 + 调小 <code>padding-top</code> 与顶缘羽化），无需改 TSX</td>
+              <td>既想彻底干净、又想保留当前精致悬浮胶囊手感</td>
+            </tr>
+            <tr>
+              <td><strong>方案 B</strong><br>通栏磨玻璃导航栏</td>
+              <td><strong>完全不透出</strong>（全宽磨玻璃栏物理隔离）</td>
+              <td>更偏 iOS 原生微信/Safari 稳重风，界线分明</td>
+              <td><strong>最宽</strong>（少了胶囊外框与左右间隙，可展示项目副行）</td>
+              <td>改 <code>mobile.css</code> + <code>ConversationHeader.tsx</code> / <code>MobileConversationHeaderControls.tsx</code>，并同步更新相关前端测试</td>
+              <td>偏好传统清晰导航条、希望标题行一眼看到项目名和更多字数</td>
+            </tr>
+            <tr>
+              <td><strong>方案 C</strong><br>全高顶雾遮罩</td>
+              <td><strong>完全不透出</strong>（内容在 56px 处透明归零）</td>
+              <td>与方案 A 视觉几乎一致，羽化带略宽（22px）</td>
+              <td>中等</td>
+              <td>最小：只改 <code>mobile.css</code> 中 <code>mask-image</code> 的色标位置</td>
+              <td>只想做极小补丁、不想触碰现有布局流</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const ICONS = {
+      menu: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
+      edit: '<svg viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>',
+      chev: '<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+      plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+      up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+      check: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>',
+      file: '<svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>',
+      diff: '<svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M9 10h6M12 7v6M9 17h6"/></svg>',
+      pin: '<svg viewBox="0 0 24 24"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
+      pencil: '<svg viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>',
+      share: '<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>',
+      archive: '<svg viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></svg>'
+    };
+
+    const CHAT_HTML = `
+      <div class="msg-user">帮我排查一下手机 H5 页面滚动时，顶部标题栏后面总是能看到半截聊天内容的问题。</div>
+      <div class="msg-process">${ICONS.check}<span>已执行 4 个工具调用 · 3.2 秒</span></div>
+      <div class="msg-ai">
+        <h3>已定位到根因</h3>
+        <p>在 <code>src/styles/mobile.css</code> 中，消息滚动容器被负边距整体上移了 <code>56px + safe-top</code>，试图制造“内容从悬浮玻璃胶囊下穿过”的效果。</p>
+        <p>但滚动区的顶部透明遮罩只覆盖了最上方 <code>14px</code>，导致标题行其余 <code>42px</code> 的区域完全可见，滚动时就会从左右按钮和标题胶囊之间的缝隙露出来。</p>
+      </div>
+      <div class="msg-user">明白了，标题行不应该看到任何对话内容，帮我对比几种更干净的做法，保留移动端轻盈质感。</div>
+      <div class="msg-ai">
+        <h3>推荐优先采用「独立流式顶栏」</h3>
+        <p>直接取消滚动区的负边距，让消息流严格从标题栏正下方开始滚动：</p>
+        <ul>
+          <li>标题栏继续使用三枚液态玻璃控件，背景与页面顶部环境光浑然一体。</li>
+          <li>仅在滚动区自身顶部保留 14px 柔和羽化，滑出视口时自然隐去，完全不侵入标题行。</li>
+          <li>如需更稳重的原生感，也可以采用全宽通栏磨玻璃导航栏。</li>
+        </ul>
+        <pre class="msg-code">.quickforge-mobile-safe-header + section {
+  margin-top: 0; /* 不再拉进顶栏背后 */
+}
+.qf-chat-panel > .qf-scroll-container {
+  padding-top: 10px;
+  mask-image: linear-gradient(
+    to bottom, transparent 0, black 14px,
+    black calc(100% - 14px), transparent 100%
+  );
+}</pre>
+        <div class="artifact-card">
+          <div class="artifact-icon">${ICONS.file}</div>
+          <div class="artifact-meta">
+            <b>mobile-h5-header-clean-proposal.html</b>
+            <small>4 组交互方案对比 · 支持亮暗模式与联动滚动</small>
+          </div>
+        </div>
+        <p>另外，如果顶部后续出现 Worktree 缺失警告或远端连接状态条，取消负边距后它们也能自然顺序排布，不会和标题栏发生重叠。</p>
+        <p>你可以继续上下滑动这段长对话，观察每个方案在顶部边界的过渡表现：左、中、右三枚控件之间是否保持绝对干净。</p>
+      </div>
+    `;
+
+    const COMPOSER_HTML = `
+      <div class="composer">
+        <span class="composer-plus" aria-hidden="true">${ICONS.plus}</span>
+        <span class="composer-placeholder">输入消息…</span>
+        <span class="composer-send" aria-hidden="true">${ICONS.up}</span>
+      </div>
+    `;
+
+    const SHEET_HTML = `
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="会话概览">
+        <div class="sheet-handle"></div>
+        <div class="sheet-title">移动端 H5 顶栏排版优化</div>
+        <div class="sheet-sub">quickforge · 点击遮罩关闭预览</div>
+        <div class="sheet-row">${ICONS.diff}<span>本地变更</span><span style="margin-left:auto;color:var(--text-subtle);font-size:12px;">3 项变更</span></div>
+        <div class="sheet-strip">
+          <button type="button" class="sheet-strip-btn" data-close-sheet>${ICONS.pin}<span>置顶</span></button>
+          <button type="button" class="sheet-strip-btn" data-close-sheet>${ICONS.pencil}<span>重命名</span></button>
+          <button type="button" class="sheet-strip-btn" data-close-sheet>${ICONS.share}<span>分享</span></button>
+          <button type="button" class="sheet-strip-btn" data-close-sheet>${ICONS.archive}<span>归档</span></button>
+        </div>
+      </div>
+    `;
+
+    // Populate icons, chat content, composer, and sheets
+    document.querySelectorAll('[data-icon]').forEach((el) => {
+      el.innerHTML = ICONS[el.dataset.icon] || '';
+    });
+    document.querySelectorAll('[data-scroll-pane]').forEach((pane) => {
+      pane.innerHTML = CHAT_HTML;
+    });
+    document.querySelectorAll('[data-composer]').forEach((el) => {
+      el.innerHTML = COMPOSER_HTML;
+    });
+    document.querySelectorAll('[data-sheet]').forEach((el) => {
+      el.innerHTML = SHEET_HTML;
+    });
+
+    const panes = Array.from(document.querySelectorAll('[data-scroll-pane]'));
+    let syncScroll = true;
+    let isSyncing = false;
+
+    function updateHeaderCompact(pane) {
+      const screen = pane.closest('.screen');
+      const header = screen.querySelector('[data-header]');
+      const scrolled = pane.scrollTop > 12;
+      header.dataset.scrolled = scrolled ? 'true' : 'false';
+      if (screen.dataset.variant === 'current') {
+        screen.dataset.showCallout = pane.scrollTop > 36 ? 'true' : 'false';
+      }
+    }
+
+    function setAllScroll(y) {
+      isSyncing = true;
+      panes.forEach((pane) => {
+        pane.scrollTop = y;
+        updateHeaderCompact(pane);
+      });
+      requestAnimationFrame(() => { isSyncing = false; });
+    }
+
+    panes.forEach((pane) => {
+      pane.addEventListener('scroll', () => {
+        updateHeaderCompact(pane);
+        if (!syncScroll || isSyncing) return;
+        isSyncing = true;
+        const y = pane.scrollTop;
+        panes.forEach((other) => {
+          if (other !== pane) {
+            other.scrollTop = y;
+            updateHeaderCompact(other);
+          }
+        });
+        requestAnimationFrame(() => { isSyncing = false; });
+      }, { passive: true });
+    });
+
+    // Scroll preset buttons
+    const presetBtns = Array.from(document.querySelectorAll('[data-scroll-preset]'));
+    presetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        presetBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        setAllScroll(Number(btn.dataset.scrollPreset));
+      });
+    });
+
+    // State switcher (idle / running / approval)
+    const stateBtns = Array.from(document.querySelectorAll('[data-state]'));
+    const STATE_META = {
+      idle: { text: '移动端 H5 顶栏排版优化', dot: false, warn: false },
+      running: { text: '任务执行中…', dot: true, warn: false },
+      approval: { text: '等待你的确认', dot: true, warn: true }
+    };
+
+    stateBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const meta = STATE_META[btn.dataset.state];
+        stateBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        document.querySelectorAll('[data-title-text]').forEach((el) => {
+          el.textContent = meta.text;
+          el.classList.toggle('is-warn-text', meta.warn);
+        });
+        document.querySelectorAll('[data-dot]').forEach((dot) => {
+          dot.hidden = !meta.dot;
+          dot.classList.toggle('pulse-dot--warn', meta.warn);
+        });
+      });
+    });
+
+    // Option A sub-style toggle (soft feather vs hairline)
+    const aSubBtns = Array.from(document.querySelectorAll('[data-a-sub]'));
+    const screenA = document.querySelector('[data-variant="opt-a"]');
+    aSubBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        aSubBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        screenA.dataset.aStyle = btn.dataset.aSub;
+      });
+    });
+
+    // Sync scroll toggle
+    const syncBtn = document.getElementById('syncScrollBtn');
+    syncBtn.addEventListener('click', () => {
+      syncScroll = !syncScroll;
+      syncBtn.setAttribute('aria-pressed', String(syncScroll));
+      syncBtn.textContent = syncScroll ? '联动滚动：开' : '联动滚动：关';
+    });
+
+    // Theme toggle
+    const themeBtn = document.getElementById('themeBtn');
+    themeBtn.addEventListener('click', () => {
+      const dark = document.documentElement.classList.toggle('dark');
+      themeBtn.setAttribute('aria-pressed', String(dark));
+      themeBtn.textContent = dark ? '切换浅色模式' : '切换深色模式';
+    });
+
+    // Task island preview sheet open/close
+    document.querySelectorAll('[data-open-island]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sheet = btn.closest('.screen').querySelector('[data-sheet]');
+        sheet.hidden = false;
+      });
+    });
+
+    document.querySelectorAll('[data-sheet]').forEach((sheet) => {
+      sheet.addEventListener('click', (e) => {
+        if (e.target === sheet || e.target.closest('[data-close-sheet]')) {
+          sheet.hidden = true;
+        }
+      });
+    });
+
+    // Start at the middle scroll position so the bleed vs clean contrast is immediate
+    requestAnimationFrame(() => setAllScroll(158));
+  </script>
+</body>
+</html>

@@ -227,6 +227,45 @@ describe('session lease routes', () => {
     expect(mocks.destroyAgent).toHaveBeenCalledWith('session-1')
   })
 
+  it('refuses to destroy a session while a generation or exclusive operation is active', async () => {
+    mocks.destroyAgent.mockReset()
+    mocks.canWriteSession.mockReturnValue({ ok: true })
+    const { agentSessions } = await import('../../../server/agent-session-store.mjs')
+    const { tryAcquireSessionOperation } = await import('../../../server/session-operation-lock.mjs')
+    const { handleAgentApi } = await import('../../../server/routes/agent.mjs')
+
+    agentSessions.set('session-running', { agent: { state: { isStreaming: true } }, abortPending: false, goalRunSettling: false })
+    try {
+      const req = request(undefined)
+      req.method = 'DELETE'
+      await expect(handleAgentApi(
+        req,
+        response(),
+        new URL('http://localhost/api/agents/session-running'),
+        { isLocalRequest: true },
+      )).rejects.toMatchObject({ statusCode: 409, errorCode: 'GENERATION_ALREADY_RUNNING' })
+      expect(mocks.destroyAgent).not.toHaveBeenCalled()
+    } finally {
+      agentSessions.delete('session-running')
+    }
+
+    const lock = tryAcquireSessionOperation('session-locked', 'rollback')
+    expect(lock.ok).toBe(true)
+    try {
+      const req = request(undefined)
+      req.method = 'DELETE'
+      await expect(handleAgentApi(
+        req,
+        response(),
+        new URL('http://localhost/api/agents/session-locked'),
+        { isLocalRequest: true },
+      )).rejects.toMatchObject({ statusCode: 409, errorCode: 'SESSION_WRITE_CONFLICT' })
+      expect(mocks.destroyAgent).not.toHaveBeenCalled()
+    } finally {
+      lock.release()
+    }
+  })
+
   describe('compact route lease handoff', () => {
     beforeEach(() => {
       mocks.requestSessionCompaction.mockClear()

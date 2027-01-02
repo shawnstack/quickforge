@@ -30,6 +30,7 @@ import {
 import { agentSessions } from '../../agent-session-store.mjs'
 import { isGoalAction } from '../../goal/engine.mjs'
 import { assertSessionWriteAccess, isSelfSessionRequest } from './lease.mjs'
+import { withSessionOperation } from '../../session-operation-lock.mjs'
 import { readProjectConfig } from '../../project-config.mjs'
 import { recordBotManagedProject } from '../../bots.mjs'
 
@@ -277,7 +278,14 @@ export async function handleSessionCoreRoute(req, res, url, context, sessionId, 
 
   if (req.method === 'DELETE' && parts.length === 3) {
     assertSessionWriteAccess(req, sessionId)
-    await destroyAgent(sessionId)
+    const active = agentSessions.get(sessionId)
+    if (active?.agent?.state?.isStreaming || active?.abortPending || active?.goalRunSettling) {
+      throw Object.assign(new Error('Generation is still running. Stop it or wait until it finishes.'), {
+        statusCode: 409,
+        errorCode: 'GENERATION_ALREADY_RUNNING',
+      })
+    }
+    await withSessionOperation(sessionId, 'destroy', () => destroyAgent(sessionId))
     sendJson(res, 200, { ok: true })
     return true
   }

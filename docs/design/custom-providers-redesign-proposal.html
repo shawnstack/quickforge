@@ -1,0 +1,2632 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge · 模型与提供商页面评审与重设计原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.145 0 0);
+      --card: oklch(1 0 0);
+      --popover: oklch(1 0 0);
+      --primary: oklch(0.205 0 0);
+      --primary-hover: oklch(0.28 0 0);
+      --primary-foreground: oklch(0.985 0 0);
+      --muted: oklch(0.968 0 0);
+      --muted-foreground: oklch(0.556 0 0);
+      --destructive: oklch(0.577 0.245 27.325);
+      --success: oklch(0.55 0.13 158);
+      --warning: oklch(0.7 0.15 70);
+      --info: oklch(0.45 0.16 244);
+      --border: oklch(0.922 0 0);
+      --ring: oklch(0.708 0 0);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-sidebar-bg: #f3f4f6;
+      --qf-sidebar-hover-bg: #e5e7eb;
+      --qf-sidebar-active-bg: #ffffff;
+      --qf-main-bg: #ffffff;
+      --qf-canvas-bg: #eceef1;
+      --qf-surface-subtle: color-mix(in oklab, var(--muted) 42%, transparent);
+      --qf-surface-hover: color-mix(in oklab, var(--muted) 62%, transparent);
+      --qf-shadow: 0 8px 24px -10px rgb(15 23 42 / 0.18), 0 1px 3px rgb(15 23 42 / 0.06);
+      --qf-shadow-window: 0 22px 54px -22px rgb(15 23 42 / 0.18), 0 2px 8px rgb(15 23 42 / 0.05);
+
+      --qf-dur-fast: 120ms;
+      --qf-dur-base: 180ms;
+      --qf-dur-exit: 140ms;
+      --qf-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --background: oklch(0.195 0.006 260);
+      --foreground: oklch(0.945 0.004 260);
+      --card: oklch(0.232 0.007 260);
+      --popover: oklch(0.252 0.008 260);
+      --primary: oklch(0.935 0.004 260);
+      --primary-hover: oklch(0.98 0.002 260);
+      --primary-foreground: oklch(0.175 0.006 260);
+      --muted: oklch(0.255 0.007 260);
+      --muted-foreground: oklch(0.695 0.008 260);
+      --destructive: oklch(0.704 0.191 22.216);
+      --success: oklch(0.75 0.15 160);
+      --warning: oklch(0.78 0.14 75);
+      --info: oklch(0.75 0.14 240);
+      --border: oklch(0.305 0.008 260);
+      --ring: oklch(0.56 0.01 260);
+
+      --qf-sidebar-bg: oklch(0.172 0.006 260);
+      --qf-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+      --qf-sidebar-active-bg: oklch(0.242 0.008 260);
+      --qf-main-bg: var(--background);
+      --qf-canvas-bg: oklch(0.135 0.006 260);
+      --qf-surface-subtle: color-mix(in oklab, var(--muted) 48%, transparent);
+      --qf-surface-hover: color-mix(in oklab, var(--muted) 72%, transparent);
+      --qf-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.56), 0 2px 6px rgb(0 0 0 / 0.34);
+      --qf-shadow-window: 0 28px 64px -18px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.38);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 13px; font-family: var(--font-sans); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--qf-canvas-bg);
+      color: var(--foreground);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+
+    /* ================= 顶部评审控制台 ================= */
+    .review-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.65rem 1.25rem;
+      background: color-mix(in oklab, var(--background) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--divider);
+    }
+    .review-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .review-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--primary) 10%, transparent);
+      color: var(--foreground);
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .review-title {
+      font-size: 0.92rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .review-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+      padding: 0.2rem;
+      border-radius: 0.6rem;
+      background: color-mix(in oklab, var(--muted) 68%, transparent);
+      border: 1px solid var(--divider);
+    }
+    .seg button {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted-foreground);
+      padding: 0.24rem 0.65rem;
+      border-radius: 0.42rem;
+      font-size: 0.82rem;
+      line-height: 1.3;
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out),
+                  color var(--qf-dur-fast) var(--qf-ease-out),
+                  border-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .seg button:hover { color: var(--foreground); }
+    .seg button.active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+      border-color: color-mix(in oklab, var(--border) 78%, transparent);
+    }
+    .seg-count {
+      margin-left: 0.25rem;
+      color: var(--muted-foreground);
+      font-size: 0.75rem;
+      font-weight: 400;
+    }
+
+    /* ================= 主展示舞台 ================= */
+    .stage {
+      padding: 1.25rem 1.5rem 2.5rem;
+      max-width: 1380px;
+      margin: 0 auto;
+    }
+    .view-hidden { display: none !important; }
+
+    /* ================= QuickForge 应用壳模拟 ================= */
+    .qf-window {
+      display: flex;
+      width: 100%;
+      height: min(820px, calc(100vh - 6.5rem));
+      min-height: 620px;
+      border-radius: 1.125rem;
+      overflow: hidden;
+      background: var(--qf-sidebar-bg);
+      border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+      box-shadow: var(--qf-shadow-window);
+      transition: width var(--qf-dur-base) var(--qf-ease-out), margin var(--qf-dur-base) var(--qf-ease-out);
+    }
+
+    /* 移动端模拟态 */
+    .qf-window.mobile-sim {
+      width: 394px;
+      height: 780px;
+      margin: 0 auto;
+      border-radius: 2rem;
+      border-width: 6px;
+      border-color: color-mix(in oklab, var(--foreground) 16%, var(--border));
+    }
+    .qf-window.mobile-sim .qf-settings-aside { display: none; }
+    .qf-window.mobile-sim .qf-main-shell {
+      border-radius: 0;
+      border-left: 0;
+      border-top: 0;
+    }
+    .qf-window.mobile-sim .qf-content-scroll { padding: 0.75rem 0.75rem 1.5rem; }
+    .qf-window.mobile-sim .providers-workspace {
+      display: block;
+      position: relative;
+      min-height: 100%;
+    }
+    .qf-window.mobile-sim .providers-nav {
+      width: 100%;
+      border-right: 0;
+      padding-right: 0;
+    }
+    .qf-window.mobile-sim .providers-workspace.mobile-detail-open .providers-nav {
+      display: none;
+    }
+    .qf-window.mobile-sim .providers-detail {
+      display: none;
+      padding-left: 0;
+    }
+    .qf-window.mobile-sim .providers-workspace.mobile-detail-open .providers-detail {
+      display: flex;
+    }
+    .qf-window.mobile-sim .mobile-back-btn { display: inline-flex; }
+    .qf-window.mobile-sim .conn-form-grid { grid-template-columns: 1fr; }
+    .qf-window.mobile-sim .conn-summary-meta { flex-direction: column; align-items: flex-start; gap: 0.35rem; }
+    .qf-window.mobile-sim .model-toolbar { flex-direction: column; align-items: stretch; }
+    .qf-window.mobile-sim .model-search-wrap { max-width: none; }
+    .qf-window.mobile-sim .model-row-main { flex-wrap: wrap; row-gap: 0.45rem; }
+    .qf-window.mobile-sim .model-row-spec { margin-left: 1.8rem; order: 4; width: 100%; }
+    .qf-window.mobile-sim .model-edit-grid { grid-template-columns: 1fr; }
+    .qf-window.mobile-sim .detail-head { flex-wrap: wrap; }
+
+    /* 设置左侧一级导航（还原 QuickForge 真实侧栏） */
+    .qf-settings-aside {
+      width: 218px;
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      background: var(--qf-sidebar-bg);
+      padding: 0.75rem 0.75rem 0.6rem;
+    }
+    .qf-back-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      width: 100%;
+      border: 0;
+      border-radius: 0.55rem;
+      background: transparent;
+      padding: 0.4rem 0.5rem;
+      font-size: 0.92rem;
+      color: color-mix(in oklab, var(--foreground) 80%, transparent);
+      text-align: left;
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out), color var(--qf-dur-fast);
+    }
+    .qf-back-btn:hover { background: var(--qf-sidebar-hover-bg); color: var(--foreground); }
+    .qf-aside-search {
+      position: relative;
+      margin: 0.55rem 0 0.75rem;
+    }
+    .qf-aside-search input {
+      width: 100%;
+      height: 2.25rem;
+      border: 1px solid transparent;
+      border-radius: 0.55rem;
+      background: var(--qf-sidebar-hover-bg);
+      padding: 0 0.65rem 0 2rem;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .qf-aside-search svg {
+      position: absolute;
+      left: 0.6rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted-foreground);
+      pointer-events: none;
+    }
+    .qf-aside-group { margin-bottom: 0.9rem; }
+    .qf-aside-group-label {
+      padding: 0 0.5rem 0.25rem;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+    .qf-aside-item {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      width: 100%;
+      border: 1px solid transparent;
+      border-radius: 0.55rem;
+      background: transparent;
+      padding: 0.42rem 0.55rem;
+      font-size: 0.92rem;
+      color: color-mix(in oklab, var(--foreground) 76%, transparent);
+      text-align: left;
+      margin-bottom: 0.12rem;
+    }
+    .qf-aside-item:hover { background: var(--qf-sidebar-hover-bg); color: var(--foreground); }
+    .qf-aside-item.active {
+      background: var(--qf-sidebar-active-bg);
+      border-color: color-mix(in oklab, var(--border) 75%, transparent);
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    /* 主内容画布（双层轻量结构） */
+    .qf-main-shell {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--qf-main-bg);
+      border-top-left-radius: 1rem;
+      border-left: 1px solid var(--divider);
+      border-top: 1px solid var(--divider);
+      overflow: hidden;
+    }
+    .qf-main-header {
+      height: 3.75rem;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0 1.4rem;
+      border-bottom: 1px solid var(--divider);
+    }
+    .qf-main-header-left {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      min-width: 0;
+    }
+    .qf-main-title {
+      font-size: 1rem;
+      font-weight: 550;
+      color: var(--foreground);
+    }
+    .qf-content-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 1.4rem 1.75rem 2rem;
+      scrollbar-gutter: stable both-edges;
+    }
+    .qf-page-container {
+      width: 100%;
+      max-width: 72rem;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+    }
+
+    /* ================= 通用原语（遵循 DESIGN_LANGUAGE.md） ================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      height: 2.15rem;
+      padding: 0 0.75rem;
+      border-radius: 0.55rem;
+      border: 1px solid transparent;
+      font-size: 0.85rem;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out),
+                  color var(--qf-dur-fast) var(--qf-ease-out),
+                  border-color var(--qf-dur-fast) var(--qf-ease-out),
+                  transform var(--qf-dur-fast) var(--qf-ease-out),
+                  opacity var(--qf-dur-fast);
+    }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+    .btn-secondary {
+      background: color-mix(in oklab, var(--muted) 64%, transparent);
+      color: color-mix(in oklab, var(--foreground) 90%, transparent);
+    }
+    .btn-secondary:hover:not(:disabled) { background: color-mix(in oklab, var(--muted) 92%, transparent); }
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted-foreground);
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--qf-surface-subtle);
+      color: var(--foreground);
+    }
+    .btn-danger-ghost {
+      background: transparent;
+      color: var(--muted-foreground);
+    }
+    .btn-danger-ghost:hover:not(:disabled),
+    .btn-danger-ghost.confirming {
+      background: color-mix(in oklab, var(--destructive) 11%, transparent);
+      color: var(--destructive);
+    }
+    .btn-sm {
+      height: 1.9rem;
+      padding: 0 0.6rem;
+      font-size: 0.8rem;
+      border-radius: 0.5rem;
+    }
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2rem;
+      height: 2rem;
+      border: 0;
+      border-radius: 0.48rem;
+      background: transparent;
+      color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out),
+                  color var(--qf-dur-fast) var(--qf-ease-out),
+                  transform var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .icon-btn:active:not(:disabled) { transform: scale(0.95); }
+    .icon-btn:hover:not(:disabled) {
+      background: var(--qf-surface-subtle);
+      color: var(--foreground);
+    }
+    .icon-btn.danger:hover:not(:disabled) {
+      background: color-mix(in oklab, var(--destructive) 11%, transparent);
+      color: var(--destructive);
+    }
+    .icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.12rem 0.48rem;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 500;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    .badge-muted {
+      background: color-mix(in oklab, var(--muted) 75%, transparent);
+      color: color-mix(in oklab, var(--muted-foreground) 94%, transparent);
+    }
+    .badge-success {
+      background: color-mix(in oklab, var(--success) 12%, transparent);
+      color: var(--success);
+    }
+    .badge-warning {
+      background: color-mix(in oklab, var(--warning) 16%, transparent);
+      color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
+    }
+    .badge-info {
+      background: color-mix(in oklab, var(--info) 12%, transparent);
+      color: var(--info);
+    }
+    .badge-danger {
+      background: color-mix(in oklab, var(--destructive) 12%, transparent);
+      color: var(--destructive);
+    }
+
+    /* InfoTip (?) 浮层 */
+    .info-tip {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.2rem;
+      height: 1.2rem;
+      border-radius: 999px;
+      border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+      color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: help;
+      background: transparent;
+      padding: 0;
+    }
+    .info-tip:hover { color: var(--foreground); border-color: var(--ring); }
+    .info-tip-pop {
+      position: absolute;
+      left: 50%;
+      top: calc(100% + 0.45rem);
+      transform: translateX(-50%);
+      width: 19rem;
+      padding: 0.55rem 0.75rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--border);
+      background: var(--popover);
+      color: var(--foreground);
+      font-size: 0.78rem;
+      font-weight: 400;
+      line-height: 1.45;
+      box-shadow: var(--qf-shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--qf-dur-fast) var(--qf-ease-out);
+      z-index: 40;
+      text-align: left;
+      white-space: normal;
+    }
+    .info-tip:hover .info-tip-pop,
+    .info-tip:focus-visible .info-tip-pop { opacity: 1; }
+
+    /* Switch */
+    .switch {
+      position: relative;
+      display: inline-flex;
+      width: 2.35rem;
+      height: 1.32rem;
+      flex: none;
+      cursor: pointer;
+    }
+    .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .switch-track {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--muted-foreground) 28%, transparent);
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out);
+      position: relative;
+    }
+    .switch-track::after {
+      content: "";
+      position: absolute;
+      top: 0.16rem;
+      left: 0.16rem;
+      width: 1rem;
+      height: 1rem;
+      border-radius: 999px;
+      background: var(--background);
+      box-shadow: 0 1px 3px rgb(15 23 42 / 0.22);
+      transition: transform var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .switch input:checked + .switch-track { background: var(--primary); }
+    .switch input:checked + .switch-track::after { transform: translateX(1.03rem); }
+    .switch input:focus-visible + .switch-track {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+
+    /* 统一表单控件 */
+    .field { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+    .field-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: color-mix(in oklab, var(--foreground) 84%, transparent);
+    }
+    .field-label-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .input, .select {
+      width: 100%;
+      height: 2.35rem;
+      padding: 0 0.72rem;
+      border-radius: 0.58rem;
+      border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+      background: color-mix(in oklab, var(--muted) 34%, transparent);
+      color: var(--foreground);
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color var(--qf-dur-fast) var(--qf-ease-out),
+                  background-color var(--qf-dur-fast) var(--qf-ease-out),
+                  box-shadow var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .input:hover, .select:hover {
+      background: color-mix(in oklab, var(--muted) 52%, transparent);
+    }
+    .input:focus, .select:focus {
+      background: var(--background);
+      border-color: color-mix(in oklab, var(--foreground) 28%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 26%, transparent);
+    }
+    .mono { font-family: var(--font-mono); font-size: 0.84rem; }
+
+    /* 修复原版左右 padding bug：左侧正常 0.72rem，右侧留足 2.45rem 给眼睛按钮 */
+    .input-with-trail {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .input-with-trail .input {
+      padding-left: 0.72rem;
+      padding-right: 2.5rem;
+    }
+    .input-trail-btn {
+      position: absolute;
+      right: 0.2rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 2rem;
+      height: 2rem;
+      border: 0;
+      border-radius: 0.45rem;
+      background: transparent;
+      color: var(--muted-foreground);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .input-trail-btn:hover { background: var(--qf-surface-subtle); color: var(--foreground); }
+
+    /* ================= 首次配置就绪引导横幅 ================= */
+    .ready-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      flex-wrap: wrap;
+      padding: 0.75rem 1rem;
+      border-radius: 0.75rem;
+      border: 1px solid color-mix(in oklab, var(--success) 32%, var(--border));
+      background: color-mix(in oklab, var(--success) 6%, var(--background));
+    }
+    .ready-banner-copy {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+    .ready-banner-icon { color: var(--success); flex: none; }
+    .ready-banner-title { font-size: 0.9rem; font-weight: 550; }
+    .ready-banner-desc { font-size: 0.8rem; color: var(--muted-foreground); }
+
+    /* ================= 核心重设计：轻量无外框双栏工作区 ================= */
+    .providers-workspace {
+      display: grid;
+      grid-template-columns: 224px minmax(0, 1fr);
+      align-items: start;
+      min-height: 540px;
+    }
+
+    /* 左侧提供商导航（去重框、去灰底块、统一 60% 分割线） */
+    .providers-nav {
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      padding-right: 1rem;
+      border-right: 1px solid var(--divider);
+      min-height: 540px;
+    }
+    .providers-nav-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.1rem 0.25rem 0.2rem;
+    }
+    .section-eyebrow {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.4rem;
+      font-size: 0.82rem;
+      font-weight: 550;
+      color: var(--muted-foreground);
+    }
+    .section-eyebrow-count {
+      font-size: 0.76rem;
+      font-weight: 400;
+      color: color-mix(in oklab, var(--muted-foreground) 76%, transparent);
+    }
+
+    /* 弹层（添加预设 / 更多菜单） */
+    .popover-anchor { position: relative; }
+    .popover-menu {
+      position: absolute;
+      top: calc(100% + 0.35rem);
+      right: 0;
+      z-index: 45;
+      width: 17.5rem;
+      padding: 0.3rem;
+      border-radius: 0.7rem;
+      border: 1px solid var(--border);
+      background: var(--popover);
+      box-shadow: var(--qf-shadow);
+      animation: pop-in var(--qf-dur-base) var(--qf-ease-out);
+      transform-origin: top right;
+    }
+    .popover-menu.menu-narrow { width: 12.5rem; }
+    @keyframes pop-in {
+      from { opacity: 0; transform: translateY(4px) scale(0.96); }
+    }
+    .popover-label {
+      padding: 0.35rem 0.55rem 0.2rem;
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+    .popover-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.08rem;
+      width: 100%;
+      border: 0;
+      border-radius: 0.48rem;
+      background: transparent;
+      padding: 0.45rem 0.55rem;
+      text-align: left;
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .popover-item:hover { background: var(--qf-surface-hover); }
+    .popover-item-row {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+    }
+    .popover-item-title {
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--foreground);
+    }
+    .popover-item-sub {
+      font-size: 0.74rem;
+      font-family: var(--font-mono);
+      color: var(--muted-foreground);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .popover-item.danger { color: var(--destructive); }
+    .popover-item.danger:hover { background: color-mix(in oklab, var(--destructive) 10%, transparent); }
+    .popover-sep {
+      height: 1px;
+      margin: 0.25rem 0.35rem;
+      background: var(--divider);
+    }
+
+    /* 提供商精简行 */
+    .provider-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 0.18rem;
+    }
+    .provider-row {
+      position: relative;
+      border-radius: 0.6rem;
+      border: 1px solid transparent;
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out),
+                  border-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .provider-row:hover { background: var(--qf-surface-subtle); }
+    .provider-row.active {
+      background: color-mix(in oklab, var(--muted) 72%, transparent);
+      border-color: color-mix(in oklab, var(--border) 68%, transparent);
+    }
+    .provider-row-btn {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      padding: 0.55rem 0.65rem;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+    }
+    .provider-row-top {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding-right: 1.4rem;
+    }
+    .status-dot {
+      width: 0.46rem;
+      height: 0.46rem;
+      border-radius: 999px;
+      flex: none;
+    }
+    .status-dot.ok { background: var(--success); }
+    .status-dot.warn { background: var(--warning); }
+    .status-dot.draft { background: var(--info); }
+    .provider-row-name {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: color-mix(in oklab, var(--foreground) 92%, transparent);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+    .provider-row.active .provider-row-name {
+      color: var(--foreground);
+      font-weight: 580;
+    }
+    .provider-row-ratio {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--muted-foreground);
+      flex: none;
+    }
+    .provider-row-sub {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding-left: 0.91rem;
+      font-size: 0.76rem;
+      color: var(--muted-foreground);
+      min-width: 0;
+    }
+    .provider-row-host {
+      font-family: var(--font-mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+    .provider-row-proto {
+      font-size: 0.7rem;
+      color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
+      flex: none;
+    }
+    .provider-row-del {
+      position: absolute;
+      top: 0.42rem;
+      right: 0.35rem;
+      width: 1.65rem;
+      height: 1.65rem;
+      border: 0;
+      border-radius: 0.4rem;
+      background: transparent;
+      color: var(--muted-foreground);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity var(--qf-dur-fast), background-color var(--qf-dur-fast), color var(--qf-dur-fast);
+    }
+    .provider-row:hover .provider-row-del,
+    .provider-row-del:focus-visible { opacity: 1; }
+    .provider-row-del:hover {
+      background: color-mix(in oklab, var(--destructive) 12%, transparent);
+      color: var(--destructive);
+    }
+
+    /* ================= 右侧详情主舞台 ================= */
+    .providers-detail {
+      display: flex;
+      flex-direction: column;
+      gap: 1.35rem;
+      padding-left: 1.5rem;
+      min-width: 0;
+    }
+    .mobile-back-btn { display: none; }
+
+    /* 详情顶栏 */
+    .detail-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.85rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--divider);
+    }
+    .detail-head-main {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+    }
+    .detail-name-line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+    .detail-name {
+      font-size: 1.18rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      margin: 0;
+    }
+    .detail-host-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      max-width: 100%;
+      width: fit-content;
+      border: 0;
+      padding: 0.12rem 0.35rem;
+      margin-left: -0.35rem;
+      border-radius: 0.4rem;
+      background: transparent;
+      color: var(--muted-foreground);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      transition: background-color var(--qf-dur-fast), color var(--qf-dur-fast);
+    }
+    .detail-host-btn:hover { background: var(--qf-surface-subtle); color: var(--foreground); }
+    .detail-host-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .detail-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex: none;
+    }
+
+    /* ================= 区块 1：可折叠连接配置（摘要态 ↔ 2列紧凑表单） ================= */
+    .conn-panel {
+      border: 1px solid var(--divider);
+      border-radius: 0.75rem;
+      background: color-mix(in oklab, var(--muted) 20%, var(--background));
+      transition: border-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .conn-panel.expanded {
+      background: var(--background);
+      border-color: color-mix(in oklab, var(--border) 88%, transparent);
+    }
+    .conn-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.68rem 0.9rem;
+    }
+    .conn-summary-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem 1.15rem;
+      min-width: 0;
+      flex: 1;
+    }
+    .conn-kv {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.82rem;
+      min-width: 0;
+    }
+    .conn-k {
+      color: var(--muted-foreground);
+      flex: none;
+    }
+    .conn-v {
+      color: color-mix(in oklab, var(--foreground) 92%, transparent);
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .conn-v.mono { font-weight: 450; }
+    .conn-body {
+      padding: 0.95rem 1rem 1rem;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+    .conn-panel.draft-mode .conn-body { border-top: 0; }
+    .conn-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.8rem 0.95rem;
+    }
+    .field-hint {
+      font-size: 0.75rem;
+      color: var(--muted-foreground);
+      line-height: 1.4;
+    }
+    .headers-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      width: fit-content;
+      border: 0;
+      background: transparent;
+      padding: 0.2rem 0;
+      font-size: 0.82rem;
+      color: var(--muted-foreground);
+    }
+    .headers-toggle:hover { color: var(--foreground); }
+    .headers-box {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 0.7rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 22%, transparent);
+    }
+    .header-kv-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .dirty-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      padding: 0.55rem 0.7rem;
+      border-radius: 0.6rem;
+      background: color-mix(in oklab, var(--muted) 56%, transparent);
+      font-size: 0.82rem;
+    }
+    .dirty-bar-text {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: color-mix(in oklab, var(--foreground) 90%, transparent);
+    }
+    .dirty-bar-actions { display: flex; align-items: center; gap: 0.4rem; }
+
+    /* ================= 区块 2：模型列表主舞台 ================= */
+    .models-section {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .models-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .models-head-left {
+      display: flex;
+      align-items: baseline;
+      gap: 0.55rem;
+    }
+    .models-title {
+      font-size: 0.96rem;
+      font-weight: 600;
+      margin: 0;
+    }
+    .models-subtitle {
+      font-size: 0.8rem;
+      color: var(--muted-foreground);
+    }
+    .models-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    /* 搜索 + 分段筛选 + 批量操作 */
+    .model-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .model-toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex: 1;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .model-search-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 11rem;
+      max-width: 17rem;
+    }
+    .model-search-wrap svg {
+      position: absolute;
+      left: 0.62rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted-foreground);
+      pointer-events: none;
+    }
+    .model-search-input {
+      width: 100%;
+      height: 2.05rem;
+      padding: 0 1.8rem 0 2rem;
+      border-radius: 0.55rem;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 32%, transparent);
+      font-size: 0.82rem;
+      outline: none;
+      transition: border-color var(--qf-dur-fast), background-color var(--qf-dur-fast);
+    }
+    .model-search-input:focus {
+      background: var(--background);
+      border-color: color-mix(in oklab, var(--foreground) 26%, transparent);
+    }
+    .model-search-clear {
+      position: absolute;
+      right: 0.25rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 1.5rem;
+      height: 1.5rem;
+      border: 0;
+      border-radius: 0.35rem;
+      background: transparent;
+      color: var(--muted-foreground);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .model-search-clear:hover { color: var(--foreground); background: var(--qf-surface-subtle); }
+
+    .notice-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      padding: 0.55rem 0.8rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 36%, transparent);
+      font-size: 0.82rem;
+      color: color-mix(in oklab, var(--foreground) 88%, transparent);
+    }
+
+    /* 模型列表容器（轻边界、清晰分隔线） */
+    .model-list {
+      border: 1px solid var(--divider);
+      border-radius: 0.75rem;
+      overflow: hidden;
+      background: var(--background);
+    }
+    .model-row {
+      border-bottom: 1px solid var(--divider);
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .model-row:last-child { border-bottom: 0; }
+    .model-row.is-hidden .model-row-id {
+      color: var(--muted-foreground);
+    }
+    .model-row-main {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      min-height: 3.1rem;
+      padding: 0.45rem 0.7rem;
+      transition: background-color var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .model-row-main:hover { background: color-mix(in oklab, var(--muted) 28%, transparent); }
+    .model-row-trigger {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      padding: 0.15rem 0;
+      text-align: left;
+    }
+    .model-chevron {
+      color: var(--muted-foreground);
+      flex: none;
+      transition: transform var(--qf-dur-fast) var(--qf-ease-out), color var(--qf-dur-fast);
+    }
+    .model-row.open .model-chevron { transform: rotate(90deg); color: var(--foreground); }
+    .model-row-id {
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      font-weight: 520;
+      color: color-mix(in oklab, var(--foreground) 94%, transparent);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .model-caps {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      flex: none;
+    }
+    .model-row-spec {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      flex: none;
+    }
+    .model-row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      flex: none;
+    }
+    .model-row-del { opacity: 0.45; }
+    .model-row-main:hover .model-row-del,
+    .model-row-del:focus-visible { opacity: 1; }
+
+    /* 行内测试反馈条（不再藏在 title 里） */
+    .model-test-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      margin: 0 0.75rem 0.65rem 2.25rem;
+      padding: 0.48rem 0.7rem;
+      border-radius: 0.55rem;
+      font-size: 0.8rem;
+      animation: pop-in var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .model-test-banner.fail {
+      background: color-mix(in oklab, var(--destructive) 8%, transparent);
+      border: 1px solid color-mix(in oklab, var(--destructive) 24%, transparent);
+      color: var(--destructive);
+    }
+    .model-test-banner.ok {
+      background: color-mix(in oklab, var(--success) 8%, transparent);
+      border: 1px solid color-mix(in oklab, var(--success) 24%, transparent);
+      color: var(--success);
+    }
+
+    /* 模型展开编辑面板 */
+    .model-edit {
+      margin: 0 0.75rem 0.85rem;
+      padding: 0.85rem 0.9rem;
+      border-radius: 0.65rem;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 22%, var(--background));
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+    }
+    .model-edit-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0.7rem;
+    }
+    .model-edit-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem 1.4rem;
+      padding-top: 0.1rem;
+    }
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.84rem;
+      color: color-mix(in oklab, var(--foreground) 86%, transparent);
+      cursor: pointer;
+    }
+    .model-edit-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      padding-top: 0.6rem;
+      border-top: 1px solid var(--divider);
+    }
+    .model-edit-foot-right { display: flex; align-items: center; gap: 0.4rem; }
+
+    /* 空状态（遵循极简弱化原则，不堆重卡片） */
+    .empty-state {
+      padding: 2.5rem 1.5rem;
+      text-align: center;
+      color: var(--muted-foreground);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .empty-state-title {
+      font-size: 0.95rem;
+      font-weight: 550;
+      color: var(--foreground);
+    }
+    .empty-state-desc { font-size: 0.84rem; max-width: 26rem; }
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.45rem;
+      margin-top: 0.4rem;
+    }
+
+    /* ================= 评审对照视图 ================= */
+    .audit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .audit-hero {
+      padding: 1.25rem 1.4rem;
+      border-radius: 0.9rem;
+      background: var(--background);
+      border: 1px solid var(--divider);
+    }
+    .audit-hero h2 { margin: 0 0 0.4rem; font-size: 1.15rem; font-weight: 600; }
+    .audit-hero p { margin: 0; color: var(--muted-foreground); font-size: 0.88rem; }
+    .audit-card {
+      padding: 1.05rem 1.15rem;
+      border-radius: 0.85rem;
+      background: var(--background);
+      border: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+    .audit-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .audit-card-title { font-size: 0.95rem; font-weight: 600; }
+    .audit-card-ref {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--muted-foreground);
+      background: var(--qf-surface-subtle);
+      padding: 0.12rem 0.42rem;
+      border-radius: 0.35rem;
+      width: fit-content;
+    }
+    .audit-card p { margin: 0; font-size: 0.85rem; color: color-mix(in oklab, var(--foreground) 84%, transparent); }
+    .audit-fix {
+      margin-top: 0.15rem;
+      padding-top: 0.55rem;
+      border-top: 1px solid var(--divider);
+      font-size: 0.83rem;
+      color: var(--muted-foreground);
+    }
+    .audit-fix strong { color: var(--foreground); font-weight: 550; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 1.5rem;
+      bottom: 1.5rem;
+      z-index: 80;
+      padding: 0.55rem 0.9rem;
+      border-radius: 0.65rem;
+      background: var(--foreground);
+      color: var(--background);
+      font-size: 0.84rem;
+      box-shadow: var(--qf-shadow);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity var(--qf-dur-base) var(--qf-ease-out), transform var(--qf-dur-base) var(--qf-ease-out);
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { animation: spin 0.8s linear infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部评审控制台 -->
+  <header class="review-topbar">
+    <div class="review-brand">
+      <span class="review-badge">设计评审原型</span>
+      <span class="review-title">设置 · 模型与提供商（CustomProvidersSettingsTab）</span>
+    </div>
+    <div class="review-controls">
+      <div class="seg" role="tablist" aria-label="视图切换">
+        <button id="tab-proto" class="active" onclick="setView('proto')">交互原型</button>
+        <button id="tab-audit" onclick="setView('audit')">现状评审清单 <span class="seg-count">7</span></button>
+      </div>
+      <div class="seg" id="ctrl-scenario" aria-label="状态场景">
+        <button data-sc="normal" class="active" onclick="setScenario('normal')">常规多提供商</button>
+        <button data-sc="draft" onclick="setScenario('draft')">新建草稿</button>
+        <button data-sc="ready" onclick="setScenario('ready')">首次就绪</button>
+        <button data-sc="empty" onclick="setScenario('empty')">空状态</button>
+      </div>
+      <div class="seg" id="ctrl-viewport" aria-label="视口">
+        <button data-vp="desktop" class="active" onclick="setViewport('desktop')">桌面端</button>
+        <button data-vp="mobile" onclick="setViewport('mobile')">移动端</button>
+      </div>
+      <div class="seg" aria-label="主题">
+        <button id="theme-light" class="active" onclick="setTheme('light')">浅色</button>
+        <button id="theme-dark" onclick="setTheme('dark')">暗色</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- ==================== 视图 1：交互原型 ==================== -->
+    <section id="view-proto">
+      <div class="qf-window" id="qf-window">
+        <!-- QuickForge 设置左侧导航 -->
+        <aside class="qf-settings-aside" aria-label="设置导航">
+          <button class="qf-back-btn" type="button" onclick="showToast('返回对话工作区')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+            <span>返回工作区</span>
+          </button>
+          <div class="qf-aside-search">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="text" placeholder="搜索设置..." readonly />
+          </div>
+          <div class="qf-aside-group">
+            <div class="qf-aside-group-label">通用</div>
+            <button class="qf-aside-item" type="button">默认选项</button>
+            <button class="qf-aside-item" type="button">外观</button>
+            <button class="qf-aside-item" type="button">记忆</button>
+          </div>
+          <div class="qf-aside-group">
+            <div class="qf-aside-group-label">模型与能力</div>
+            <button class="qf-aside-item active" type="button">模型与提供商</button>
+            <button class="qf-aside-item" type="button">Agent 角色</button>
+            <button class="qf-aside-item" type="button">Skills</button>
+            <button class="qf-aside-item" type="button">MCP 服务</button>
+          </div>
+          <div class="qf-aside-group">
+            <div class="qf-aside-group-label">系统</div>
+            <button class="qf-aside-item" type="button">网络与代理</button>
+            <button class="qf-aside-item" type="button">数据与备份</button>
+          </div>
+        </aside>
+
+        <!-- QuickForge 右侧主内容画布 -->
+        <div class="qf-main-shell">
+          <header class="qf-main-header">
+            <div class="qf-main-header-left">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+              <span class="qf-main-title">模型与提供商</span>
+              <button class="info-tip" type="button" aria-label="页面说明">?
+                <span class="info-tip-pop">管理 OpenAI-Compatible 与 Anthropic Messages 提供商及其可用模型。已开启显示的模型会出现在对话输入框的模型选择器中。</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="qf-content-scroll">
+            <div class="qf-page-container" id="app-mount"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 2：现状评审清单 ==================== -->
+    <section id="view-audit" class="view-hidden">
+      <div class="audit-hero">
+        <h2>现状评审总结（基于当前源码 + DESIGN_LANGUAGE.md）</h2>
+        <p>现有实现已具备清晰的 L1/L2/L3 数据分层与密钥隔离机制，但在空间分配、信息优先级、大数据量管理及表单细节上存在 7 处显著痛点。重设计在不增加额外依赖、不改变核心数据契约的前提下，将视觉重心归还给高频的「模型管理」。</p>
+      </div>
+      <div class="audit-grid">
+        <article class="audit-card">
+          <div class="audit-card-head">
+            <span class="audit-card-title">1. API Key 输入框存在 CSS Padding 缺陷</span>
+            <span class="badge badge-danger">P0 · Bug</span>
+          </div>
+          <span class="audit-card-ref">controls.css:319 · connection-section.tsx:143</span>
+          <p><code>.quickforge-settings-inline-field .quickforge-settings-input</code> 写死了 <code>padding-left: 2.25rem</code>，而眼睛图标定位在右侧 <code>right: 0</code>。导致输入框左侧异常空出 2.25rem，右侧长密钥文本直接穿过眼睛图标被遮挡。</p>
+          <div class="audit-fix"><strong>重设计方案：</strong>修正为 <code>padding-left: 0.72rem; padding-right: 2.5rem</code>，右侧留足图标热区。</div>
+        </article>
+
+        <article class="audit-card">
+          <div class="audit-card-head">
+            <span class="audit-card-title">2. 盒套盒 + 58rem 窄宽导致三栏挤压与双层滚动</span>
+            <span class="badge badge-danger">P0 · 布局</span>
+          </div>
+          <span class="audit-card-ref">shell.css:6 · custom-providers.css:1-20</span>
+          <p>设置页已有 240px 侧栏，内部 <code>.quickforge-settings-stack</code> 又限宽 <code>58rem</code>（13px 根字号仅 754px），再切出 227px 灰底左栏后，右侧详情只剩 ~525px；且卡片写死 <code>height</code> 与双侧独立滚动，形成「外层滚 + 内层滚」的嵌套陷阱。</p>
+          <div class="audit-fix"><strong>重设计方案：</strong>放宽至 <code>72rem</code>（<code>stack-wide</code>），去掉外框厚重卡片和死高度，用 60% 统一竖线分隔 224px 精简左栏与宽右栏，由主内容区统一滚动。</div>
+        </article>
+
+        <article class="audit-card">
+          <div class="audit-card-head">
+            <span class="audit-card-title">3. 连接表单占据整屏，高频模型列表被挤到折叠线下方</span>
+            <span class="badge badge-warning">P1 · 信息层级</span>
+          </div>
+          <span class="audit-card-ref">connection-section.tsx:90-170</span>
+          <p>名称、Base URL、协议、API Key、提示文案、请求头全部单列纵向堆叠约 400px。日常回访用户 80% 是来切换/测试/添加模型，却每次都要翻越整屏低频连接表单。</p>
+          <div class="audit-fix"><strong>重设计方案：</strong>已配置好的提供商默认将连接区折叠为一行紧凑摘要条（~52px），点击「编辑连接」展开 2 列紧凑栅格；新建草稿或缺失密钥时自动展开。</div>
+        </article>
+
+        <article class="audit-card">
+          <div class="audit-card-head">
+            <span class="audit-card-title">4. 拉取多模型后无搜索、无筛选、无批量显隐</span>
+            <span class="badge badge-warning">P1 · 高频场景</span>
+          </div>
+          <span class="audit-card-ref">model-list-section.tsx:279-350</span>
+          <p>对接 LiteLLM / OpenRouter 点击「从服务器拉取」常一次导入 20~100 个模型。当前无搜索框、无已显示/已隐藏过滤、无批量开关，管理成本极高。</p>
+          <div class="audit-fix"><strong>重设计方案：</strong>模型区增加实时搜索 + 标准 Segmented（全部 / 已显示 / 已隐藏）+ 批量显示/隐藏操作。</div>
+        </article>
+
+        <article class="audit-card">
+          <div class="audit-card-head">
+            <span class="audit-card-title">5. 模型行点击直觉差、ID 易截断、测试报错隐藏过深</span>
+            <span class="badge badge-warning">P1 · 交互细节</span>
+          </div>
+          <span class="audit-card-ref">model-list-section.tsx:177-232</span>
+          <p>只能点左侧小箭头展开，点模型名无反应；525px 宽度下长 ID 被严重省略；测试失败原因仅放在 <code>✗</code> 的原生 <code>title</code> 中（移动端不可见）；编辑区原生 checkbox 与 Switch 割裂。</p>
+          <div class="audit-fix"><strong>重设计方案：</strong>整行主区可点展开；规格缩略为 <code>128K ctx · 16K out</code>；测试结果直接在行下展开轻反馈条（含耗时或错误原因）；编辑区统一用 Switch。</div>
+        </article>
+
+        <article class="audit-card">
+          <div class="audit-card-head">
+            <span class="audit-card-title">6. 清除密钥无确认且与「保存连接」保存时机割裂</span>
+            <span class="badge badge-warning">P1 · 容错性</span>
+          </div>
+          <span class="audit-card-ref">connection-section.tsx:131-141</span>
+          <p>「清除密钥」单击立即写库删除且无二次确认；草稿态下「从服务器拉取」按钮直接消失而非禁用提示；详情顶栏「更多」下拉菜单里只有「删除提供商」孤立一项。</p>
+          <div class="audit-fix"><strong>重设计方案：</strong>清除密钥采用行内二次确认态；草稿态保留拉取按钮并置灰提示「保存连接后可拉取」；「更多」菜单补齐「测试全部已显示模型 / 复制配置 / 删除」。</div>
+        </article>
+
+        <article class="audit-card">
+          <div class="audit-card-head">
+            <span class="audit-card-title">7. 左侧提供商列表视觉偏重，状态信噪比低</span>
+            <span class="badge badge-info">P2 · 视觉克制</span>
+          </div>
+          <span class="audit-card-ref">provider-list-pane.tsx:44-69</span>
+          <p>每行重复显示大圆角首字母方块头像 + 带 <code>https://</code> 的截断长 URL + 多个胶囊徽标，既占水平空间又显得偏重，反而看不出「已启用/总模型数」。</p>
+          <div class="audit-fix"><strong>重设计方案：</strong>改为轻盈状态点（绿/琥珀/蓝）+ 名称 + 右对齐 <code>3/5</code> 配比，副行展示剥离协议头的纯净域名与极简协议文字。</div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    // ================= 图标片段 =================
+    const IC = {
+      plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+      trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
+      chevRight: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+      chevLeft: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
+      zap: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+      download: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
+      eye: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+      eyeOff: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>',
+      copy: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+      sliders: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>',
+      search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+      more: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>',
+      checkCircle: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+      arrowRight: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
+      loader: '<svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+      x: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    };
+
+    const PRESETS = [
+      { key: 'openai', label: 'OpenAI', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', protocol: 'openai-completions', modelId: 'gpt-4o', vision: true },
+      { key: 'deepseek', label: 'DeepSeek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', protocol: 'openai-completions', modelId: 'deepseek-reasoner', vision: false },
+      { key: 'glm', label: '智谱 GLM', name: 'Zhipu GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', protocol: 'openai-completions', modelId: 'glm-4-plus', vision: false },
+      { key: 'ollama', label: '本地 Ollama', name: 'Ollama', baseUrl: 'http://localhost:11434/v1', protocol: 'openai-completions', modelId: 'qwen2.5-coder:32b', vision: false },
+      { key: 'litellm', label: 'LiteLLM 代理', name: 'LiteLLM', baseUrl: 'http://localhost:4000/v1', protocol: 'openai-completions', modelId: 'anthropic/claude-sonnet-4', vision: true },
+    ];
+
+    function initialProviders() {
+      return [
+        {
+          id: 'p-litellm',
+          name: 'LiteLLM 网关',
+          baseUrl: 'http://localhost:4000/v1',
+          protocol: 'openai-completions',
+          keyConfigured: true,
+          storedKey: 'sk-litellm-prod-8a2c91f0e3f9a',
+          headers: [{ key: 'X-Workspace', value: 'quickforge-dev' }],
+          models: [
+            { id: 'anthropic/claude-sonnet-4-20250514', ctx: 200000, maxOut: 16384, reasoning: true, vision: true, visible: true },
+            { id: 'openai/gpt-4.1', ctx: 1047576, maxOut: 32768, reasoning: false, vision: true, visible: true },
+            { id: 'google/gemini-2.5-pro', ctx: 1000000, maxOut: 65536, reasoning: true, vision: true, visible: true },
+            { id: 'deepseek/deepseek-r1-0528', ctx: 128000, maxOut: 16384, reasoning: true, vision: false, visible: false },
+            { id: 'qwen/qwen3-coder-plus', ctx: 256000, maxOut: 16384, reasoning: true, vision: false, visible: false },
+          ],
+        },
+        {
+          id: 'p-anthropic',
+          name: 'Anthropic 直连',
+          baseUrl: 'https://api.anthropic.com',
+          protocol: 'anthropic-messages',
+          keyConfigured: true,
+          storedKey: 'sk-ant-api03-9901b7e2c11d',
+          headers: [{ key: 'anthropic-beta', value: 'interleaved-thinking-2025-05-14' }],
+          models: [
+            { id: 'claude-sonnet-4-20250514', ctx: 200000, maxOut: 16384, reasoning: true, vision: true, visible: true },
+            { id: 'claude-3-5-haiku-latest', ctx: 200000, maxOut: 8192, reasoning: false, vision: true, visible: false },
+          ],
+        },
+        {
+          id: 'p-deepseek',
+          name: 'DeepSeek',
+          baseUrl: 'https://api.deepseek.com/v1',
+          protocol: 'openai-completions',
+          keyConfigured: false,
+          storedKey: '',
+          headers: [],
+          models: [
+            { id: 'deepseek-chat', ctx: 64000, maxOut: 8192, reasoning: false, vision: false, visible: true },
+            { id: 'deepseek-reasoner', ctx: 64000, maxOut: 8192, reasoning: true, vision: false, visible: true },
+          ],
+        },
+        {
+          id: 'p-ollama',
+          name: 'Ollama 本地',
+          baseUrl: 'http://127.0.0.1:11434/v1',
+          protocol: 'openai-completions',
+          keyConfigured: true,
+          storedKey: 'ollama',
+          headers: [],
+          models: [
+            { id: 'qwen2.5-coder:32b', ctx: 32768, maxOut: 8192, reasoning: false, vision: false, visible: true },
+          ],
+        },
+      ];
+    }
+
+    // ================= 应用状态 =================
+    const state = {
+      scenario: 'normal',
+      providers: initialProviders(),
+      draftProvider: null,
+      selectedId: 'p-litellm',
+      mobileDetailOpen: false,
+
+      // Popovers
+      addMenuOpen: false,
+      moreMenuOpen: false,
+
+      // 连接面板状态
+      connExpanded: false,
+      connDraft: null,
+      connKeyInput: '',
+      connKeyVisible: false,
+      connHeadersOpen: false,
+      confirmClearKey: false,
+
+      // 模型列表状态
+      modelSearch: '',
+      modelFilter: 'all', // all | visible | hidden
+      expandedModelId: null,
+      modelEditDraft: null,
+      newModelDraft: null,
+      discovering: false,
+      modelsNotice: '',
+      testStates: {}, // key: `${providerId}:${modelId}` -> { status: 'testing'|'ok'|'fail', msg, ms }
+    };
+
+    function getCurrentProvider() {
+      if (state.selectedId === 'draft') return state.draftProvider;
+      return state.providers.find(p => p.id === state.selectedId) || null;
+    }
+
+    function syncConnDraftFromCurrent(autoExpandIfNeeded = true) {
+      const p = getCurrentProvider();
+      if (!p) {
+        state.connDraft = null;
+        return;
+      }
+      state.connDraft = {
+        name: p.name,
+        baseUrl: p.baseUrl,
+        protocol: p.protocol,
+        headers: (p.headers || []).map(h => ({ ...h })),
+      };
+      state.connKeyInput = '';
+      state.connKeyVisible = false;
+      state.confirmClearKey = false;
+      state.connHeadersOpen = (p.headers && p.headers.length > 0);
+      if (autoExpandIfNeeded) {
+        state.connExpanded = (p.id === 'draft') || !p.keyConfigured;
+      }
+    }
+
+    function isConnDirty() {
+      const p = getCurrentProvider();
+      const d = state.connDraft;
+      if (!p || !d) return false;
+      if (state.connKeyInput.trim() !== '' && state.connKeyInput !== p.storedKey) return true;
+      if (p.name !== d.name || p.baseUrl !== d.baseUrl || p.protocol !== d.protocol) return true;
+      const h1 = p.headers || [];
+      const h2 = d.headers || [];
+      if (h1.length !== h2.length) return true;
+      return h1.some((h, i) => h.key !== h2[i].key || h.value !== h2[i].value);
+    }
+
+    function formatTokens(n) {
+      const num = Number(n) || 0;
+      if (num >= 1000000) return (num / 1000000).toFixed(num % 1000000 === 0 ? 0 : 1) + 'M';
+      if (num >= 1000) return Math.round(num / 1000) + 'K';
+      return String(num);
+    }
+
+    function stripProto(url) {
+      return (url || '').replace(/^https?:\/\//, '').replace(/\/$/, '') || '未填写地址';
+    }
+
+    function maskKey(k) {
+      if (!k) return '未配置';
+      if (k.length <= 8) return '••••••';
+      return k.slice(0, 5) + '••••' + k.slice(-4);
+    }
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    // ================= 顶部评审台切换 =================
+    function setView(v) {
+      document.getElementById('view-proto').classList.toggle('view-hidden', v !== 'proto');
+      document.getElementById('view-audit').classList.toggle('view-hidden', v !== 'audit');
+      document.getElementById('tab-proto').classList.toggle('active', v === 'proto');
+      document.getElementById('tab-audit').classList.toggle('active', v === 'audit');
+      document.getElementById('ctrl-scenario').classList.toggle('view-hidden', v !== 'proto');
+      document.getElementById('ctrl-viewport').classList.toggle('view-hidden', v !== 'proto');
+    }
+
+    function setTheme(mode) {
+      document.documentElement.classList.toggle('dark', mode === 'dark');
+      document.getElementById('theme-light').classList.toggle('active', mode === 'light');
+      document.getElementById('theme-dark').classList.toggle('active', mode === 'dark');
+    }
+
+    function setViewport(vp) {
+      document.getElementById('qf-window').classList.toggle('mobile-sim', vp === 'mobile');
+      document.querySelectorAll('#ctrl-viewport button').forEach(b => b.classList.toggle('active', b.dataset.vp === vp));
+      if (vp === 'mobile') state.mobileDetailOpen = false;
+      render();
+    }
+
+    function setScenario(sc) {
+      state.scenario = sc;
+      document.querySelectorAll('#ctrl-scenario button').forEach(b => b.classList.toggle('active', b.dataset.sc === sc));
+      state.addMenuOpen = false;
+      state.moreMenuOpen = false;
+      state.expandedModelId = null;
+      state.newModelDraft = null;
+      state.modelsNotice = '';
+      state.modelSearch = '';
+      state.modelFilter = 'all';
+      state.testStates = {};
+
+      if (sc === 'empty') {
+        state.providers = [];
+        state.draftProvider = null;
+        state.selectedId = null;
+      } else if (sc === 'draft') {
+        state.providers = initialProviders();
+        addPreset('openai', false);
+        return;
+      } else {
+        state.providers = initialProviders();
+        state.draftProvider = null;
+        state.selectedId = 'p-litellm';
+      }
+      syncConnDraftFromCurrent(true);
+      render();
+    }
+
+    // ================= 交互逻辑 =================
+    function selectProvider(id) {
+      state.selectedId = id;
+      state.mobileDetailOpen = true;
+      state.addMenuOpen = false;
+      state.moreMenuOpen = false;
+      state.expandedModelId = null;
+      state.newModelDraft = null;
+      state.modelsNotice = '';
+      state.modelSearch = '';
+      state.modelFilter = 'all';
+      syncConnDraftFromCurrent(true);
+      render();
+    }
+
+    function addPreset(key, toast = true) {
+      const preset = PRESETS.find(p => p.key === key);
+      state.draftProvider = preset
+        ? {
+            id: 'draft',
+            name: preset.name,
+            baseUrl: preset.baseUrl,
+            protocol: preset.protocol,
+            keyConfigured: false,
+            storedKey: '',
+            headers: [],
+            models: [{ id: preset.modelId, ctx: 128000, maxOut: 8192, reasoning: true, vision: preset.vision, visible: true }],
+          }
+        : {
+            id: 'draft',
+            name: '',
+            baseUrl: '',
+            protocol: 'openai-completions',
+            keyConfigured: false,
+            storedKey: '',
+            headers: [],
+            models: [],
+          };
+      state.selectedId = 'draft';
+      state.mobileDetailOpen = true;
+      state.addMenuOpen = false;
+      state.expandedModelId = null;
+      state.newModelDraft = null;
+      state.modelsNotice = '';
+      syncConnDraftFromCurrent(true);
+      if (toast) showToast(preset ? `已载入 ${preset.label} 预设草稿` : '已创建空白提供商草稿');
+      render();
+    }
+
+    function deleteProvider(id) {
+      state.moreMenuOpen = false;
+      if (id === 'draft') {
+        state.draftProvider = null;
+        state.selectedId = state.providers[0]?.id || null;
+        syncConnDraftFromCurrent(true);
+        showToast('已丢弃提供商草稿');
+        render();
+        return;
+      }
+      const target = state.providers.find(p => p.id === id);
+      state.providers = state.providers.filter(p => p.id !== id);
+      if (state.selectedId === id) {
+        state.selectedId = state.providers[0]?.id || null;
+        state.mobileDetailOpen = false;
+        syncConnDraftFromCurrent(true);
+      }
+      showToast(`已删除「${target?.name || '提供商'}」`);
+      render();
+    }
+
+    function saveConnection() {
+      const p = getCurrentProvider();
+      const d = state.connDraft;
+      if (!p || !d) return;
+      if (!d.name.trim() || !d.baseUrl.trim()) {
+        showToast('请先填写提供商名称和 Base URL');
+        return;
+      }
+      const cleanedHeaders = d.headers.filter(h => h.key.trim() && h.value.trim());
+      const newKey = state.connKeyInput.trim();
+
+      if (p.id === 'draft') {
+        const created = {
+          ...p,
+          id: 'p-' + Date.now(),
+          name: d.name.trim(),
+          baseUrl: d.baseUrl.trim().replace(/\/$/, ''),
+          protocol: d.protocol,
+          headers: cleanedHeaders,
+          storedKey: newKey,
+          keyConfigured: Boolean(newKey),
+        };
+        state.providers.unshift(created);
+        state.draftProvider = null;
+        state.selectedId = created.id;
+        syncConnDraftFromCurrent(false);
+        state.connExpanded = false;
+        showToast(`已保存提供商「${created.name}」`);
+      } else {
+        p.name = d.name.trim();
+        p.baseUrl = d.baseUrl.trim().replace(/\/$/, '');
+        p.protocol = d.protocol;
+        p.headers = cleanedHeaders;
+        if (newKey) {
+          p.storedKey = newKey;
+          p.keyConfigured = true;
+        }
+        syncConnDraftFromCurrent(false);
+        state.connExpanded = false;
+        showToast('连接配置已保存');
+      }
+      render();
+    }
+
+    function discardConnection() {
+      syncConnDraftFromCurrent(false);
+      showToast('已放弃未保存更改');
+      render();
+    }
+
+    function handleClearKey() {
+      const p = getCurrentProvider();
+      if (!p || p.id === 'draft') return;
+      if (!state.confirmClearKey) {
+        state.confirmClearKey = true;
+        render();
+        return;
+      }
+      p.storedKey = '';
+      p.keyConfigured = false;
+      state.connKeyInput = '';
+      state.connKeyVisible = false;
+      state.confirmClearKey = false;
+      showToast('已清除该提供商的 API Key');
+      render();
+    }
+
+    function toggleRevealKey() {
+      const p = getCurrentProvider();
+      if (!p) return;
+      if (state.connKeyVisible) {
+        state.connKeyVisible = false;
+      } else {
+        if (!state.connKeyInput && p.keyConfigured && p.storedKey) {
+          state.connKeyInput = p.storedKey;
+        }
+        state.connKeyVisible = true;
+      }
+      render();
+    }
+
+    function toggleModelVisible(modelId) {
+      const p = getCurrentProvider();
+      const m = p?.models.find(item => item.id === modelId);
+      if (!m) return;
+      m.visible = !m.visible;
+      render();
+    }
+
+    function batchSetVisible(flag) {
+      const p = getCurrentProvider();
+      if (!p) return;
+      const list = getFilteredModels(p);
+      list.forEach(m => { m.visible = flag; });
+      showToast(flag ? `已显示当前筛选的 ${list.length} 个模型` : `已隐藏当前筛选的 ${list.length} 个模型`);
+      render();
+    }
+
+    function toggleExpandModel(modelId) {
+      const p = getCurrentProvider();
+      if (!p) return;
+      if (state.expandedModelId === modelId) {
+        state.expandedModelId = null;
+        state.modelEditDraft = null;
+      } else {
+        const m = p.models.find(item => item.id === modelId);
+        if (!m) return;
+        state.expandedModelId = modelId;
+        state.modelEditDraft = { ...m };
+      }
+      render();
+    }
+
+    function saveEditedModel(oldId) {
+      const p = getCurrentProvider();
+      const d = state.modelEditDraft;
+      if (!p || !d) return;
+      const nextId = d.id.trim();
+      if (!nextId) { showToast('请填写模型 ID'); return; }
+      if (nextId !== oldId && p.models.some(m => m.id === nextId)) {
+        showToast('模型 ID 不能重复');
+        return;
+      }
+      const idx = p.models.findIndex(m => m.id === oldId);
+      if (idx >= 0) {
+        p.models[idx] = {
+          ...d,
+          id: nextId,
+          ctx: Number(d.ctx) || 128000,
+          maxOut: Number(d.maxOut) || 8192,
+        };
+      }
+      state.expandedModelId = null;
+      state.modelEditDraft = null;
+      showToast(`已保存模型 ${nextId}`);
+      render();
+    }
+
+    function openNewModel() {
+      state.newModelDraft = { id: '', ctx: 128000, maxOut: 16384, reasoning: true, vision: false, visible: true };
+      state.expandedModelId = null;
+      render();
+    }
+
+    function saveNewModel() {
+      const p = getCurrentProvider();
+      const d = state.newModelDraft;
+      if (!p || !d) return;
+      const id = d.id.trim();
+      if (!id) { showToast('请填写模型 ID'); return; }
+      if (p.models.some(m => m.id === id)) { showToast('模型 ID 不能重复'); return; }
+      p.models.unshift({
+        id,
+        ctx: Number(d.ctx) || 128000,
+        maxOut: Number(d.maxOut) || 8192,
+        reasoning: d.reasoning,
+        vision: d.vision,
+        visible: true,
+      });
+      state.newModelDraft = null;
+      showToast(`已添加模型 ${id}`);
+      render();
+    }
+
+    function removeModel(modelId) {
+      const p = getCurrentProvider();
+      if (!p) return;
+      p.models = p.models.filter(m => m.id !== modelId);
+      if (state.expandedModelId === modelId) {
+        state.expandedModelId = null;
+        state.modelEditDraft = null;
+      }
+      showToast(`已移除 ${modelId}`);
+      render();
+    }
+
+    function quickTestModel(modelId) {
+      const p = getCurrentProvider();
+      if (!p) return;
+      const key = `${p.id}:${modelId}`;
+      state.testStates[key] = { status: 'testing' };
+      render();
+      setTimeout(() => {
+        if (!p.keyConfigured && !p.baseUrl.includes('127.0.0.1') && !p.baseUrl.includes('localhost')) {
+          state.testStates[key] = {
+            status: 'fail',
+            msg: '401 Unauthorized · 当前提供商尚未配置 API Key，请在上方连接配置中补充密钥。',
+          };
+        } else {
+          const ms = 240 + Math.floor(Math.random() * 320);
+          state.testStates[key] = { status: 'ok', ms, msg: `连通正常 · 首字响应 ${ms}ms` };
+        }
+        render();
+      }, 650);
+    }
+
+    function testAllVisibleModels() {
+      state.moreMenuOpen = false;
+      const p = getCurrentProvider();
+      if (!p) return;
+      const visible = p.models.filter(m => m.visible);
+      if (visible.length === 0) {
+        showToast('当前没有已显示的模型');
+        return;
+      }
+      visible.forEach(m => quickTestModel(m.id));
+      showToast(`正在测试 ${visible.length} 个已显示模型…`);
+    }
+
+    function discoverModels() {
+      const p = getCurrentProvider();
+      if (!p || p.id === 'draft' || state.discovering) return;
+      state.discovering = true;
+      state.modelsNotice = '';
+      render();
+      setTimeout(() => {
+        state.discovering = false;
+        const candidates = [
+          { id: 'openai/o4-mini', ctx: 200000, maxOut: 100000, reasoning: true, vision: true, visible: false },
+          { id: 'anthropic/claude-opus-4-20250514', ctx: 200000, maxOut: 32768, reasoning: true, vision: true, visible: false },
+        ];
+        const added = candidates.filter(c => !p.models.some(m => m.id === c.id));
+        if (added.length > 0) {
+          p.models.push(...added);
+          state.modelsNotice = `已从服务器拉取 ${added.length} 个新模型（默认置为隐藏，可按需开启显示）。`;
+        } else {
+          state.modelsNotice = '服务器没有新的模型。';
+        }
+        render();
+      }, 700);
+    }
+
+    function getFilteredModels(p) {
+      const q = state.modelSearch.trim().toLowerCase();
+      return (p.models || []).filter(m => {
+        if (state.modelFilter === 'visible' && !m.visible) return false;
+        if (state.modelFilter === 'hidden' && m.visible) return false;
+        if (q && !m.id.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    // ================= 渲染主函数 =================
+    function render() {
+      const mount = document.getElementById('app-mount');
+      const rows = [
+        ...(state.draftProvider ? [{ p: state.draftProvider, isDraft: true }] : []),
+        ...state.providers.map(p => ({ p, isDraft: false })),
+      ];
+      const current = getCurrentProvider();
+      const isDraft = current?.id === 'draft';
+
+      const readyBannerHtml = state.scenario === 'ready' ? `
+        <div class="ready-banner" role="status">
+          <div class="ready-banner-copy">
+            <span class="ready-banner-icon">${IC.checkCircle}</span>
+            <div>
+              <div class="ready-banner-title">模型已就绪</div>
+              <div class="ready-banner-desc">已配置可用模型，现在可以返回工作区开始第一次对话。</div>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" type="button" onclick="showToast('返回工作区开始对话')">
+            开始对话 ${IC.arrowRight}
+          </button>
+        </div>
+      ` : '';
+
+      const addPopoverHtml = state.addMenuOpen ? `
+        <div class="popover-menu" role="menu">
+          <div class="popover-label">快速预设</div>
+          ${PRESETS.map(pr => `
+            <button class="popover-item" type="button" role="menuitem" onclick="addPreset('${pr.key}')">
+              <span class="popover-item-title">${esc(pr.label)}</span>
+              <span class="popover-item-sub">${esc(pr.baseUrl)}</span>
+            </button>
+          `).join('')}
+          <div class="popover-sep"></div>
+          <div class="popover-label">从零开始</div>
+          <button class="popover-item" type="button" role="menuitem" onclick="addPreset('custom')">
+            <span class="popover-item-title">手动配置</span>
+            <span class="popover-item-sub">自选协议，模型逐个添加</span>
+          </button>
+        </div>
+      ` : '';
+
+      const leftListHtml = rows.length === 0 ? `
+        <div class="empty-state" style="padding:1.75rem 0.5rem">
+          <div class="empty-state-desc">暂无提供商</div>
+        </div>
+      ` : rows.map(({ p, isDraft: rowDraft }) => {
+        const visibleCnt = (p.models || []).filter(m => m.visible).length;
+        const totalCnt = (p.models || []).length;
+        const dotClass = rowDraft ? 'draft' : (p.keyConfigured ? 'ok' : 'warn');
+        const dotTitle = rowDraft ? '未保存草稿' : (p.keyConfigured ? '已配置密钥' : '未配置密钥');
+        const protoShort = p.protocol === 'anthropic-messages' ? 'Anthropic' : 'OpenAI';
+        const active = current && current.id === p.id;
+        return `
+          <div class="provider-row${active ? ' active' : ''}">
+            <button class="provider-row-btn" type="button" onclick="selectProvider('${p.id}')">
+              <div class="provider-row-top">
+                <span class="status-dot ${dotClass}" title="${dotTitle}"></span>
+                <span class="provider-row-name">${esc(p.name.trim() || '新建提供商')}</span>
+                ${rowDraft
+                  ? '<span class="badge badge-info">草稿</span>'
+                  : `<span class="provider-row-ratio" title="${visibleCnt} / ${totalCnt} 个模型在选择器中可见">${visibleCnt}/${totalCnt}</span>`}
+              </div>
+              <div class="provider-row-sub">
+                <span class="provider-row-host">${esc(stripProto(p.baseUrl))}</span>
+                <span class="provider-row-proto">${protoShort}</span>
+              </div>
+            </button>
+            <button class="provider-row-del" type="button" title="删除提供商" onclick="event.stopPropagation(); deleteProvider('${p.id}')">
+              ${IC.trash}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      // 右侧空态
+      let rightDetailHtml = '';
+      if (!current) {
+        rightDetailHtml = `
+          <div class="providers-detail">
+            <div class="empty-state">
+              <div class="empty-state-title">还没有配置模型提供商</div>
+              <div class="empty-state-desc">从下方常用预设快速开始，或手动配置任意 OpenAI-Compatible / Anthropic 接口。</div>
+              <div class="preset-chips">
+                ${PRESETS.map(pr => `<button class="btn btn-secondary btn-sm" type="button" onclick="addPreset('${pr.key}')">${IC.plus} ${esc(pr.label)}</button>`).join('')}
+                <button class="btn btn-ghost btn-sm" type="button" onclick="addPreset('custom')">手动配置</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        const d = state.connDraft;
+        const dirty = isConnDirty();
+        const protoLabel = current.protocol === 'anthropic-messages'
+          ? 'Anthropic Messages'
+          : 'OpenAI Compatible';
+        const filteredModels = getFilteredModels(current);
+        const visibleCount = current.models.filter(m => m.visible).length;
+        const hiddenCount = current.models.length - visibleCount;
+
+        const moreMenuHtml = state.moreMenuOpen ? `
+          <div class="popover-menu menu-narrow" role="menu">
+            <button class="popover-item popover-item-row" type="button" onclick="testAllVisibleModels()" ${isDraft ? 'disabled' : ''}>
+              ${IC.zap} <span>测试已显示模型</span>
+            </button>
+            <button class="popover-item popover-item-row" type="button" onclick="state.moreMenuOpen=false; showToast('已复制提供商 Base URL'); render();">
+              ${IC.copy} <span>复制连接地址</span>
+            </button>
+            <div class="popover-sep"></div>
+            <button class="popover-item popover-item-row danger" type="button" onclick="deleteProvider('${current.id}')">
+              ${IC.trash} <span>${isDraft ? '丢弃草稿' : '删除提供商'}</span>
+            </button>
+          </div>
+        ` : '';
+
+        // 区块 1：连接配置
+        const connHtml = `
+          <section class="conn-panel${state.connExpanded ? ' expanded' : ''}${isDraft ? ' draft-mode' : ''}" aria-label="连接配置">
+            ${!isDraft ? `
+              <div class="conn-summary">
+                <div class="conn-summary-meta">
+                  <span class="conn-kv">
+                    <span class="conn-k">API Key</span>
+                    ${current.keyConfigured
+                      ? `<span class="conn-v mono">${esc(maskKey(current.storedKey))}</span><span class="badge badge-success">已配置</span>`
+                      : '<span class="badge badge-warning">未配置密钥</span>'}
+                  </span>
+                  <span class="conn-kv">
+                    <span class="conn-k">协议</span>
+                    <span class="conn-v">${protoLabel}</span>
+                  </span>
+                  ${current.headers.length > 0 ? `
+                    <span class="conn-kv">
+                      <span class="conn-k">请求头</span>
+                      <span class="badge badge-muted">${current.headers.length} 项</span>
+                    </span>
+                  ` : ''}
+                </div>
+                <button class="btn btn-ghost btn-sm" type="button" onclick="state.connExpanded = !state.connExpanded; render();">
+                  ${IC.sliders}
+                  <span>${state.connExpanded ? '收起连接' : '编辑连接'}</span>
+                </button>
+              </div>
+            ` : ''}
+
+            ${state.connExpanded ? `
+              <div class="conn-body">
+                <div class="conn-form-grid">
+                  <label class="field">
+                    <span class="field-label">提供商名称</span>
+                    <input class="input" value="${esc(d.name)}" placeholder="例如：LiteLLM"
+                      oninput="state.connDraft.name = this.value; updateDirtyUI()" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">
+                      <span class="field-label-left">
+                        API 格式
+                        <button class="info-tip" type="button" tabindex="0">?
+                          <span class="info-tip-pop">LiteLLM、OpenRouter 与绝大多数 /v1/chat/completions 服务请选择 OpenAI Compatible；仅直连 Anthropic 官方接口时选择 Anthropic Messages。</span>
+                        </button>
+                      </span>
+                    </span>
+                    <select class="select" onchange="state.connDraft.protocol = this.value; render();">
+                      <option value="openai-completions" ${d.protocol === 'openai-completions' ? 'selected' : ''}>OpenAI Compatible (/chat/completions)</option>
+                      <option value="anthropic-messages" ${d.protocol === 'anthropic-messages' ? 'selected' : ''}>Anthropic Messages (/v1/messages)</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Base URL</span>
+                    <input class="input mono" value="${esc(d.baseUrl)}"
+                      placeholder="${d.protocol === 'anthropic-messages' ? 'https://api.anthropic.com' : 'http://localhost:4000/v1'}"
+                      oninput="state.connDraft.baseUrl = this.value; updateDirtyUI()" />
+                  </label>
+                  <div class="field">
+                    <span class="field-label">
+                      <span class="field-label-left">
+                        API Key
+                        <span class="badge ${current.keyConfigured ? 'badge-success' : 'badge-warning'}">${current.keyConfigured ? '已配置' : '未配置'}</span>
+                      </span>
+                      ${current.keyConfigured && !isDraft ? `
+                        <button class="btn btn-danger-ghost btn-sm${state.confirmClearKey ? ' confirming' : ''}" style="height:1.55rem;padding:0 0.45rem;font-size:0.74rem" type="button" onclick="handleClearKey()">
+                          ${state.confirmClearKey ? '再次点击确认清除' : '清除密钥'}
+                        </button>
+                      ` : ''}
+                    </span>
+                    <div class="input-with-trail">
+                      <input class="input mono"
+                        type="${state.connKeyVisible ? 'text' : 'password'}"
+                        value="${esc(state.connKeyInput)}"
+                        placeholder="${current.keyConfigured ? '已保存，留空保留现有密钥或点右侧查看' : '输入 API Key（本地模型可留空）'}"
+                        oninput="state.connKeyInput = this.value; state.confirmClearKey = false; updateDirtyUI()" />
+                      <button class="input-trail-btn" type="button" title="${state.connKeyVisible ? '隐藏 API Key' : '查看 API Key'}" onclick="toggleRevealKey()">
+                        ${state.connKeyVisible ? IC.eyeOff : IC.eye}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <button class="headers-toggle" type="button" onclick="state.connHeadersOpen = !state.connHeadersOpen; render();">
+                    <span style="display:inline-flex;transform:${state.connHeadersOpen ? 'rotate(90deg)' : 'none'};transition:transform 120ms">${IC.chevRight}</span>
+                    <span>自定义请求头</span>
+                    <span class="badge badge-muted">${d.headers.length} 项</span>
+                  </button>
+                  ${state.connHeadersOpen ? `
+                    <div class="headers-box" style="margin-top:0.45rem">
+                      ${d.headers.map((h, idx) => `
+                        <div class="header-kv-row">
+                          <input class="input mono" placeholder="Header 名称" value="${esc(h.key)}"
+                            oninput="state.connDraft.headers[${idx}].key = this.value; updateDirtyUI()" />
+                          <input class="input mono" placeholder="值" value="${esc(h.value)}"
+                            oninput="state.connDraft.headers[${idx}].value = this.value; updateDirtyUI()" />
+                          <button class="icon-btn danger" type="button" title="移除请求头"
+                            onclick="state.connDraft.headers.splice(${idx}, 1); render();">
+                            ${IC.x}
+                          </button>
+                        </div>
+                      `).join('')}
+                      <div>
+                        <button class="btn btn-secondary btn-sm" type="button"
+                          onclick="state.connDraft.headers.push({ key: '', value: '' }); render();">
+                          ${IC.plus} 添加请求头
+                        </button>
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+
+                <div id="conn-dirty-slot">
+                  ${renderDirtyBar(dirty, isDraft)}
+                </div>
+              </div>
+            ` : ''}
+          </section>
+        `;
+
+        // 新建模型行内面板
+        const newModelHtml = state.newModelDraft ? `
+          <div class="model-edit">
+            <div style="font-size:0.84rem;font-weight:550">添加新模型</div>
+            <div class="model-edit-grid">
+              <label class="field">
+                <span class="field-label">模型 ID</span>
+                <input class="input mono" placeholder="例如：anthropic/claude-sonnet-4" value="${esc(state.newModelDraft.id)}"
+                  oninput="state.newModelDraft.id = this.value" />
+              </label>
+              <label class="field">
+                <span class="field-label">Context Window</span>
+                <input class="input mono" type="number" value="${state.newModelDraft.ctx}"
+                  oninput="state.newModelDraft.ctx = Number(this.value)" />
+              </label>
+              <label class="field">
+                <span class="field-label">Max Tokens</span>
+                <input class="input mono" type="number" value="${state.newModelDraft.maxOut}"
+                  oninput="state.newModelDraft.maxOut = Number(this.value)" />
+              </label>
+            </div>
+            <div class="model-edit-toggles">
+              <label class="toggle-pill">
+                <span class="switch"><input type="checkbox" ${state.newModelDraft.reasoning ? 'checked' : ''} onchange="state.newModelDraft.reasoning = this.checked" /><span class="switch-track"></span></span>
+                <span>推理 / 思考模型</span>
+              </label>
+              <label class="toggle-pill">
+                <span class="switch"><input type="checkbox" ${state.newModelDraft.vision ? 'checked' : ''} onchange="state.newModelDraft.vision = this.checked" /><span class="switch-track"></span></span>
+                <span>支持图片输入（视觉）</span>
+              </label>
+            </div>
+            <div class="model-edit-foot">
+              <span class="field-hint">新增模型默认在对话选择器中显示</span>
+              <div class="model-edit-foot-right">
+                <button class="btn btn-secondary btn-sm" type="button" onclick="state.newModelDraft = null; render();">取消</button>
+                <button class="btn btn-primary btn-sm" type="button" onclick="saveNewModel()">添加模型</button>
+              </div>
+            </div>
+          </div>
+        ` : '';
+
+        // 模型列表行
+        const modelsHtml = filteredModels.length === 0 ? `
+          <div class="empty-state" style="padding:2rem 1rem">
+            <div class="empty-state-desc">${current.models.length === 0 ? '尚未添加模型，可从服务器拉取或手动添加。' : '当前筛选条件下没有匹配的模型。'}</div>
+          </div>
+        ` : `
+          <div class="model-list">
+            ${filteredModels.map(m => {
+              const isOpen = state.expandedModelId === m.id;
+              const tState = state.testStates[`${current.id}:${m.id}`];
+              const ed = isOpen ? state.modelEditDraft : null;
+              return `
+                <div class="model-row${isOpen ? ' open' : ''}${!m.visible ? ' is-hidden' : ''}">
+                  <div class="model-row-main">
+                    <button class="model-row-trigger" type="button" aria-expanded="${isOpen}" onclick="toggleExpandModel('${esc(m.id)}')">
+                      <span class="model-chevron">${IC.chevRight}</span>
+                      <span class="model-row-id" title="${esc(m.id)}">${esc(m.id)}</span>
+                      <span class="model-caps">
+                        ${m.reasoning ? '<span class="badge badge-muted">推理</span>' : ''}
+                        ${m.vision ? '<span class="badge badge-muted">视觉</span>' : ''}
+                        ${!m.visible ? '<span class="badge badge-warning">已隐藏</span>' : ''}
+                      </span>
+                    </button>
+                    <span class="model-row-spec">${formatTokens(m.ctx)} ctx · ${formatTokens(m.maxOut)} out</span>
+                    <div class="model-row-actions">
+                      <button class="icon-btn" type="button" title="一键测试此模型连通性"
+                        ${tState?.status === 'testing' ? 'disabled' : ''}
+                        onclick="quickTestModel('${esc(m.id)}')">
+                        ${tState?.status === 'testing' ? IC.loader : IC.zap}
+                      </button>
+                      <label class="switch" title="${m.visible ? '在模型选择器中显示（点击隐藏）' : '已隐藏（点击在选择器中显示）'}">
+                        <input type="checkbox" ${m.visible ? 'checked' : ''} onchange="toggleModelVisible('${esc(m.id)}')" />
+                        <span class="switch-track"></span>
+                      </label>
+                      <button class="icon-btn danger model-row-del" type="button" title="删除模型" onclick="removeModel('${esc(m.id)}')">
+                        ${IC.trash}
+                      </button>
+                    </div>
+                  </div>
+
+                  ${tState && (tState.status === 'ok' || tState.status === 'fail') ? `
+                    <div class="model-test-banner ${tState.status}">
+                      <span>${tState.status === 'ok' ? '✓ ' : '✗ '}${esc(tState.msg)}</span>
+                      <div style="display:flex;align-items:center;gap:0.35rem;flex:none">
+                        ${tState.status === 'fail' && !state.connExpanded ? `
+                          <button class="btn btn-ghost btn-sm" style="height:1.6rem;font-size:0.75rem" type="button" onclick="state.connExpanded = true; render();">去配置连接</button>
+                        ` : ''}
+                        <button class="icon-btn" style="width:1.5rem;height:1.5rem" type="button" title="关闭提示"
+                          onclick="delete state.testStates['${current.id}:${esc(m.id)}']; render();">
+                          ${IC.x}
+                        </button>
+                      </div>
+                    </div>
+                  ` : ''}
+
+                  ${isOpen && ed ? `
+                    <div class="model-edit">
+                      <div class="model-edit-grid">
+                        <label class="field">
+                          <span class="field-label">模型 ID</span>
+                          <input class="input mono" value="${esc(ed.id)}" oninput="state.modelEditDraft.id = this.value" />
+                        </label>
+                        <label class="field">
+                          <span class="field-label">Context Window</span>
+                          <input class="input mono" type="number" value="${ed.ctx}" oninput="state.modelEditDraft.ctx = Number(this.value)" />
+                        </label>
+                        <label class="field">
+                          <span class="field-label">Max Tokens</span>
+                          <input class="input mono" type="number" value="${ed.maxOut}" oninput="state.modelEditDraft.maxOut = Number(this.value)" />
+                        </label>
+                      </div>
+                      <div class="model-edit-toggles">
+                        <label class="toggle-pill">
+                          <span class="switch"><input type="checkbox" ${ed.reasoning ? 'checked' : ''} onchange="state.modelEditDraft.reasoning = this.checked" /><span class="switch-track"></span></span>
+                          <span>推理 / 思考模型</span>
+                        </label>
+                        <label class="toggle-pill">
+                          <span class="switch"><input type="checkbox" ${ed.vision ? 'checked' : ''} onchange="state.modelEditDraft.vision = this.checked" /><span class="switch-track"></span></span>
+                          <span>图片输入 / 视觉模型</span>
+                          <button class="info-tip" type="button" tabindex="0">?
+                            <span class="info-tip-pop">仅在模型文档确认支持图片输入时开启。关闭后发送请求前会自动忽略附件图片，避免非视觉模型报错。</span>
+                          </button>
+                        </label>
+                      </div>
+                      <div class="model-edit-foot">
+                        <button class="btn btn-secondary btn-sm" type="button" onclick="quickTestModel('${esc(m.id)}')">${IC.zap} 测试此模型</button>
+                        <div class="model-edit-foot-right">
+                          <button class="btn btn-secondary btn-sm" type="button" onclick="state.expandedModelId = null; render();">取消</button>
+                          <button class="btn btn-primary btn-sm" type="button" onclick="saveEditedModel('${esc(m.id)}')">保存模型</button>
+                        </div>
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+
+        rightDetailHtml = `
+          <div class="providers-detail">
+            <!-- 详情头部 -->
+            <div class="detail-head">
+              <div class="detail-head-main">
+                <div class="detail-name-line">
+                  <button class="btn btn-secondary btn-sm mobile-back-btn" type="button" onclick="state.mobileDetailOpen = false; render();">
+                    ${IC.chevLeft} 列表
+                  </button>
+                  <h2 class="detail-name">${esc(current.name.trim() || '新建提供商')}</h2>
+                  ${isDraft ? '<span class="badge badge-info">草稿 · 未保存</span>' : ''}
+                  <span class="badge badge-muted">${current.protocol === 'anthropic-messages' ? 'Anthropic' : 'OpenAI'}</span>
+                </div>
+                <button class="detail-host-btn" type="button" title="点击复制 Base URL"
+                  onclick="showToast('已复制：' + '${esc(current.baseUrl || '')}')">
+                  <span class="detail-host-text">${esc(current.baseUrl || '请先填写 Base URL')}</span>
+                  ${current.baseUrl ? IC.copy : ''}
+                </button>
+              </div>
+              <div class="detail-head-actions">
+                <div class="popover-anchor">
+                  <button class="icon-btn" type="button" aria-label="更多操作" title="更多操作"
+                    onclick="event.stopPropagation(); state.moreMenuOpen = !state.moreMenuOpen; state.addMenuOpen = false; render();">
+                    ${IC.more}
+                  </button>
+                  ${moreMenuHtml}
+                </div>
+              </div>
+            </div>
+
+            <!-- 区块 1：连接配置 -->
+            ${connHtml}
+
+            <!-- 区块 2：模型主舞台 -->
+            <section class="models-section" aria-label="模型列表">
+              <div class="models-head">
+                <div class="models-head-left">
+                  <h3 class="models-title">模型</h3>
+                  <span class="models-subtitle">${visibleCount} / ${current.models.length} 在选择器中显示</span>
+                </div>
+                <div class="models-head-actions">
+                  <button class="btn btn-secondary btn-sm" type="button"
+                    ${isDraft || state.discovering ? 'disabled' : ''}
+                    title="${isDraft ? '请先保存连接配置，再从服务器拉取模型' : '从接口拉取可用模型'}"
+                    onclick="discoverModels()">
+                    ${state.discovering ? IC.loader : IC.download}
+                    <span>${state.discovering ? '拉取中…' : '从服务器拉取'}</span>
+                  </button>
+                  <button class="btn btn-primary btn-sm" type="button" onclick="openNewModel()">
+                    ${IC.plus} <span>添加模型</span>
+                  </button>
+                </div>
+              </div>
+
+              ${state.modelsNotice ? `
+                <div class="notice-bar" role="status">
+                  <span>${esc(state.modelsNotice)}</span>
+                  <button class="icon-btn" style="width:1.5rem;height:1.5rem" type="button" onclick="state.modelsNotice=''; render();">${IC.x}</button>
+                </div>
+              ` : ''}
+
+              ${newModelHtml}
+
+              ${current.models.length > 0 ? `
+                <div class="model-toolbar">
+                  <div class="model-toolbar-left">
+                    <div class="model-search-wrap">
+                      ${IC.search}
+                      <input id="model-search-input" class="model-search-input" type="text" placeholder="搜索模型 ID..."
+                        value="${esc(state.modelSearch)}"
+                        oninput="onModelSearchInput(this)" />
+                      ${state.modelSearch ? `<button class="model-search-clear" type="button" onclick="state.modelSearch=''; render(); document.getElementById('model-search-input')?.focus();">${IC.x}</button>` : ''}
+                    </div>
+                    <div class="seg" role="tablist" aria-label="筛选模型可见性">
+                      <button class="${state.modelFilter === 'all' ? 'active' : ''}" type="button" onclick="state.modelFilter='all'; render();">全部<span class="seg-count">${current.models.length}</span></button>
+                      <button class="${state.modelFilter === 'visible' ? 'active' : ''}" type="button" onclick="state.modelFilter='visible'; render();">已显示<span class="seg-count">${visibleCount}</span></button>
+                      <button class="${state.modelFilter === 'hidden' ? 'active' : ''}" type="button" onclick="state.modelFilter='hidden'; render();">已隐藏<span class="seg-count">${hiddenCount}</span></button>
+                    </div>
+                  </div>
+                  ${filteredModels.length > 1 ? `
+                    <div style="display:flex;gap:0.25rem">
+                      <button class="btn btn-ghost btn-sm" type="button" onclick="batchSetVisible(true)">全显</button>
+                      <button class="btn btn-ghost btn-sm" type="button" onclick="batchSetVisible(false)">全隐</button>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : ''}
+
+              ${modelsHtml}
+            </section>
+          </div>
+        `;
+      }
+
+      mount.innerHTML = `
+        ${readyBannerHtml}
+        <div class="providers-workspace${state.mobileDetailOpen ? ' mobile-detail-open' : ''}">
+          <nav class="providers-nav" aria-label="提供商列表">
+            <div class="providers-nav-head">
+              <div class="section-eyebrow">
+                <span>提供商</span>
+                <span class="section-eyebrow-count">${rows.length}</span>
+              </div>
+              <div class="popover-anchor">
+                <button class="btn btn-secondary btn-sm" type="button"
+                  onclick="event.stopPropagation(); state.addMenuOpen = !state.addMenuOpen; state.moreMenuOpen = false; render();">
+                  ${IC.plus} <span>添加</span>
+                </button>
+                ${addPopoverHtml}
+              </div>
+            </div>
+            <div class="provider-rows">${leftListHtml}</div>
+          </nav>
+          ${rightDetailHtml}
+        </div>
+      `;
+    }
+
+    function renderDirtyBar(dirty, isDraft) {
+      if (!dirty && !isDraft) return '';
+      return `
+        <div class="dirty-bar">
+          <span class="dirty-bar-text">
+            <span class="status-dot ${isDraft ? 'draft' : 'warn'}"></span>
+            <span>${isDraft ? '草稿尚未保存，保存后可拉取服务器模型' : '连接配置有未保存的更改'}</span>
+          </span>
+          <div class="dirty-bar-actions">
+            ${!isDraft ? '<button class="btn btn-secondary btn-sm" type="button" onclick="discardConnection()">放弃</button>' : ''}
+            <button class="btn btn-primary btn-sm" type="button" onclick="saveConnection()">保存连接</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function onModelSearchInput(inputEl) {
+      const pos = inputEl.selectionStart;
+      state.modelSearch = inputEl.value;
+      render();
+      const next = document.getElementById('model-search-input');
+      if (next) {
+        next.focus();
+        if (pos !== null) next.setSelectionRange(pos, pos);
+      }
+    }
+
+    function updateDirtyUI() {
+      const slot = document.getElementById('conn-dirty-slot');
+      const p = getCurrentProvider();
+      if (!slot || !p) return;
+      slot.innerHTML = renderDirtyBar(isConnDirty(), p.id === 'draft');
+    }
+
+    document.addEventListener('click', () => {
+      if (state.addMenuOpen || state.moreMenuOpen) {
+        state.addMenuOpen = false;
+        state.moreMenuOpen = false;
+        render();
+      }
+    });
+
+    // 初始化
+    syncConnDraftFromCurrent(true);
+    render();
+  </script>
+</body>
+</html>

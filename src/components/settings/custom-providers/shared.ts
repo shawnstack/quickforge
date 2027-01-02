@@ -1,6 +1,7 @@
 import type { Api, Model } from '@earendil-works/pi-ai'
 import type { CustomProvider, CustomProviderType } from '@/storage'
 import { DEFAULT_CONNECTION, normalizeModelForProvider } from '@/lib/pi-chat'
+import { t } from '@/lib/i18n'
 
 export type ProviderProtocol = Extract<CustomProviderType, 'openai-completions' | 'anthropic-messages'>
 export type AnyModel = Model<Api> & { quickforgeHidden?: boolean }
@@ -8,6 +9,20 @@ export type AnyModel = Model<Api> & { quickforgeHidden?: boolean }
 export type HeaderRow = { key: string; value: string }
 
 export type PresetKey = 'openai' | 'deepseek' | 'glm' | 'ollama' | 'litellm' | 'custom'
+export type QuickPresetKey = Exclude<PresetKey, 'custom'>
+
+export const PRESET_KEYS: QuickPresetKey[] = ['openai', 'deepseek', 'glm', 'ollama', 'litellm']
+
+export function presetLabel(key: QuickPresetKey): string {
+  const labels = {
+    openai: 'presetOpenai',
+    deepseek: 'presetDeepseek',
+    glm: 'presetGlm',
+    ollama: 'presetOllama',
+    litellm: 'presetLitellm',
+  } as const
+  return t(labels[key])
+}
 
 export const PRESET_PROVIDER_PREFIX = 'preset:'
 
@@ -214,4 +229,22 @@ export function hasSelectableSavedModels(providers: readonly CustomProvider[]): 
   return providers.some(
     (provider) => (provider.models ?? []).some((model) => (model as AnyModel).quickforgeHidden !== true),
   )
+}
+
+/** 格式化上下文/输出 token 数量，避免长数字挤压模型 ID 宽度。 */
+export function formatTokenCount(value?: number): string {
+  const num = Number(value) || 0
+  if (num >= 1_000_000) {
+    const millions = num / 1_000_000
+    return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`
+  }
+  if (num >= 1_000) {
+    return `${Math.round(num / 1_000)}K`
+  }
+  return String(num)
+}
+
+/** 剥离 URL 协议头与尾斜杠，用于左侧窄列表高信噪比展示。 */
+export function stripUrlProtocol(url?: string): string {
+  return (url ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
 }

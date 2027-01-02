@@ -63,8 +63,16 @@ export function useAgentSessionEvents(context: {
       const title = typeof event.title === 'string' ? event.title : t('scheduledTasks')
       const status = isBackgroundTaskStatus(event.status) ? event.status : 'idle'
       const message = typeof event.message === 'string' ? event.message : undefined
-      addToast({ sessionId: sessionId ?? '', title, status, message })
       const runId = typeof event.runId === 'string' ? event.runId : undefined
+      addToast({
+        sessionId: sessionId ?? '',
+        title,
+        status,
+        message,
+        source: t('scheduledTasks'),
+        fallbackStatusMessage: true,
+        dedupeKey: runId ? `scheduled:${runId}` : undefined,
+      })
       void showTaskSystemNotification({
         key: runId ? `scheduled:${runId}` : `scheduled:${sessionId ?? title}:${status}`,
         sessionId,
@@ -82,7 +90,15 @@ export function useAgentSessionEvents(context: {
       const title = typeof event.title === 'string' ? event.title : t('bots')
       const message = typeof event.message === 'string' ? event.message : undefined
       const reportKey = typeof event.reportKey === 'string' ? event.reportKey : `${sessionId ?? title}:${Date.now()}`
-      addToast({ sessionId: sessionId ?? '', title, status: 'idle', message })
+      addToast({
+        sessionId: sessionId ?? '',
+        title,
+        status: 'idle',
+        tone: 'info',
+        message,
+        source: t('bots'),
+        dedupeKey: `bot-heartbeat:${reportKey}`,
+      })
       void showTaskSystemNotification({
         key: `bot-heartbeat:${reportKey}`,
         sessionId,

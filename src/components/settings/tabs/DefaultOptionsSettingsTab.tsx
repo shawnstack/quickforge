@@ -289,7 +289,7 @@ export function DefaultOptionsSettingsTab({ active }: { active?: boolean } = {})
         onCommitGoalMaxIterations: sessionContext.commitGoalMaxIterations,
       })}
 
-      <div className="quickforge-settings-group">
+      <div className="quickforge-settings-group" data-mobile-hidden="true">
         <h3 className="quickforge-settings-group-title">{t('settingsSectionTerminal')}</h3>
         {terminalShellSettings()}
       </div>

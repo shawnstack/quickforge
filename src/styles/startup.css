@@ -223,7 +223,7 @@
 .quickforge-conversation-loading {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: 25;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -231,13 +231,17 @@
   overflow: hidden;
   background:
     radial-gradient(circle at 50% 44%, color-mix(in oklab, var(--muted) 32%, transparent) 0%, transparent 58%),
-    var(--background);
+    var(--quickforge-main-bg, var(--background));
   color: var(--foreground);
 }
 
 .quickforge-conversation-loading-exit {
   pointer-events: none;
   animation: quickforge-conversation-loading-exit 280ms ease-out both;
+}
+
+.quickforge-conversation-loading-exit > * {
+  animation: quickforge-conversation-loading-content-exit 90ms ease-out both;
 }
 
 .quickforge-conversation-loading ~ * .quickforge-turn-navigation,
@@ -324,6 +328,18 @@ body:has(.quickforge-conversation-loading) .quickforge-turn-navigation-tooltip {
   }
 }
 
+@keyframes quickforge-conversation-loading-content-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 @keyframes quickforge-conversation-loading-status {
   0%,
   100% {
@@ -377,6 +393,7 @@ body:has(.quickforge-conversation-loading) .quickforge-turn-navigation-tooltip {
 
 @media (prefers-reduced-motion: reduce) {
   .quickforge-conversation-loading-exit,
+  .quickforge-conversation-loading-exit > *,
   .quickforge-conversation-loading-status,
   .quickforge-conversation-loading-dots > span,
   .quickforge-conversation-loading-runner,

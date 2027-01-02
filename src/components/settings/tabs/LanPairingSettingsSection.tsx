@@ -211,7 +211,7 @@ export function LanPairingSettingsSection({ fallbackLanUrls }: { fallbackLanUrls
           </div>
           <div className="quickforge-settings-row-control">
             <input
-              className="quickforge-settings-input w-48"
+              className="quickforge-settings-input w-full md:w-48"
               type="text"
               maxLength={64}
               value={deviceNameValue}

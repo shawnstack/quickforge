@@ -5,7 +5,7 @@ import { showConfirm } from '@/components/ui/confirm-dialog'
 import { InfoTip } from '@/components/ui/info-tip'
 import { useLanPairingStore } from '@/stores/lan-pairing-store'
 import { LanPairingSettingsSection } from './LanPairingSettingsSection'
-import { SettingsSwitch } from './shared'
+import { SettingsSelect, SettingsSwitch } from './shared'
 
 function generateLanPassword() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*'
@@ -308,18 +308,18 @@ export function LanAccessSettingsTab({ active }: { active?: boolean } = {}) {
                 <InfoTip label={t('lanAccessSessionTtlDescription')} />
               </div>
             </div>
-            <div className="quickforge-settings-row-control">
-              <select
-                className="quickforge-settings-select"
+            <div className="quickforge-settings-row-control quickforge-settings-row-control-compact">
+              <SettingsSelect
                 value={String(sessionTtlHours)}
-                aria-label={t('lanAccessSessionTtl')}
-                onChange={(event) => setSessionTtlHours(Number(event.currentTarget.value) || 12)}
-              >
-                <option value="1">1 {t('hour')}</option>
-                <option value="12">12 {t('hours')}</option>
-                <option value="24">24 {t('hours')}</option>
-                <option value="168">7 {t('days')}</option>
-              </select>
+                label={t('lanAccessSessionTtl')}
+                options={[
+                  { value: '1', label: `1 ${t('hour')}` },
+                  { value: '12', label: `12 ${t('hours')}` },
+                  { value: '24', label: `24 ${t('hours')}` },
+                  { value: '168', label: `7 ${t('days')}` },
+                ]}
+                onChange={(value) => setSessionTtlHours(Number(value) || 12)}
+              />
             </div>
           </div>
 

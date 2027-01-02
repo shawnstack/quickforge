@@ -21,6 +21,7 @@
 @import "./chat/message-edit.css";
 @import "./chat/code-blocks.css";
 @import "./ui/info-tip.css";
+@import "./ui/toast.css";
 @import "./markdown.css";
 
 @import "./chat/markdown-content.css";

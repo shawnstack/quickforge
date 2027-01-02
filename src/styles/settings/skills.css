@@ -1130,64 +1130,6 @@
   font-size: 0.65625rem;
 }
 
-.quickforge-skills-toast {
-  position: fixed;
-  bottom: 1.25rem;
-  left: 50%;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  border-radius: 0.625rem;
-  background: #1f2430;
-  color: #f8fafc;
-  padding: 0.5625rem 0.75rem 0.5625rem 0.875rem;
-  font-size: 0.75rem;
-  white-space: nowrap;
-  box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.55);
-  animation: quickforge-skills-toast-in var(--quickforge-dur-base) var(--quickforge-ease-out) both;
-}
-
-.dark .quickforge-skills-toast {
-  background: oklch(0.97 0 0);
-  color: oklch(0.205 0 0);
-}
-
-@keyframes quickforge-skills-toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
-
-.quickforge-skills-toast-action {
-  border: 0;
-  background: transparent;
-  color: #93c5fd;
-  padding: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.quickforge-skills-toast-action:focus-visible {
-  outline: 2px solid #93c5fd;
-  outline-offset: 2px;
-}
-
-.dark .quickforge-skills-toast-action {
-  color: #1d4ed8;
-}
-
-.dark .quickforge-skills-toast-action:focus-visible {
-  outline-color: #1d4ed8;
-}
-
 .quickforge-skills-alert {
   display: flex;
   align-items: center;
@@ -1271,11 +1213,5 @@
 
   .quickforge-skills-segmented button {
     flex: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .quickforge-skills-toast {
-    animation: none;
   }
 }

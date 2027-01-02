@@ -109,6 +109,7 @@ async function requestLease(
       },
       body: options.method === 'POST' ? JSON.stringify({ clientId, takeover: options.takeover === true }) : undefined,
       cache: 'no-store',
+      ...(options.method === 'DELETE' ? { keepalive: true } : {}),
     })
     const payload = await response.json().catch(() => null) as
       | { lease?: { clientId?: string; expiresAt?: string } | null }

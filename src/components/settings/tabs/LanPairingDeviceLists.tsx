@@ -26,7 +26,7 @@ function formatDate(value?: string | null) {
 }
 
 const deviceRowClass =
-  'flex items-center justify-between gap-3 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3 transition-colors duration-(--quickforge-dur-fast) last:border-b-0 hover:bg-accent/50'
+  'quickforge-lan-device-row flex items-center justify-between gap-3 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3 transition-colors duration-(--quickforge-dur-fast) last:border-b-0 hover:bg-accent/50'
 
 const subtleIconBtnClass =
   'inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-(--quickforge-dur-fast) hover:bg-muted hover:text-foreground disabled:opacity-45'
@@ -217,7 +217,7 @@ export function LanPairingDeviceLists({
 
   return (
     <section className="quickforge-settings-section" aria-label={t('lanPairingGroupTitle')}>
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-4 py-2.5">
+      <div className="quickforge-lan-tabs-bar flex flex-wrap items-center justify-between gap-2.5 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-4 py-2.5">
         <div className="quickforge-settings-segmented" role="tablist" aria-label={t('lanPairingGroupTitle')}>
           <button
             type="button"
@@ -342,7 +342,7 @@ export function LanPairingDeviceLists({
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="quickforge-lan-device-actions flex shrink-0 items-center gap-1.5">
                     {isEditing ? (
                       <AliasEditActions
                         busy={busy}
@@ -446,7 +446,7 @@ export function LanPairingDeviceLists({
                       </div>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="quickforge-lan-device-actions flex shrink-0 items-center gap-1.5">
                     {isEditing ? (
                       <AliasEditActions
                         busy={busy}

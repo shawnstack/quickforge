@@ -30,7 +30,7 @@ vi.mock('@/components/ui/confirm-dialog', () => ({
 import { CustomProvidersSettingsTab } from '../../src/components/settings/tabs/CustomProvidersSettingsTab'
 import { ConnectionSection } from '../../src/components/settings/custom-providers/connection-section'
 import { SettingsSelect } from '../../src/components/settings/SettingsSelect'
-import { ModelListSection, ModelRow, type ModelTestOutcome } from '../../src/components/settings/custom-providers/model-list-section'
+import { ModelListSection } from '../../src/components/settings/custom-providers/model-list-section'
 import type { AnyModel } from '../../src/components/settings/custom-providers/shared'
 import { ProviderListPane } from '../../src/components/settings/custom-providers/provider-list-pane'
 
@@ -322,12 +322,25 @@ describe('custom providers layered settings tab', () => {
     let tree = await loadTab({ customProvider: 'DeepSeek' })
     await (findByType(tree, ProviderListPane).props.onDelete as (provider: unknown) => Promise<void>)(fixture())
     await flush()
-
     expect(confirmDialog.confirm).toHaveBeenCalledOnce()
     expect(storage.customProviders.delete).toHaveBeenCalledWith('p1')
     expect(storage.providerKeys.delete).toHaveBeenCalledWith('DeepSeek')
     tree = renderTab({ customProvider: 'DeepSeek' })
     expect(findByType(tree, ProviderListPane).props.selectedId).toBeNull()
+  })
+
+  it('batch-updates model visibility atomically in CustomProvidersSettingsTab', async () => {
+    storage.customProviders.getAll.mockResolvedValue([fixture()])
+    storage.providerKeys.get.mockResolvedValue('sk-live')
+    stubFetch()
+    const tree = await loadTab({ customProvider: 'DeepSeek' })
+    const batchFn = findByType(tree, ModelListSection).props.onBatchSetVisible as (indices: number[], visible: boolean) => void
+    batchFn([0, 1], false)
+    await flush()
+
+    expect(storage.customProviders.set).toHaveBeenCalledTimes(1)
+    const saved = storage.customProviders.set.mock.calls[0][0]
+    expect(saved.models.map((m: AnyModel) => m.quickforgeHidden)).toEqual([true, true])
   })
 })
 
@@ -341,9 +354,36 @@ describe('custom providers connection section (child render)', () => {
     onSaveKey: vi.fn(async () => true),
   })
 
-  it('reveals the stored key on demand without marking the connection dirty', async () => {
+  function expandConnection(props: ReturnType<typeof sectionProps>) {
+    let tree = renderChild(() => ConnectionSection(props))
+    const toggle = tree.find((node) => node.type === 'button' && text(node).includes('en:editConnection'))
+    if (toggle) {
+      click(toggle)
+      tree = renderChild(() => ConnectionSection(props))
+    }
+    return tree
+  }
+
+  it('starts collapsed as a summary when configured, and expands on toggle or expandSignal', () => {
     const props = sectionProps()
     let tree = renderChild(() => ConnectionSection(props))
+    expect(tree.some((node) => node.type === 'input' && node.props.name === 'qf-provider-api-key')).toBe(false)
+    expect(text(tree)).toContain('en:keyConfigured')
+    expect(text(tree)).toContain('en:editConnection')
+
+    tree = renderChild(() => ConnectionSection({ ...props, expandSignal: 1 }))
+    expect(tree.some((node) => node.type === 'input' && node.props.name === 'qf-provider-api-key')).toBe(true)
+  })
+
+  it('auto-expands when key is not configured', () => {
+    const props = { ...sectionProps(), keyConfigured: false }
+    const tree = renderChild(() => ConnectionSection(props))
+    expect(tree.some((node) => node.type === 'input' && node.props.name === 'qf-provider-api-key')).toBe(true)
+  })
+
+  it('reveals the stored key on demand without marking the connection dirty', async () => {
+    const props = sectionProps()
+    let tree = expandConnection(props)
     const eye = () => tree.find((node) => node.type === 'button' && node.props['aria-label'] === 'en:showApiKey')!
 
     let keyInput = tree.find((node) => node.type === 'input' && node.props.name === 'qf-provider-api-key')!
@@ -366,9 +406,9 @@ describe('custom providers connection section (child render)', () => {
     expect(props.onRevealKey).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps password managers away and saves the typed key with the connection', () => {
+  it('keeps password managers away, requires inline confirmation to clear key, and saves typed key', () => {
     const props = sectionProps()
-    let tree = renderChild(() => ConnectionSection(props))
+    let tree = expandConnection(props)
     const formatSelect = findByType(tree, SettingsSelect)
     expect(formatSelect.props.value).toBe('openai-completions')
     expect(formatSelect.props.options).toEqual([
@@ -381,7 +421,14 @@ describe('custom providers connection section (child render)', () => {
     expect(keyInput.props.autoComplete).toBe('new-password')
     expect(keyInput.props.type).toBe('password')
 
+    // 首次点击进入行内确认态，不立即清除
     click(tree.find((node) => node.type === 'button' && text(node) === 'en:clearKey')!)
+    expect(props.onSaveKey).not.toHaveBeenCalled()
+    tree = renderChild(() => ConnectionSection(props))
+    expect(text(tree)).toContain('en:confirmClearKey')
+
+    // 再次点击才执行清除
+    click(tree.find((node) => node.type === 'button' && text(node) === 'en:confirmClearKey')!)
     expect(props.onSaveKey).toHaveBeenCalledWith('')
 
     change(keyInput, 'sk-new')
@@ -394,7 +441,7 @@ describe('custom providers connection section (child render)', () => {
 
   it('tracks connection edits as dirty and saves the whole connection draft', async () => {
     const props = sectionProps()
-    let tree = renderChild(() => ConnectionSection(props))
+    let tree = expandConnection(props)
     expect(text(tree)).not.toContain('en:connectionDirty')
 
     change(tree.find((node) => node.type === 'input' && node.props.value === 'DeepSeek')!, 'DeepSeek 2')
@@ -420,37 +467,6 @@ describe('custom providers connection section (child render)', () => {
     expect(text(tree)).toContain('en:keyNotConfigured')
     expect(text(tree)).toContain('en:saveConnection')
     expect(text(tree)).not.toContain('en:discard')
-  })
-})
-
-describe('custom providers model row (child render)', () => {
-  const rowProps = () => ({
-    model: baseModel('deepseek-chat') as unknown as AnyModel,
-    index: 0,
-    canDelete: true,
-    onSave: vi.fn(async () => true),
-    onRemove: vi.fn(),
-    onToggleVisible: vi.fn(),
-    onTest: vi.fn(async () => ({ ok: true })),
-    onQuickTest: vi.fn(async () => ({ ok: true }) as ModelTestOutcome),
-  })
-
-  it('runs a one-click connectivity test from the row icon and shows the outcome', async () => {
-    const props = rowProps()
-    props.onQuickTest.mockResolvedValueOnce({ ok: false, error: 'ECONNREFUSED' })
-    let tree = renderChild(() => ModelRow(props))
-    click(tree.find((node) => node.type === 'button' && node.props['aria-label'] === 'en:testThisModel')!)
-    expect(props.onQuickTest).toHaveBeenCalledWith(0)
-    await flush()
-    tree = renderChild(() => ModelRow(props))
-    expect(tree.find((node) => node.props?.title === 'ECONNREFUSED')).toBeTruthy()
-
-    props.onQuickTest.mockResolvedValueOnce({ ok: true })
-    tree = renderChild(() => ModelRow(props))
-    click(tree.find((node) => node.type === 'button' && node.props['aria-label'] === 'en:testThisModel')!)
-    await flush()
-    tree = renderChild(() => ModelRow(props))
-    expect(tree.find((node) => node.props?.title === 'en:connectionOk')).toBeTruthy()
   })
 })
 

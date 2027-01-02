@@ -230,7 +230,7 @@
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 767px) {
   .quickforge-screensaver {
     padding: 0.625rem;
   }

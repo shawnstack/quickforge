@@ -176,7 +176,7 @@ describe('mobile composer queue controls', () => {
     expect(controller.getState().items).toMatchObject([{ text: 'draft' }])
   })
 
-  it('houses model selector, permissions, and full-access warning dot in the mobile + sheet', () => {
+  it('houses model selector and permissions in the mobile + sheet without a warning dot on the + trigger', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
       cb(0)
@@ -190,7 +190,7 @@ describe('mobile composer queue controls', () => {
       return createElement(
         'div',
         null,
-        createElement(ComposerPlusTrigger, { controller: plus, showAccessWarning: true }),
+        createElement(ComposerPlusTrigger, { controller: plus }),
         createElement(ComposerPlusPopover, {
           controller: plus,
           attachmentsEnabled: true,
@@ -208,7 +208,7 @@ describe('mobile composer queue controls', () => {
     }
     act(() => root.render(createElement(Harness)))
     const trigger = panel.querySelector<HTMLButtonElement>('.quickforge-plus-inline')!
-    expect(trigger.querySelector('.quickforge-plus-warn-dot')).not.toBeNull()
+    expect(trigger.querySelector('.quickforge-plus-warn-dot')).toBeNull()
 
     // Mobile "+" trigger opens on click (not pointerdown) so lifting the finger cannot click-through onto the bottom permissions row.
     act(() => { trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })

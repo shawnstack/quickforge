@@ -67,6 +67,7 @@ import { persistSession, flushSessionPersist } from './agent-persistence.mjs'
 import { afterGoalRunPersisted } from './agent-run-events.mjs'
 import { pendingApprovals } from './approval-store.mjs'
 import { abortRunningCommand } from './tools/index.mjs'
+import { withSessionOperation } from './session-operation-lock.mjs'
 import { logger } from './utils/logger.mjs'
 
 const ABORT_IDLE_WAIT_TIMEOUT_MS = 3000
@@ -94,6 +95,10 @@ function prepareHeartbeatMessage(session, message) {
  * Returns immediately; events are streamed via the event bus.
  */
 export async function runPrompt(sessionId, message, selectedCapabilities = [], promptCommand = null, transientContextPrompt = null, modelAccessContext = null, contextReferences = undefined) {
+  return withSessionOperation(sessionId, 'prompt', () => runPromptLocked(sessionId, message, selectedCapabilities, promptCommand, transientContextPrompt, modelAccessContext, contextReferences))
+}
+
+async function runPromptLocked(sessionId, message, selectedCapabilities = [], promptCommand = null, transientContextPrompt = null, modelAccessContext = null, contextReferences = undefined) {
   interruptReflectionForSession(sessionId)
   let session = await syncSessionFromStorage(sessionId)
   if (!session) {
@@ -309,41 +314,44 @@ function normalizeRetryAppendMessage(message) {
  *  - 空闲分支会往消息数组里插摘要并持久化，那是真正的写，必须继续受租约约束。
  * 回调而非直接判定，是因为租约身份来自请求头（浏览器窗口），只有路由层看得见。
  */
-export async function requestSessionCompaction(sessionId, options = {}) {
-  let session = agentSessions.get(sessionId)
-  if (!session) session = await restoreAgent(sessionId)
-  if (!session) {
-    throw Object.assign(new Error('Session not found'), { statusCode: 404, errorCode: 'SESSION_NOT_FOUND' })
-  }
-
-  const assertWriteAccess = typeof options.assertWriteAccess === 'function' ? options.assertWriteAccess : null
+function scheduleDeferredCompaction(sessionId, session, options, assertWriteAccess) {
   const usageBefore = getSessionContextUsage(session)
-  const running = Boolean(session.agent.state.isStreaming || session.abortPending)
-  if (running) {
-    if (!options.selfRequest) assertWriteAccess?.()
-    requestForceCompaction(session, { reason: options.reason || 'agent_request' })
-    return {
-      sessionId,
-      scheduled: true,
-      compacted: false,
-      reason: 'deferred_to_next_model_request',
-      usageBefore,
-    }
-  }
+  if (!options.selfRequest) assertWriteAccess?.()
+  requestForceCompaction(session, { reason: options.reason || 'agent_request' })
+  return { sessionId, scheduled: true, compacted: false, reason: 'deferred_to_next_model_request', usageBefore }
+}
 
-  assertWriteAccess?.()
-  await ensureFullyMaterialized(session)
-  const result = await compactSessionNow(session, { usage: usageBefore })
-  return { sessionId, scheduled: false, usageBefore, ...result }
+export async function requestSessionCompaction(sessionId, options = {}) {
+  const assertWriteAccess = typeof options.assertWriteAccess === 'function' ? options.assertWriteAccess : null
+  const resident = agentSessions.get(sessionId)
+  if (resident && (resident.agent.state.isStreaming || resident.abortPending)) {
+    return scheduleDeferredCompaction(sessionId, resident, options, assertWriteAccess)
+  }
+  return withSessionOperation(sessionId, 'compact', async () => {
+    const session = agentSessions.get(sessionId) ?? await restoreAgent(sessionId)
+    if (!session) throw Object.assign(new Error('Session not found'), { statusCode: 404, errorCode: 'SESSION_NOT_FOUND' })
+    if (session.agent.state.isStreaming || session.abortPending) {
+      return scheduleDeferredCompaction(sessionId, session, options, assertWriteAccess)
+    }
+    const usageBefore = getSessionContextUsage(session)
+    assertWriteAccess?.()
+    await ensureFullyMaterialized(session)
+    const result = await compactSessionNow(session, { usage: usageBefore })
+    return { sessionId, scheduled: false, usageBefore, ...result }
+  })
 }
 
 export async function continueSession(sessionId, modelAccessContext = null, appendMessage = null, options = {}) {
+  return withSessionOperation(sessionId, 'continue', () => continueSessionLocked(sessionId, modelAccessContext, appendMessage, options))
+}
+
+async function continueSessionLocked(sessionId, modelAccessContext = null, appendMessage = null, options = {}) {
   let session = agentSessions.get(sessionId)
   if (!session) session = await restoreAgent(sessionId)
   if (!session) {
     throw Object.assign(new Error('Session not found'), { statusCode: 404 })
   }
-  if (session.agent.state.isStreaming) {
+  if (session.agent.state.isStreaming || session.abortPending || session.goalRunSettling) {
     throw Object.assign(new Error('Generation is still running. Stop it or wait until it finishes.'), {
       statusCode: 409,
       errorCode: 'GENERATION_ALREADY_RUNNING',
@@ -429,10 +437,13 @@ export async function continueSession(sessionId, modelAccessContext = null, appe
 
   beginSessionTurn(sessionId)
 
-  session.agent.continue().catch((err) => {
+  const continuePromise = session.agent.continue()
+  session.activePromptPromise = continuePromise
+  continuePromise.catch((err) => {
     logger.error(`Agent continue error for session ${sessionId}:`, err, { sessionId })
     emitSessionEvent(session, { type: 'error', error: err.message || 'Unknown error' })
   }).finally(() => {
+    if (session.activePromptPromise === continuePromise) session.activePromptPromise = null
     clearSessionTurn(sessionId)
     session.activeCommandName = null
     session.activeCommandPermissions = null

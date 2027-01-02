@@ -3,14 +3,19 @@ import type { SessionLeaseSnapshot } from '@/lib/session-lease-client'
 import type { AgentLike, AgentWithCapabilityPrompt } from './types'
 
 /**
- * 订阅并启用会话写租约，暴露观察者/降级状态与接管回调。
+ * 订阅会话写租约状态，暴露观察者/降级状态与接管回调。
+ *
+ * 多窗口并发保护由服务端按操作同步互斥锁兜底，打开会话不再主动抢占排他租约，
+ * 避免空闲窗口或未关闭标签页把其他窗口锁成只读；仅当外部/旧版客户端显式持有租约时，
+ * 仍通过订阅感知并展示接管入口。
  */
 export function useSessionLease(
   agent: AgentLike | null,
   readOnly: boolean,
   sideChatMode: boolean,
 ) {
-  const leaseSupported = typeof (agent as { enableSessionLease?: unknown } | null)?.enableSessionLease === 'function'
+  const leaseSupported = !readOnly && !sideChatMode
+    && typeof (agent as { enableSessionLease?: unknown } | null)?.enableSessionLease === 'function'
   const agentWithLease = agent as unknown as { subscribeSessionLease?: (listener: () => void) => () => void } | null
   const sessionLease = useSyncExternalStore(
     useCallback((listener: () => void) => agentWithLease?.subscribeSessionLease?.(listener) ?? (() => {}), [agentWithLease]),
@@ -19,11 +24,6 @@ export function useSessionLease(
   )
   const leaseObserver = leaseSupported && sessionLease !== undefined && sessionLease.isOwner === false
   const leaseDegraded = leaseSupported && sessionLease?.degraded === true
-
-  useEffect(() => {
-    if (!leaseSupported || readOnly || sideChatMode) return
-    ;(agent as unknown as { enableSessionLease: () => void }).enableSessionLease()
-  }, [agent, leaseSupported, readOnly, sideChatMode])
 
   const takeOverLease = useCallback(async (): Promise<boolean> => {
     const withLease = agent as unknown as { takeOverSessionLease?: () => Promise<boolean> }

@@ -2,6 +2,7 @@ import { agentSessions } from './agent-session-store.mjs'
 import { getPendingApprovalForSession } from './approval-store.mjs'
 import { getPendingAskForSession } from './ask-store.mjs'
 import { messageLogVersion } from './message-log.mjs'
+import { getActiveSessionOperation } from './session-operation-lock.mjs'
 
 // Inject projections to avoid a runtime dependency back to the manager facade.
 export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecutions, runtimePendingToolCalls, getSessionContextUsage, listBackgroundCommands = () => [], getWriteLease = () => null }) {
@@ -60,6 +61,8 @@ export function createSessionQueries({ sessionGoal, messagesWithRuntimeToolExecu
   // Unlike the UI status snapshot, abortPending must remain busy until the
   // underlying stream/tools actually stop. Used by file rollback under its lock.
   function isSessionFileRollbackBusy(sessionId) {
+    const activeOp = getActiveSessionOperation(sessionId)
+    if (activeOp && activeOp !== 'rollback-turn') return true
     const session = agentSessions.get(sessionId)
     return Boolean(session && (
       session.agent?.state?.isStreaming || session.abortPending ||

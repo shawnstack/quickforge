@@ -337,7 +337,7 @@ export function AppearanceSettingsTab() {
         </div>
       </div>
 
-      <div className="quickforge-settings-group">
+      <div className="quickforge-settings-group" data-mobile-hidden="true">
         <div className="quickforge-appearance-group-head">
           <h3 className="quickforge-settings-group-title">{t('contentWidth')}</h3>
           <span className="quickforge-appearance-group-description">{t('contentWidthDescription')}</span>

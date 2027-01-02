@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { CustomProvider } from '@/storage'
+import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
+import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { t } from '@/lib/i18n'
-import { PROVIDER_PRESETS, protocolShortLabel, type PresetKey } from './shared'
+import {
+  PRESET_KEYS,
+  PROVIDER_PRESETS,
+  presetLabel,
+  protocolShortLabel,
+  stripUrlProtocol,
+  type AnyModel,
+  type PresetKey,
+} from './shared'
 
 export type ProviderListPaneProps = {
   providers: CustomProvider[]
@@ -15,19 +25,8 @@ export type ProviderListPaneProps = {
   onDelete: (provider: CustomProvider) => void
 }
 
-const PRESET_KEYS: Exclude<PresetKey, 'custom'>[] = ['openai', 'deepseek', 'glm', 'ollama', 'litellm']
-
-const presetLabel = (key: Exclude<PresetKey, 'custom'>) => {
-  const labels = { openai: 'presetOpenai', deepseek: 'presetDeepseek', glm: 'presetGlm', ollama: 'presetOllama', litellm: 'presetLitellm' } as const
-  return t(labels[key])
-}
-
 function providerDisplayName(provider: CustomProvider) {
   return provider.name.trim() || t('newProviderFallback')
-}
-
-function providerInitial(provider: CustomProvider) {
-  return providerDisplayName(provider).charAt(0).toUpperCase() || 'M'
 }
 
 function ProviderRow(props: {
@@ -40,21 +39,48 @@ function ProviderRow(props: {
 }) {
   const { provider, isDraft, selected, keyConfigured, onSelect, onDelete } = props
   const models = provider.models ?? []
+  const visibleCount = models.filter((model) => (model as AnyModel).quickforgeHidden !== true).length
+  const dotClass = isDraft
+    ? 'quickforge-providers-dot-draft'
+    : keyConfigured
+      ? 'quickforge-providers-dot-ok'
+      : 'quickforge-providers-dot-warn'
+  const dotLabel = isDraft
+    ? t('providerDraftBadge')
+    : keyConfigured
+      ? t('keyConfigured')
+      : t('keyNotConfigured')
+  const hostText = stripUrlProtocol(provider.baseUrl) || '—'
+
   return (
     <div className={`quickforge-providers-row${selected ? ' quickforge-providers-row-active' : ''}`}>
-      <button type="button" className="quickforge-providers-row-main" onClick={onSelect} aria-current={selected ? 'true' : undefined}>
-        <span className="quickforge-settings-avatar" aria-hidden="true">{providerInitial(provider)}</span>
-        <span className="quickforge-providers-row-copy">
-          <span className="quickforge-providers-row-name">
-            {providerDisplayName(provider)}
-            {isDraft ? <span className="quickforge-settings-badge quickforge-settings-badge-info">{t('providerDraftBadge')}</span> : null}
-          </span>
-          <span className="quickforge-providers-row-url">{provider.baseUrl}</span>
-          <span className="quickforge-settings-meta quickforge-providers-row-meta">
-            <span className="quickforge-settings-badge quickforge-settings-badge-muted">{protocolShortLabel(provider)}</span>
-            {keyConfigured ? null : <span className="quickforge-settings-badge quickforge-settings-badge-warning">{t('keyNotConfigured')}</span>}
-            <span className="quickforge-providers-row-count">{t('modelsCount', { count: models.length })}</span>
-          </span>
+      <button
+        type="button"
+        className="quickforge-providers-row-main"
+        onClick={onSelect}
+        aria-current={selected ? 'true' : undefined}
+      >
+        <span className="quickforge-providers-row-top">
+          <span
+            className={`quickforge-providers-dot ${dotClass}`}
+            title={dotLabel}
+            aria-label={dotLabel}
+          />
+          <span className="quickforge-providers-row-name">{providerDisplayName(provider)}</span>
+          {isDraft
+            ? <span className="quickforge-settings-badge quickforge-settings-badge-info">{t('providerDraftBadge')}</span>
+            : (
+              <span
+                className="quickforge-providers-row-ratio"
+                title={t('modelsVisibleCount', { visible: visibleCount, count: models.length })}
+              >
+                {visibleCount}/{models.length}
+              </span>
+            )}
+        </span>
+        <span className="quickforge-providers-row-sub">
+          <span className="quickforge-providers-row-url">{hostText}</span>
+          <span className="quickforge-providers-row-proto">{protocolShortLabel(provider)}</span>
         </span>
       </button>
       <button
@@ -62,7 +88,10 @@ function ProviderRow(props: {
         type="button"
         title={t('delete')}
         aria-label={t('confirmDeleteProvider', { name: providerDisplayName(provider) })}
-        onClick={onDelete}
+        onClick={(event) => {
+          event.stopPropagation()
+          onDelete()
+        }}
       >
         <Trash2 className="size-3.5" aria-hidden="true" />
       </button>
@@ -74,9 +103,10 @@ export function ProviderListPane(props: ProviderListPaneProps) {
   const { providers, draftProvider, selectedId, keyConfigured, loading, onSelect, onAddPreset, onDelete } = props
   const [addOpen, setAddOpen] = useState(false)
   const addAnchorRef = useRef<HTMLDivElement>(null)
+  const isMobileViewport = useMobileViewport()
 
   useEffect(() => {
-    if (!addOpen || typeof document === 'undefined') return
+    if (!addOpen || isMobileViewport || typeof document === 'undefined') return
     const onDocClick = (event: MouseEvent) => {
       if (!addAnchorRef.current?.contains(event.target as Node)) {
         setAddOpen(false)
@@ -84,7 +114,7 @@ export function ProviderListPane(props: ProviderListPaneProps) {
     }
     document.addEventListener('click', onDocClick)
     return () => document.removeEventListener('click', onDocClick)
-  }, [addOpen])
+  }, [addOpen, isMobileViewport])
 
   const pickPreset = (key: PresetKey) => {
     setAddOpen(false)
@@ -99,7 +129,7 @@ export function ProviderListPane(props: ProviderListPaneProps) {
   ]
 
   return (
-    <div className="quickforge-providers-list" aria-label={t('customModelsTitle')}>
+    <nav className="quickforge-providers-list" aria-label={t('customModelsTitle')}>
       <div className="quickforge-providers-list-head">
         <div className="quickforge-providers-list-title">
           {t('providersListTitle')}
@@ -117,22 +147,65 @@ export function ProviderListPane(props: ProviderListPaneProps) {
             {t('addProvider')}
           </button>
           {addOpen
-            ? (
-              <div className="quickforge-providers-popover" role="menu" aria-label={t('addProvider')}>
-                <div className="quickforge-providers-popover-label">{t('presetGroupQuick')}</div>
-                {PRESET_KEYS.map((key) => (
-                  <button key={key} type="button" role="menuitem" className="quickforge-providers-popover-item" onClick={() => pickPreset(key)}>
-                    <span className="quickforge-providers-popover-item-title">{presetLabel(key)}</span>
-                    <span className="quickforge-providers-popover-item-sub">{PROVIDER_PRESETS[key].baseUrl}</span>
+            ? isMobileViewport
+              ? (
+                <MobileBottomSheet open title={t('addProvider')} ariaLabel={t('addProvider')} onClose={() => setAddOpen(false)}>
+                  <div className="flex flex-col gap-1.5 py-1" role="menu" aria-label={t('addProvider')}>
+                    <div className="quickforge-providers-popover-label">{t('presetGroupQuick')}</div>
+                    {PRESET_KEYS.map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        role="menuitem"
+                        className="quickforge-mobile-sheet-action flex min-h-12 w-full flex-col items-start justify-center gap-0.5 px-3.5 py-2 text-left"
+                        onClick={() => pickPreset(key)}
+                      >
+                        <span className="text-sm font-medium text-foreground">{presetLabel(key)}</span>
+                        <span className="w-full truncate font-mono text-xs text-muted-foreground">{PROVIDER_PRESETS[key].baseUrl}</span>
+                      </button>
+                    ))}
+                    <div className="quickforge-mobile-sheet-sep" />
+                    <div className="quickforge-providers-popover-label">{t('presetGroupCustom')}</div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="quickforge-mobile-sheet-action flex min-h-12 w-full flex-col items-start justify-center gap-0.5 px-3.5 py-2 text-left"
+                      onClick={() => pickPreset('custom')}
+                    >
+                      <span className="text-sm font-medium text-foreground">{t('presetManual')}</span>
+                      <span className="w-full truncate text-xs text-muted-foreground">{t('presetManualSub')}</span>
+                    </button>
+                  </div>
+                </MobileBottomSheet>
+              )
+              : (
+                <div className="quickforge-providers-popover" role="menu" aria-label={t('addProvider')}>
+                  <div className="quickforge-providers-popover-label">{t('presetGroupQuick')}</div>
+                  {PRESET_KEYS.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="menuitem"
+                      className="quickforge-providers-popover-item"
+                      onClick={() => pickPreset(key)}
+                    >
+                      <span className="quickforge-providers-popover-item-title">{presetLabel(key)}</span>
+                      <span className="quickforge-providers-popover-item-sub">{PROVIDER_PRESETS[key].baseUrl}</span>
+                    </button>
+                  ))}
+                  <div className="quickforge-providers-popover-sep" />
+                  <div className="quickforge-providers-popover-label">{t('presetGroupCustom')}</div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="quickforge-providers-popover-item"
+                    onClick={() => pickPreset('custom')}
+                  >
+                    <span className="quickforge-providers-popover-item-title">{t('presetManual')}</span>
+                    <span className="quickforge-providers-popover-item-sub">{t('presetManualSub')}</span>
                   </button>
-                ))}
-                <div className="quickforge-providers-popover-label">{t('presetGroupCustom')}</div>
-                <button type="button" role="menuitem" className="quickforge-providers-popover-item" onClick={() => pickPreset('custom')}>
-                  <span className="quickforge-providers-popover-item-title">{t('presetManual')}</span>
-                  <span className="quickforge-providers-popover-item-sub">{t('presetManualSub')}</span>
-                </button>
-              </div>
-            )
+                </div>
+              )
             : null}
         </div>
       </div>
@@ -153,6 +226,6 @@ export function ProviderListPane(props: ProviderListPaneProps) {
               />
             ))}
       </div>
-    </div>
+    </nav>
   )
 }

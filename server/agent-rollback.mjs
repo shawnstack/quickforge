@@ -14,6 +14,7 @@ import { getSessionState } from './agent-manager.mjs'
 import { ensureFullyMaterialized } from './agent-session-lifecycle.mjs'
 import { inlineCardItemId, sessionScopeTarget } from './inline-cards/parser.mjs'
 import { deleteInlineCardsByItemIds } from './inline-cards/repository.mjs'
+import { withSessionOperation } from './session-operation-lock.mjs'
 import { logger } from './utils/logger.mjs'
 
 function collectAssistantInlineCardItemIds(messages, startIndex) {
@@ -60,12 +61,16 @@ export function rollbackStartIndexFromMessage(messages, messageIndex) {
 }
 
 export async function rollbackSessionMessages(sessionId, rollbackMessageIndex) {
+  return withSessionOperation(sessionId, 'rollback', () => rollbackSessionMessagesLocked(sessionId, rollbackMessageIndex))
+}
+
+async function rollbackSessionMessagesLocked(sessionId, rollbackMessageIndex) {
   let session = agentSessions.get(sessionId)
   if (!session) session = await restoreAgent(sessionId)
   if (!session) {
     throw Object.assign(new Error('Session not found'), { statusCode: 404 })
   }
-  if (session.agent.state.isStreaming) {
+  if (session.agent.state.isStreaming || session.abortPending || session.goalRunSettling) {
     throw Object.assign(new Error('Generation is still running. Stop it or wait until it finishes before rolling back.'), {
       statusCode: 409,
       errorCode: 'GENERATION_STILL_RUNNING_BEFORE_ROLLBACK',

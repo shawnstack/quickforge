@@ -31,6 +31,7 @@ import {
   configureTranscriptMaterializer,
 } from './agent-persistence.mjs'
 import { clearSessionLease } from './agent-session-lease.mjs'
+import { withSessionOperation } from './session-operation-lock.mjs'
 import { stopBackgroundCommandTasksForSession } from './tools/index.mjs'
 import { MEMORY_NOTE_TOOL_NAMES } from './tools/definitions.mjs'
 import {
@@ -452,73 +453,89 @@ export function markWorktreeSessionsMissing(worktreePath) {
  * main workspace so the user can continue working seamlessly.
  */
 export async function detachSessionWorktree(sessionId) {
-  let session = agentSessions.get(sessionId)
-  if (!session) session = await restoreAgent(sessionId)
-  if (!session) {
-    throw Object.assign(new Error('Session not found'), { statusCode: 404 })
-  }
-  if (!session.projectId) {
-    throw Object.assign(new Error('Session is not bound to a project'), { statusCode: 400 })
-  }
+  return withSessionOperation(sessionId, 'worktree', async () => {
+    let session = agentSessions.get(sessionId)
+    if (!session) session = await restoreAgent(sessionId)
+    if (!session) {
+      throw Object.assign(new Error('Session not found'), { statusCode: 404 })
+    }
+    if (session.agent.state.isStreaming || session.abortPending || session.goalRunSettling) {
+      throw Object.assign(new Error('Generation is still running. Stop it or wait until it finishes.'), {
+        statusCode: 409,
+        errorCode: 'GENERATION_ALREADY_RUNNING',
+      })
+    }
+    if (!session.projectId) {
+      throw Object.assign(new Error('Session is not bound to a project'), { statusCode: 400 })
+    }
 
-  const baseContext = await projectContextFromId(session.projectId)
-  session.worktree = null
-  session.projectContext = baseContext
-  if (session.managedSystemPrompt !== false) {
-    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(
-      session.projectId,
-      session.agentProfile,
-      session.source,
-      session.projectContext,
-      null,
-    )
-  }
-  await rebuildSessionTools(session)
-  await persistSession(session)
-  emitSessionEvent(session, { type: 'worktree_updated', worktree: null })
-  return { ok: true, worktree: null }
+    const baseContext = await projectContextFromId(session.projectId)
+    session.worktree = null
+    session.projectContext = baseContext
+    if (session.managedSystemPrompt !== false) {
+      session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(
+        session.projectId,
+        session.agentProfile,
+        session.source,
+        session.projectContext,
+        null,
+      )
+    }
+    await rebuildSessionTools(session)
+    await persistSession(session)
+    emitSessionEvent(session, { type: 'worktree_updated', worktree: null })
+    return { ok: true, worktree: null }
+  })
 }
 
 /**
  * Recreate a missing worktree for a session using its original branch/baseBranch.
  */
 export async function recreateSessionWorktree(sessionId, options = {}) {
-  let session = agentSessions.get(sessionId)
-  if (!session) session = await restoreAgent(sessionId)
-  if (!session) {
-    throw Object.assign(new Error('Session not found'), { statusCode: 404 })
-  }
-  if (!session.projectId) {
-    throw Object.assign(new Error('Session is not bound to a project'), { statusCode: 400 })
-  }
+  return withSessionOperation(sessionId, 'worktree', async () => {
+    let session = agentSessions.get(sessionId)
+    if (!session) session = await restoreAgent(sessionId)
+    if (!session) {
+      throw Object.assign(new Error('Session not found'), { statusCode: 404 })
+    }
+    if (session.agent.state.isStreaming || session.abortPending || session.goalRunSettling) {
+      throw Object.assign(new Error('Generation is still running. Stop it or wait until it finishes.'), {
+        statusCode: 409,
+        errorCode: 'GENERATION_ALREADY_RUNNING',
+      })
+    }
+    if (!session.projectId) {
+      throw Object.assign(new Error('Session is not bound to a project'), { statusCode: 400 })
+    }
 
-  const baseContext = await projectContextFromId(session.projectId)
-  const previous = session.worktree
-  const created = await createGitWorktree(baseContext.project, {
-    branch: typeof options.branch === 'string' && options.branch.trim() ? options.branch.trim() : previous?.branch,
-    baseBranch: typeof options.baseBranch === 'string' && options.baseBranch.trim() ? options.baseBranch.trim() : previous?.baseBranch,
+    const baseContext = await projectContextFromId(session.projectId)
+    const previous = session.worktree
+    const created = await createGitWorktree(baseContext.project, {
+      branch: typeof options.branch === 'string' && options.branch.trim() ? options.branch.trim() : previous?.branch,
+      baseBranch: typeof options.baseBranch === 'string' && options.baseBranch.trim() ? options.baseBranch.trim() : previous?.baseBranch,
+    })
+    const nextWorktree = {
+      path: created.path,
+      branch: created.branch,
+      baseBranch: created.baseBranch,
+      managed: created.managed,
+      createdAt: created.createdAt,
+      status: 'active',
+    }
+    session.worktree = nextWorktree
+    session.projectContext = applyWorktreeToProjectContext(baseContext, nextWorktree)
+    if (session.managedSystemPrompt !== false) {
+      session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(
+        session.projectId,
+        session.agentProfile,
+        session.source,
+        session.projectContext,
+        nextWorktree,
+      )
+    }
+    await rebuildSessionTools(session)
+    await persistSession(session)
+    emitSessionEvent(session, { type: 'worktree_updated', worktree: nextWorktree })
+    return { ok: true, worktree: nextWorktree, bootstrap: created.bootstrap }
   })
-  const nextWorktree = {
-    path: created.path,
-    branch: created.branch,
-    baseBranch: created.baseBranch,
-    managed: created.managed,
-    createdAt: created.createdAt,
-    status: 'active',
-  }
-  session.worktree = nextWorktree
-  session.projectContext = applyWorktreeToProjectContext(baseContext, nextWorktree)
-  if (session.managedSystemPrompt !== false) {
-    session.agent.state.systemPrompt = await resolvedSessionSystemPrompt(
-      session.projectId,
-      session.agentProfile,
-      session.source,
-      session.projectContext,
-      nextWorktree,
-    )
-  }
-  await rebuildSessionTools(session)
-  await persistSession(session)
-  emitSessionEvent(session, { type: 'worktree_updated', worktree: nextWorktree })
-  return { ok: true, worktree: nextWorktree, bootstrap: created.bootstrap }
 }

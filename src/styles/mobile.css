@@ -307,7 +307,7 @@ html.dark {
   }
 
   .quickforge-mobile-main-shell .qf-chat-panel,
-  .quickforge-mobile-main-shell > section > div {
+  .quickforge-mobile-main-shell > section > div:not(.quickforge-conversation-loading) {
     background: transparent !important;
   }
 
@@ -341,11 +341,19 @@ html.dark {
     inset: -13px;
   }
 
+  .quickforge-mobile-settings-header-title {
+    display: flex;
+    justify-content: center;
+  }
+
   .quickforge-mobile-settings-title-pill {
     pointer-events: auto;
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
     max-width: 100%;
-    min-height: 44px;
+    height: 40px;
+    min-height: 40px;
     padding: 0 1rem;
     border: 1px solid var(--qf-glass-border);
     border-bottom-color: var(--qf-glass-hairline);
@@ -355,6 +363,20 @@ html.dark {
     -webkit-backdrop-filter: blur(22px) saturate(185%);
     box-shadow: var(--qf-glass-shadow-sm);
     color: var(--foreground);
+  }
+
+  .quickforge-mobile-settings-title-pill > div {
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 19px;
+  }
+
+  .quickforge-settings-content-scroll {
+    padding: 0.5rem 0.875rem calc(5.5rem + var(--qf-safe-bottom)) !important;
+  }
+
+  [data-mobile-hidden="true"] {
+    display: none !important;
   }
 
   .quickforge-mobile-safe-header > .quickforge-mobile-glass-btn,
@@ -1142,11 +1164,11 @@ html.dark {
   }
 
   .quickforge-settings-mobile-list {
-    padding: 0.75rem 0.75rem max(1.5rem, var(--qf-safe-bottom));
+    padding: 0.5rem 0.875rem calc(2rem + var(--qf-safe-bottom));
   }
 
   .quickforge-settings-mobile-list-card {
-    border: 1px solid var(--qf-glass-border) !important;
+    border: 1px solid color-mix(in oklab, var(--foreground) 9%, var(--qf-glass-border)) !important;
     border-radius: 1.25rem !important;
     background: var(--qf-glass-bg-strong) !important;
     backdrop-filter: blur(22px) saturate(185%);
@@ -1155,11 +1177,20 @@ html.dark {
   }
 
   .quickforge-settings-mobile-list-item {
+    min-height: 54px;
+    padding: 0 0.95rem;
     border-bottom-color: var(--qf-glass-hairline) !important;
   }
 
+  .quickforge-settings-mobile-list-label {
+    font-size: 15px;
+    font-weight: 520;
+  }
+
   .quickforge-settings-mobile-list-icon {
-    border-radius: 0.75rem !important;
+    width: 34px;
+    height: 34px;
+    border-radius: 0.7rem !important;
     background: var(--qf-glass-well-bg) !important;
     color: var(--foreground) !important;
   }
@@ -1167,7 +1198,7 @@ html.dark {
   .quickforge-mobile-back-to-top {
     width: 44px;
     height: 44px;
-    border: 1px solid var(--qf-glass-border) !important;
+    border: 1px solid color-mix(in oklab, var(--foreground) 10%, var(--qf-glass-border)) !important;
     border-radius: 9999px !important;
     background: var(--qf-glass-bg-strong) !important;
     backdrop-filter: blur(20px) saturate(185%);
@@ -1177,8 +1208,8 @@ html.dark {
 
   .quickforge-settings-section,
   .quickforge-settings-card {
-    border-color: var(--qf-glass-border);
-    border-radius: 1.25rem;
+    border-color: color-mix(in oklab, var(--foreground) 9%, var(--qf-glass-border));
+    border-radius: 1.15rem;
     background: var(--qf-glass-bg-strong);
     backdrop-filter: blur(22px) saturate(180%);
     -webkit-backdrop-filter: blur(22px) saturate(180%);
@@ -1226,9 +1257,212 @@ html.dark {
     max-width: 100%;
   }
 
-  .quickforge-settings-row {
+  /* Keep lightweight settings rows (switch, short readonly value, compact select, single number)
+     on a single horizontal line instead of stacking them vertically on mobile. */
+  .quickforge-settings-row:has(> .quickforge-settings-row-control > .quickforge-settings-switch:only-child),
+  .quickforge-settings-row:has(> .quickforge-settings-readonly-value:not(.quickforge-settings-row-control-wide)),
+  .quickforge-settings-row:has(> .quickforge-settings-row-control-compact),
+  .quickforge-settings-row:has(> .quickforge-settings-row-control > .quickforge-settings-number-input:only-child) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 52px;
+    padding: 0.7rem 0.95rem;
+  }
+
+  .quickforge-settings-row:has(> .quickforge-settings-row-control > .quickforge-settings-switch:only-child) > .quickforge-settings-row-control,
+  .quickforge-settings-row:has(> .quickforge-settings-readonly-value:not(.quickforge-settings-row-control-wide)) > .quickforge-settings-readonly-value,
+  .quickforge-settings-row:has(> .quickforge-settings-row-control-compact) > .quickforge-settings-row-control-compact,
+  .quickforge-settings-row:has(> .quickforge-settings-row-control > .quickforge-settings-number-input:only-child) > .quickforge-settings-row-control {
+    width: auto;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
+
+  .quickforge-settings-row:has(> .quickforge-settings-readonly-value:not(.quickforge-settings-row-control-wide)) > .quickforge-settings-readonly-value {
+    max-width: 56%;
+    text-align: right;
+    font-size: 13.5px;
+    color: var(--muted-foreground);
+  }
+
+  .quickforge-settings-row:has(> .quickforge-settings-row-control-compact) > .quickforge-settings-row-control-compact {
+    min-width: 7.5rem !important;
+    max-width: 11rem;
+  }
+
+  .quickforge-settings-row:has(> .quickforge-settings-row-control > .quickforge-settings-number-input:only-child) .quickforge-settings-number-input {
+    width: 5.25rem;
+    text-align: center;
+  }
+
+  .quickforge-settings-group-title {
+    margin-left: 0.45rem;
+    font-size: 12.5px;
+  }
+
+  .quickforge-settings-row-title {
+    font-size: 14.5px;
+    line-height: 1.35;
+  }
+
+  .quickforge-settings-row-description {
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .quickforge-settings-row-title .quickforge-info-tip-trigger {
+    opacity: 0.52;
+  }
+
+  .quickforge-settings-input,
+  .quickforge-settings-select,
+  .quickforge-settings-textarea,
+  .quickforge-settings-select-search-input,
+  .quickforge-providers-model-search-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .quickforge-settings-select-trigger-label {
+    font-size: 14px;
+  }
+
+  .quickforge-settings-button {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
+    border-radius: 0.75rem;
+  }
+
+  .quickforge-settings-button-compact {
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 13px;
+  }
+
+  .quickforge-settings-icon-action {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 0.625rem;
+  }
+
+  .quickforge-settings-icon-action::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+  }
+
+  .quickforge-settings-switch {
+    width: 48px;
+    height: 28px;
+  }
+
+  .quickforge-settings-switch span::after {
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+  }
+
+  .quickforge-settings-switch input:checked + span::after {
+    transform: translateX(20px);
+  }
+
+  .quickforge-settings-segmented {
+    padding: 3px;
+    border-radius: 0.75rem;
+  }
+
+  .quickforge-settings-segmented-option {
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 13px;
+    line-height: 1.25;
+  }
+
+  .quickforge-settings-segmented-wrap {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .quickforge-settings-select-sheet-list {
+    display: flex;
     flex-direction: column;
-    align-items: stretch;
+    gap: 0.25rem;
+  }
+
+  .quickforge-settings-select-sheet-option {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.9rem;
+    color: var(--foreground);
+    font-size: 15px;
+    text-align: left;
+    transition: background-color var(--quickforge-dur-fast, 120ms) ease;
+  }
+
+  .quickforge-settings-select-sheet-option:active:not(:disabled) {
+    background: var(--qf-glass-well-bg);
+  }
+
+  .quickforge-settings-select-sheet-option-selected {
+    background: var(--qf-glass-well-bg);
+    font-weight: 560;
+  }
+
+  .quickforge-settings-select-sheet-option:disabled {
+    opacity: 0.45;
+  }
+
+  .quickforge-settings-select-sheet-search {
+    margin-bottom: 0.5rem;
+  }
+
+  .quickforge-settings-select-sheet-search .quickforge-settings-select-search-input {
+    border-radius: 0.875rem;
+    background: var(--qf-glass-well-bg);
+    padding: 0.5rem 0.75rem;
+  }
+
+  .quickforge-lan-device-row {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+    padding: 0.75rem 0.95rem;
+  }
+
+  .quickforge-lan-device-actions {
+    margin-left: auto;
+  }
+
+  .quickforge-lan-device-actions button {
+    position: relative;
+    min-height: 36px;
+    min-width: 36px;
+  }
+
+  .quickforge-lan-device-actions button::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+
+  .quickforge-lan-tabs-bar {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .quickforge-lan-tabs-bar .quickforge-settings-segmented-option {
+    justify-content: center;
+    padding: 4px 6px;
+    font-size: 12.5px;
   }
 
   [data-mobile-sidebar="true"] {
@@ -1420,7 +1654,8 @@ html.dark {
   .quickforge-empty-project-chip,
   .quickforge-empty-project-pill,
   .quickforge-mobile-sheet-action,
-  .quickforge-mobile-sheet-close {
+  .quickforge-mobile-sheet-close,
+  .quickforge-settings-select-sheet-option {
     transition: none;
   }
 }

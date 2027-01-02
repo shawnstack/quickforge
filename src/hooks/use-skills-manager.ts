@@ -7,6 +7,8 @@ import {
   saveSkillsSelection,
   type SkillContent,
 } from '@/lib/skills-client'
+import type { ToastTone } from '@/components/ui/toast'
+import { useTaskToastsStore } from '@/stores/task-toasts-store'
 import type { ProjectInfo, SkillSummary, SkillsScope } from '@/lib/types'
 
 export type SkillsSavedPayload = {
@@ -19,11 +21,6 @@ export type SkillsSavedPayload = {
 export type SelectionIntent = {
   bulk?: boolean
   message?: string
-  undo?: Set<string>
-}
-
-export type ToastState = {
-  message: string
   undo?: Set<string>
 }
 
@@ -47,7 +44,6 @@ export function useSkillsManager({ active, scope, project, onSaved }: UseSkillsM
 
   const [pendingNames, setPendingNames] = useState<Set<string>>(() => new Set())
   const [bulkSaving, setBulkSaving] = useState(false)
-  const [toast, setToast] = useState<ToastState | null>(null)
 
   const [selectedSkillName, setSelectedSkillName] = useState<string | null>(null)
   const [skillContent, setSkillContent] = useState<SkillContent | null>(null)
@@ -63,7 +59,8 @@ export function useSkillsManager({ active, scope, project, onSaved }: UseSkillsM
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const saveGenerationRef = useRef(0)
   const saveSequenceRef = useRef(0)
-  const toastTimerRef = useRef<number | null>(null)
+  const activeToastIdRef = useRef<string | null>(null)
+  const queueSelectionRef = useRef<(next: Set<string>, names: string[], intent?: SelectionIntent) => void>(() => undefined)
 
   const busy = pendingNames.size > 0 || bulkSaving
 
@@ -81,24 +78,33 @@ export function useSkillsManager({ active, scope, project, onSaved }: UseSkillsM
   }, [])
 
   const hideToast = useCallback(() => {
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current)
-      toastTimerRef.current = null
+    if (activeToastIdRef.current) {
+      useTaskToastsStore.getState().dismissToast(activeToastIdRef.current)
+      activeToastIdRef.current = null
     }
-    setToast(null)
   }, [])
 
-  const showToast = useCallback((message: string, undo?: Set<string>) => {
-    hideToast()
-    setToast({ message, undo })
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null)
-      toastTimerRef.current = null
-    }, undo ? 5000 : 2400)
-  }, [hideToast])
+  const showToast = useCallback((message: string, undo?: Set<string>, tone?: ToastTone) => {
+    const undoSnapshot = undo ? new Set(undo) : undefined
+    activeToastIdRef.current = useTaskToastsStore.getState().addToast({
+      title: message,
+      tone: tone ?? (undoSnapshot ? 'neutral' : 'success'),
+      dedupeKey: `skills:${scope}:${projectId ?? 'global'}`,
+      durationMs: undoSnapshot ? 5000 : 2800,
+      action: undoSnapshot
+        ? {
+          label: t('skillsUndo'),
+          onClick: () => queueSelectionRef.current(new Set(undoSnapshot), [], { bulk: true, message: t('skillsUndone') }),
+        }
+        : undefined,
+    })
+  }, [projectId, scope])
 
   useEffect(() => () => {
-    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    if (activeToastIdRef.current) {
+      useTaskToastsStore.getState().dismissToast(activeToastIdRef.current)
+      activeToastIdRef.current = null
+    }
   }, [])
 
   const loadSkills = useCallback(async (options?: { refresh?: boolean }) => {
@@ -239,6 +245,10 @@ export function useSkillsManager({ active, scope, project, onSaved }: UseSkillsM
     saveQueueRef.current = saveQueueRef.current.then(task, task)
   }, [hideToast, isProjectScope, onSaved, project, projectId, removePending, scope, setSelection, showToast, updatePending])
 
+  useEffect(() => {
+    queueSelectionRef.current = queueSelection
+  }, [queueSelection])
+
   const toggleSkill = useCallback((skillName: string) => {
     if (pendingNamesRef.current.has(skillName) || bulkSaving || loading) return
     const next = new Set(selectedSkillsRef.current)
@@ -264,7 +274,6 @@ export function useSkillsManager({ active, scope, project, onSaved }: UseSkillsM
     pendingNames,
     bulkSaving,
     busy,
-    toast,
     selectedSkillName,
     skillContent,
     contentLoading,

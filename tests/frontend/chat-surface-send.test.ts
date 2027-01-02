@@ -240,6 +240,20 @@ describe('chat surface sendMessage flow', () => {
     expect(env.onError).toHaveBeenCalledTimes(1)
   })
 
+  it('surfaces the concrete rejection reason when getErrorMessage provides one', async () => {
+    const env = createContext({
+      prompt: vi.fn(async () => false),
+      getErrorMessage: () => 'Generation is still running',
+    })
+    const restoreEditor = vi.fn()
+
+    await runSendMessage('hello again', undefined, { ...env.context, restoreEditor })
+
+    expect(restoreEditor).toHaveBeenCalledWith('hello again', undefined)
+    expect(env.onError).toHaveBeenCalledTimes(1)
+    expect(env.onError.mock.calls[0][0]).toContain('Generation is still running')
+  })
+
   it('clears the editor only after onBeforeSend completes', async () => {
     const order: string[] = []
     const env = createContext({

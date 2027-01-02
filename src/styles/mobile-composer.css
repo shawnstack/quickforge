@@ -1,7 +1,3 @@
-.quickforge-plus-warn-dot {
-  display: none;
-}
-
 @media (max-width: 767px) {
   .qf-chat-panel .quickforge-composer-shell .qf-message-editor.quickforge-composer > div:first-child {
     display: flex;
@@ -113,18 +109,6 @@
   .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-model-trigger,
   .qf-message-editor.quickforge-composer .quickforge-composer-toolbar .quickforge-agent-access-inline {
     display: none !important;
-  }
-
-  .quickforge-plus-warn-dot {
-    display: block;
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    width: 7px;
-    height: 7px;
-    border-radius: 9999px;
-    background: var(--quickforge-warn-strong);
-    box-shadow: 0 0 0 2px var(--qf-glass-canvas);
   }
 
   .quickforge-composer-toolbar .quickforge-composer-queue-action {

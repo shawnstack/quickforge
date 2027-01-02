@@ -343,7 +343,7 @@ export function WorkbenchScreensaverSettings({ onError }: { onError: (message: s
   )
 
   return (
-    <div className="quickforge-settings-group">
+    <div className="quickforge-settings-group" data-mobile-hidden="true">
       <div className="flex items-center gap-2">
         <h3 className="quickforge-settings-group-title">{t('workbenchScreensaverTitle')}</h3>
         {saved ? <span className="quickforge-screensaver-saved" role="status">{t('defaultOptionsSaved')}</span> : null}

@@ -117,6 +117,7 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
     loadingState,
     toasts,
     dismissToast,
+    clearToasts,
   } = core
 
   const { externalOpen, handleSkillsSaved } = navigation
@@ -428,7 +429,13 @@ export function useAppViewProps(options: BuildAppViewPropsOptions) {
       title: sessionTitle(agentManager.currentTitle),
       onOpenChange: ui.setShareDialogOpen,
     },
-    toast: { toasts, onDismiss: dismissToast, onClick: handleToastClick },
+    toast: {
+      toasts,
+      activeSessionId: agentManager.currentSessionId,
+      onDismiss: dismissToast,
+      onClick: handleToastClick,
+      onClearAll: clearToasts,
+    },
   }
 
   return {

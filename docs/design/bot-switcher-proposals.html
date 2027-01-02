@@ -1,0 +1,2622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge · 对话 / Bot 切换重设计方案对比</title>
+  <style>
+    /* =====================================================================
+       QuickForge 设计令牌（同步自 src/styles/foundation.css & DESIGN_LANGUAGE.md）
+       轻盈 · 克制 · 一致 · 清晰 · 工具感
+       ===================================================================== */
+    :root {
+      color-scheme: light;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.145 0 0);
+      --card: oklch(1 0 0);
+      --popover: oklch(1 0 0);
+      --popover-foreground: oklch(0.145 0 0);
+      --primary: oklch(0.205 0 0);
+      --primary-foreground: oklch(0.985 0 0);
+      --muted: oklch(0.968 0 0);
+      --muted-foreground: oklch(0.556 0 0);
+      --destructive: oklch(0.577 0.245 27.325);
+      --success: oklch(0.55 0.13 158);
+      --warning: oklch(0.7 0.15 70);
+      --warn-strong: #d97706;
+      --info: oklch(0.46 0.17 244);
+      --border: oklch(0.922 0 0);
+      --ring: oklch(0.708 0 0);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-sidebar-bg: #f3f4f6;
+      --qf-sidebar-hover-bg: #e5e7eb;
+      --qf-sidebar-active-bg: #ffffff;
+      --qf-main-bg: #ffffff;
+      --qf-canvas-bg: #ebedf0;
+      --qf-shadow: 0 8px 24px -10px rgb(15 23 42 / 0.18), 0 1px 3px rgb(15 23 42 / 0.06);
+      --qf-shadow-window: 0 22px 54px -22px rgb(15 23 42 / 0.18), 0 2px 8px rgb(15 23 42 / 0.05);
+
+      --qf-dur-fast: 120ms;
+      --qf-dur-base: 180ms;
+      --qf-dur-exit: 140ms;
+      --qf-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      /* Mobile H5 Liquid Glass Tokens */
+      --qf-glass-bg: rgb(255 255 255 / 0.72);
+      --qf-glass-border: rgb(255 255 255 / 0.8);
+      --qf-glass-shadow: 0 6px 20px -8px rgb(15 23 42 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.9);
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --background: oklch(0.195 0.006 260);
+      --foreground: oklch(0.945 0.004 260);
+      --card: oklch(0.232 0.007 260);
+      --popover: oklch(0.252 0.008 260);
+      --popover-foreground: oklch(0.945 0.004 260);
+      --primary: oklch(0.935 0.004 260);
+      --primary-foreground: oklch(0.175 0.006 260);
+      --muted: oklch(0.255 0.007 260);
+      --muted-foreground: oklch(0.695 0.008 260);
+      --destructive: oklch(0.704 0.191 22.216);
+      --success: oklch(0.75 0.15 160);
+      --warning: oklch(0.78 0.14 75);
+      --warn-strong: #f59e0b;
+      --info: oklch(0.75 0.14 240);
+      --border: oklch(0.305 0.008 260);
+      --ring: oklch(0.56 0.01 260);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --qf-sidebar-bg: oklch(0.172 0.006 260);
+      --qf-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+      --qf-sidebar-active-bg: oklch(0.242 0.008 260);
+      --qf-main-bg: var(--background);
+      --qf-canvas-bg: oklch(0.132 0.006 260);
+      --qf-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.56), 0 2px 6px rgb(0 0 0 / 0.34);
+      --qf-shadow-window: 0 28px 64px -18px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.38);
+
+      --qf-glass-bg: rgb(32 34 42 / 0.76);
+      --qf-glass-border: rgb(255 255 255 / 0.1);
+      --qf-glass-shadow: 0 8px 24px -10px rgb(0 0 0 / 0.52), inset 0 1px 0 rgb(255 255 255 / 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 13px; font-family: var(--font-sans); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--qf-canvas-bg);
+      color: var(--foreground);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      transition:
+        background-color var(--qf-dur-fast) var(--qf-ease-out),
+        color var(--qf-dur-fast) var(--qf-ease-out),
+        border-color var(--qf-dur-fast) var(--qf-ease-out),
+        opacity var(--qf-dur-fast) var(--qf-ease-out),
+        transform var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+    svg { display: block; flex-shrink: 0; }
+
+    /* =====================================================================
+       顶部演示控制台（极简克制）
+       ===================================================================== */
+    .demo-bar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 10px 20px;
+      background: color-mix(in oklab, var(--qf-main-bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .demo-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .demo-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .demo-sub {
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+
+    .demo-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* 页内 segmented（遵循 DESIGN_LANGUAGE.md：无阴影、muted 轨、选中浮到页面背景 + 细边框） */
+    .seg-track {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--muted);
+      border: 1px solid var(--divider);
+    }
+    .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      font-weight: 450;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--foreground); }
+    .seg-btn.active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 550;
+      border-color: color-mix(in oklab, var(--border) 78%, transparent);
+    }
+    .rec-tag {
+      font-size: 10px;
+      padding: 0 5px;
+      height: 16px;
+      line-height: 16px;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--info) 12%, transparent);
+      color: var(--info);
+      font-weight: 550;
+    }
+
+    .ctrl-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--background);
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 82%, transparent);
+    }
+    .ctrl-pill:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    /* =====================================================================
+       主舞台容器
+       ===================================================================== */
+    .stage-wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 18px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 方案解读条 */
+    .proposal-brief {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px 20px;
+      align-items: start;
+      padding: 14px 18px;
+      border-radius: 14px;
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+    }
+    .brief-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brief-badge {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 550;
+      background: var(--muted);
+      color: var(--muted-foreground);
+    }
+    .brief-badge.rec {
+      background: color-mix(in oklab, var(--info) 12%, transparent);
+      color: var(--info);
+    }
+    .brief-badge.warn {
+      background: color-mix(in oklab, var(--warn-strong) 13%, transparent);
+      color: var(--warn-strong);
+    }
+    .brief-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .brief-desc {
+      margin: 5px 0 0;
+      font-size: 12.5px;
+      color: var(--muted-foreground);
+      line-height: 1.6;
+    }
+    .brief-points {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 9px;
+    }
+    .brief-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--muted);
+      font-size: 11.5px;
+      color: color-mix(in oklab, var(--foreground) 80%, transparent);
+    }
+    .brief-chip.pro::before {
+      content: '';
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+    .brief-chip.con::before {
+      content: '';
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--warn-strong);
+    }
+    .brief-try {
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: color-mix(in oklab, var(--muted) 65%, transparent);
+      border: 1px dashed var(--divider);
+      max-width: 280px;
+      line-height: 1.55;
+    }
+    .brief-try strong {
+      display: block;
+      color: var(--foreground);
+      font-weight: 550;
+      margin-bottom: 2px;
+    }
+
+    /* =====================================================================
+       桌面窗口模拟器（严格复刻 QuickForge 双层轻量结构）
+       外层壳体：--qf-sidebar-bg
+       主内容画布：rounded-tl-2xl + --qf-main-bg + 1px 60% 分割线
+       ===================================================================== */
+    .viewport-stage {
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+    }
+
+    .qf-window {
+      width: 100%;
+      height: 620px;
+      border-radius: 16px;
+      background: var(--qf-sidebar-bg);
+      border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+      box-shadow: var(--qf-shadow-window);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      transition: width var(--qf-dur-base) var(--qf-ease-out);
+    }
+
+    /* 桌面标题栏（与侧栏融为一体） */
+    .qf-titlebar {
+      height: 30px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      background: var(--qf-sidebar-bg);
+      user-select: none;
+    }
+    .win-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .win-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: color-mix(in oklab, var(--foreground) 16%, transparent);
+    }
+    .win-caption {
+      font-size: 11px;
+      color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+      letter-spacing: 0.01em;
+    }
+
+    .qf-shell {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* ================= 方案 B 专用：极轻模式轨 (Activity Rail) ================= */
+    .qf-rail {
+      width: 48px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px 0 10px;
+      background: var(--qf-sidebar-bg);
+      border-right: 1px solid var(--divider);
+      gap: 4px;
+      z-index: 12;
+    }
+    .rail-btn {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: color-mix(in oklab, var(--foreground) 68%, transparent);
+      border: 1px solid transparent;
+    }
+    .rail-btn:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+    .rail-btn.active {
+      background: var(--qf-sidebar-active-bg);
+      color: var(--foreground);
+      border-color: color-mix(in oklab, var(--border) 75%, transparent);
+    }
+    .rail-sep {
+      width: 20px;
+      height: 1px;
+      background: var(--divider);
+      margin: 4px 0;
+    }
+    .rail-bot-btn {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid transparent;
+    }
+    .rail-bot-btn:hover {
+      background: var(--qf-sidebar-hover-bg);
+    }
+    .rail-bot-btn.active {
+      background: var(--qf-sidebar-active-bg);
+      border-color: color-mix(in oklab, var(--border) 80%, transparent);
+    }
+    .rail-spacer { flex: 1; }
+
+    /* ================= 侧栏 ================= */
+    .qf-sidebar {
+      width: 256px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--qf-sidebar-bg);
+      transition: width var(--qf-dur-base) var(--qf-ease-out);
+      overflow: hidden;
+      position: relative;
+      z-index: 10;
+    }
+    .qf-sidebar.collapsed {
+      width: 56px;
+    }
+    .qf-sidebar.hidden-by-rail {
+      width: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sb-header {
+      flex-shrink: 0;
+      padding: 6px 10px 4px;
+    }
+    .sb-top-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      min-height: 34px;
+    }
+    .qf-sidebar.collapsed .sb-top-row {
+      justify-content: center;
+      padding: 4px 0;
+    }
+
+    .icon-slot {
+      display: inline-flex;
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+    }
+    .icon-btn {
+      display: inline-flex;
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      color: var(--muted-foreground);
+    }
+    .icon-btn:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+
+    /* 主机轻胶囊（还原 LanHostSwitcher） */
+    .host-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 7px;
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 72%, transparent);
+    }
+    .host-pill:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+
+    /* 现状的 Mode Switcher（原样复刻 sidebar-classes.ts） */
+    .current-mode-track {
+      margin-top: 6px;
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 2px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 60%, transparent);
+      padding: 3px;
+    }
+    .current-mode-opt {
+      flex: 1;
+      height: 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-size: 12.5px;
+      font-weight: 450;
+      color: var(--muted-foreground);
+    }
+    .current-mode-opt:hover { color: var(--foreground); }
+    .current-mode-opt.active {
+      background: var(--background);
+      color: var(--foreground);
+      border-color: color-mix(in oklab, var(--border) 75%, transparent);
+      box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+    }
+
+    /* 方案 C 顶行极轻双标签 */
+    .inline-mode-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+    }
+    .inline-mode-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 450;
+      color: var(--muted-foreground);
+    }
+    .inline-mode-tab:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+    .inline-mode-tab.active {
+      background: var(--qf-sidebar-active-bg);
+      color: var(--foreground);
+      font-weight: 560;
+      border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+    }
+    .inline-mode-chevron {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 26px;
+      border-radius: 7px;
+      color: var(--muted-foreground);
+      margin-left: -1px;
+    }
+    .inline-mode-chevron:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+
+    /* 通用侧栏行 */
+    .sb-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 5.5px 8px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 400;
+      color: color-mix(in oklab, var(--foreground) 78%, transparent);
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .sb-row:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+    .sb-row.active {
+      background: var(--qf-sidebar-active-bg);
+      color: var(--foreground);
+      font-weight: 500;
+      border-color: color-mix(in oklab, var(--border) 75%, transparent);
+    }
+    .qf-sidebar.collapsed .sb-row {
+      justify-content: center;
+      padding: 6px 0;
+    }
+    .sb-row-label {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.38;
+    }
+    .sb-row-meta {
+      flex-shrink: 0;
+      font-size: 11px;
+      color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+      font-variant-numeric: tabular-nums;
+      transition: opacity var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .sb-row-meta.busy { color: var(--muted-foreground); }
+    .sb-row-meta.waiting { color: var(--warn-strong); font-weight: 500; }
+    .sb-row-meta.error { color: var(--destructive); font-weight: 500; }
+
+    /* 行尾 hover 操作浮层 */
+    .sb-row-actions {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding-left: 14px;
+      background: linear-gradient(90deg, transparent, var(--qf-sidebar-hover-bg) 35%, var(--qf-sidebar-hover-bg));
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--qf-dur-fast) var(--qf-ease-out);
+    }
+    .sb-row.active .sb-row-actions {
+      background: linear-gradient(90deg, transparent, var(--qf-sidebar-active-bg) 35%, var(--qf-sidebar-active-bg));
+    }
+    .sb-row:hover .sb-row-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .sb-row:hover .sb-row-meta.hide-on-hover {
+      opacity: 0;
+    }
+    .mini-act-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted-foreground);
+    }
+    .mini-act-btn:hover {
+      background: color-mix(in oklab, var(--foreground) 9%, transparent);
+      color: var(--foreground);
+    }
+
+    /* 侧栏滚动区 */
+    .sb-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 2px 10px 10px;
+    }
+    .qf-sidebar.collapsed .sb-scroll {
+      padding: 4px 6px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .sb-section {
+      margin-top: 8px;
+    }
+    .sb-section:first-child { margin-top: 2px; }
+    .sb-section-head {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 450;
+      color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+      width: 100%;
+    }
+    .sb-section-head:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--muted-foreground);
+    }
+    .sb-section-title {
+      flex: 1;
+      text-align: left;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .sb-section-count {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.78;
+    }
+    .sb-section-plus {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted-foreground);
+      opacity: 0;
+    }
+    .sb-section-head:hover .sb-section-plus { opacity: 1; }
+    .sb-section-plus:hover {
+      background: color-mix(in oklab, var(--foreground) 10%, transparent);
+      color: var(--foreground);
+    }
+
+    .sb-indent {
+      padding-left: 16px;
+    }
+    .sb-more-btn {
+      width: 100%;
+      text-align: left;
+      padding: 4px 8px 4px 34px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      border-radius: 7px;
+    }
+    .sb-more-btn:hover {
+      background: var(--qf-sidebar-hover-bg);
+      color: var(--foreground);
+    }
+
+    .sb-footer {
+      flex-shrink: 0;
+      padding: 6px 10px 8px;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .qf-sidebar.collapsed .sb-footer {
+      padding: 6px;
+      align-items: center;
+    }
+
+    /* 状态小点（克制） */
+    .status-dot {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      right: 4px;
+      top: 4px;
+      box-shadow: 0 0 0 2px var(--qf-sidebar-bg);
+    }
+    .status-dot.busy {
+      background: var(--info);
+      animation: qfPulse 2s ease-in-out infinite;
+    }
+    .status-dot.waiting { background: var(--warn-strong); }
+    .status-dot.error { background: var(--destructive); }
+    .status-dot.inline {
+      position: static;
+      width: 6px;
+      height: 6px;
+      box-shadow: none;
+      flex-shrink: 0;
+    }
+
+    @keyframes qfPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.86); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .status-dot.busy { animation: none; }
+    }
+
+    /* =====================================================================
+       主内容画布（圆角左上角 + 1px 60% 包裹线）
+       ===================================================================== */
+    .qf-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--qf-main-bg);
+      border-top-left-radius: 16px;
+      border-top: 1px solid var(--divider);
+      border-left: 1px solid var(--divider);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .qf-conv-header {
+      height: 50px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .conv-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 260px;
+    }
+    .conv-slash {
+      color: color-mix(in oklab, var(--muted-foreground) 48%, transparent);
+      user-select: none;
+    }
+    .conv-project {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 76%, transparent);
+    }
+    .conv-branch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .conv-branch:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+    .conv-header-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* 方案 D 顶栏常驻 Bot 胶囊 */
+    .header-bot-pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px 0 7px;
+      border-radius: 999px;
+      border: 1px solid var(--divider);
+      background: color-mix(in oklab, var(--muted) 45%, transparent);
+      font-size: 12px;
+      color: color-mix(in oklab, var(--foreground) 84%, transparent);
+    }
+    .header-bot-pill:hover,
+    .header-bot-pill.open {
+      background: var(--muted);
+      border-color: color-mix(in oklab, var(--border) 85%, transparent);
+      color: var(--foreground);
+    }
+    .header-bot-pill.alert-waiting {
+      border-color: color-mix(in oklab, var(--warn-strong) 34%, transparent);
+      background: color-mix(in oklab, var(--warn-strong) 8%, transparent);
+      color: var(--warn-strong);
+    }
+    .header-bot-pill.alert-error {
+      border-color: color-mix(in oklab, var(--destructive) 34%, transparent);
+      background: color-mix(in oklab, var(--destructive) 8%, transparent);
+      color: var(--destructive);
+    }
+
+    /* 方案 D 返回刚才对话轻横幅 */
+    .return-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 16px;
+      background: color-mix(in oklab, var(--muted) 55%, transparent);
+      border-bottom: 1px solid var(--divider);
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .return-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 6px;
+      color: var(--foreground);
+      font-weight: 500;
+    }
+    .return-btn:hover {
+      background: var(--qf-sidebar-hover-bg);
+    }
+
+    /* 对话区消息与输入框 */
+    .qf-chat-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 24px 28px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .chat-col {
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .msg-user {
+      align-self: flex-end;
+      max-width: 82%;
+      padding: 9px 13px;
+      border-radius: 14px;
+      background: var(--muted);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .msg-ai {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+      line-height: 1.65;
+      color: color-mix(in oklab, var(--foreground) 90%, transparent);
+    }
+    .msg-bot-meta {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .msg-bot-meta strong { color: var(--foreground); font-weight: 550; }
+
+    .inline-card-box {
+      padding: 11px 13px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: color-mix(in oklab, var(--background) 65%, var(--muted) 35%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .inline-card-box.warn {
+      border-color: color-mix(in oklab, var(--warn-strong) 34%, transparent);
+      background: color-mix(in oklab, var(--warn-strong) 6%, var(--background));
+    }
+    .inline-card-box.err {
+      border-color: color-mix(in oklab, var(--destructive) 34%, transparent);
+      background: color-mix(in oklab, var(--destructive) 6%, var(--background));
+    }
+    .card-action-btn {
+      height: 27px;
+      padding: 0 11px;
+      border-radius: 7px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      font-size: 12px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .card-action-btn:hover { opacity: 0.9; }
+    .card-action-ghost {
+      height: 27px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      font-size: 12px;
+      color: var(--foreground);
+      flex-shrink: 0;
+    }
+    .card-action-ghost:hover { background: var(--muted); }
+
+    .empty-chat {
+      margin: auto;
+      text-align: center;
+      padding: 30px 16px;
+      max-width: 380px;
+    }
+    .empty-chat-title {
+      font-size: 15px;
+      font-weight: 550;
+      margin: 10px 0 4px;
+    }
+    .empty-chat-sub {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      line-height: 1.6;
+    }
+
+    /* 底部输入框 */
+    .qf-composer-wrap {
+      flex-shrink: 0;
+      padding: 0 24px 18px;
+    }
+    .qf-composer {
+      max-width: 680px;
+      margin: 0 auto;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      box-shadow: 0 2px 10px -4px rgb(15 23 42 / 0.08);
+      padding: 10px 12px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .composer-placeholder {
+      font-size: 13px;
+      color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+      min-height: 22px;
+    }
+    .composer-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .composer-send {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* =====================================================================
+       浮层 Popover（方案 C 下拉直选 / 方案 D 顶栏 Bot 浮层）
+       ===================================================================== */
+    .qf-popover {
+      position: absolute;
+      z-index: 45;
+      min-width: 264px;
+      max-width: 310px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--popover);
+      color: var(--popover-foreground);
+      box-shadow: var(--qf-shadow);
+      padding: 6px;
+      animation: popIn var(--qf-dur-base) var(--qf-ease-out);
+      transform-origin: top left;
+    }
+    .qf-popover.align-right {
+      transform-origin: top right;
+      right: 14px;
+      top: 46px;
+    }
+    .qf-popover.align-sidebar {
+      left: 14px;
+      top: 42px;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-4px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .pop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 8px 6px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .pop-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 8px;
+      border-radius: 9px;
+      text-align: left;
+    }
+    .pop-item:hover { background: var(--muted); }
+    .pop-item.active { background: color-mix(in oklab, var(--muted) 80%, transparent); }
+    .pop-item-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .pop-item-name {
+      font-size: 12.5px;
+      font-weight: 520;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pop-item-sub {
+      font-size: 11px;
+      color: var(--muted-foreground);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 1px;
+    }
+    .pop-divider {
+      height: 1px;
+      background: var(--divider);
+      margin: 5px 4px;
+    }
+
+    /* =====================================================================
+       移动端 H5 壳体（磨玻璃 Liquid Glass + 44px 触控热区）
+       ===================================================================== */
+    .mobile-frame {
+      width: 390px;
+      height: 700px;
+      border-radius: 34px;
+      border: 6px solid color-mix(in oklab, var(--foreground) 14%, var(--qf-sidebar-bg));
+      background:
+        radial-gradient(circle at 18% 8%, color-mix(in oklab, var(--info) 9%, transparent), transparent 46%),
+        radial-gradient(circle at 86% 92%, color-mix(in oklab, var(--success) 8%, transparent), transparent 42%),
+        var(--qf-main-bg);
+      box-shadow: var(--qf-shadow-window);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .mobile-topbar {
+      padding: 12px 12px 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 5;
+    }
+    .mobile-glass-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      background: var(--qf-glass-bg);
+      border: 1px solid var(--qf-glass-border);
+      box-shadow: var(--qf-glass-shadow);
+      backdrop-filter: blur(14px);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .mobile-pill-title {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background: var(--qf-glass-bg);
+      border: 1px solid var(--qf-glass-border);
+      box-shadow: var(--qf-glass-shadow);
+      backdrop-filter: blur(14px);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mobile-drawer-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgb(0 0 0 / 0.34);
+      backdrop-filter: blur(3px);
+      z-index: 20;
+      display: flex;
+    }
+    .mobile-drawer {
+      width: 84%;
+      height: 100%;
+      background: color-mix(in oklab, var(--qf-sidebar-bg) 92%, transparent);
+      backdrop-filter: blur(18px);
+      border-right: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: slideIn var(--qf-dur-base) var(--qf-ease-out);
+    }
+    @keyframes slideIn {
+      from { transform: translateX(-16px); opacity: 0.7; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    /* =====================================================================
+       Toast 提示
+       ===================================================================== */
+    .qf-toast {
+      position: fixed;
+      top: 62px;
+      right: 22px;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 13px;
+      border-radius: 11px;
+      background: var(--popover);
+      color: var(--popover-foreground);
+      border: 1px solid var(--border);
+      box-shadow: var(--qf-shadow);
+      font-size: 12.5px;
+      animation: popIn var(--qf-dur-base) var(--qf-ease-out);
+    }
+
+    /* =====================================================================
+       底部方案对比矩阵
+       ===================================================================== */
+    .compare-card {
+      border-radius: 14px;
+      background: var(--qf-main-bg);
+      border: 1px solid var(--divider);
+      overflow: hidden;
+    }
+    .compare-head {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .compare-head h2 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .compare-head span {
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .compare-table-wrap { overflow-x: auto; }
+    table.compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .compare-table th,
+    .compare-table td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--divider);
+      vertical-align: top;
+    }
+    .compare-table tr:last-child td { border-bottom: none; }
+    .compare-table th {
+      font-size: 11.5px;
+      font-weight: 550;
+      color: var(--muted-foreground);
+      background: color-mix(in oklab, var(--muted) 45%, transparent);
+      white-space: nowrap;
+    }
+    .compare-table tr.row-highlight td {
+      background: color-mix(in oklab, var(--info) 5%, transparent);
+    }
+    .compare-table tr { cursor: pointer; }
+    .compare-table tbody tr:hover td {
+      background: color-mix(in oklab, var(--muted) 65%, transparent);
+    }
+    .score-good { color: var(--success); font-weight: 550; }
+    .score-mid { color: var(--warn-strong); font-weight: 550; }
+    .score-weak { color: var(--destructive); font-weight: 550; }
+
+    /* 收起态痛点提示条 */
+    .collapsed-gap-notice {
+      margin-top: 8px;
+      padding: 6px 4px;
+      border-radius: 8px;
+      border: 1px dashed color-mix(in oklab, var(--warn-strong) 55%, transparent);
+      background: color-mix(in oklab, var(--warn-strong) 7%, transparent);
+      color: var(--warn-strong);
+      font-size: 10px;
+      line-height: 1.3;
+      text-align: center;
+      width: 44px;
+    }
+
+    @media (max-width: 860px) {
+      .proposal-brief { grid-template-columns: 1fr; }
+      .brief-try { max-width: none; }
+      .qf-window { height: 580px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部控制台 -->
+  <header class="demo-bar">
+    <div class="demo-brand">
+      <svg width="20" height="20" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <polygon points="32,5.5 54.95,18.75 54.95,45.25 32,58.5 9.05,45.25 9.05,18.75" stroke="currentColor" stroke-opacity="0.6" stroke-width="4.4" stroke-linejoin="round" />
+        <path d="M36.8 11.5 L20.5 34 L30.4 34 L27.2 52.5 L43.5 30 L33.6 30 Z" fill="currentColor" />
+      </svg>
+      <div>
+        <div class="demo-title">对话 / Bot 切换 · 交互重设计提案</div>
+        <div class="demo-sub">可点击切换方案、展开/收起侧栏、模拟 Bot 状态与移动端抽屉，直接对比手感</div>
+      </div>
+    </div>
+
+    <div class="demo-controls">
+      <!-- 方案选择 -->
+      <div class="seg-track" role="tablist" aria-label="切换方案" id="proposalTabs"></div>
+
+      <!-- 视口形态 -->
+      <div class="seg-track" role="group" aria-label="视口形态" id="viewportTabs"></div>
+
+      <!-- Bot 群状态模拟 -->
+      <button type="button" class="ctrl-pill" id="btnCycleState" title="切换 Bot 实时运行状态，检验可见度">
+        <span id="stateDot" class="status-dot inline waiting"></span>
+        <span id="stateLabel">状态：1 忙碌 · 1 待确认</span>
+      </button>
+
+      <!-- 主题切换 -->
+      <button type="button" class="ctrl-pill" id="btnTheme" title="切换浅色/深色主题">
+        <span id="themeIcon">🌙</span>
+        <span id="themeLabel">深色</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <!-- 当前方案解读 -->
+    <section class="proposal-brief" id="proposalBrief"></section>
+
+    <!-- 交互窗口舞台 -->
+    <section class="viewport-stage" id="viewportStage"></section>
+
+    <!-- 方案对比矩阵 -->
+    <section class="compare-card">
+      <div class="compare-head">
+        <h2>方案横向对比（点击任意行可直接切换预览）</h2>
+        <span>遵循 DESIGN_LANGUAGE.md：轻盈、克制、阴影收敛、收起态可用</span>
+      </div>
+      <div class="compare-table-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>方案</th>
+              <th>核心架构</th>
+              <th>收起态可用</th>
+              <th>跨模式状态感知</th>
+              <th>上下文连续性</th>
+              <th>代码改造成本</th>
+              <th>最适合</th>
+            </tr>
+          </thead>
+          <tbody id="compareBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastRoot"></div>
+
+  <script>
+    /* =====================================================================
+       数据模型（贴近 QuickForge 真实会话与 Bot 结构）
+       ===================================================================== */
+    const PROJECTS = [
+      {
+        id: 'p-qf',
+        name: 'quickforge',
+        branch: 'dev',
+        dirty: 3,
+        sessions: [
+          { id: 's-1', title: '重构对话 / Bot 切换交互体验', time: '刚刚', projectId: 'p-qf' },
+          { id: 's-2', title: '修复局域网主机热切换旧响应回写', time: '28分钟前', projectId: 'p-qf' },
+          { id: 's-3', title: '系统提示词三轮按需化瘦身复盘', time: '昨天', projectId: 'p-qf' },
+        ],
+      },
+      {
+        id: 'p-docs',
+        name: 'knowledge-base',
+        branch: 'main',
+        dirty: 0,
+        sessions: [
+          { id: 's-4', title: '整理 Q4 架构决策记录与发布清单', time: '3小时前', projectId: 'p-docs' },
+        ],
+      },
+    ]
+
+    const GLOBAL_SESSIONS = [
+      { id: 's-g1', title: '设计系统色彩对比度检查清单', time: '1小时前', projectId: null },
+      { id: 's-g2', title: '帮我对比几个桌面端侧栏导航案例', time: '昨天', projectId: null },
+    ]
+
+    const BOT_SCENARIOS = {
+      active: {
+        label: '状态：1 忙碌 · 1 待确认',
+        dotClass: 'waiting',
+        bots: [
+          { id: 'b-mo', name: '小墨', role: '主研发助手', shape: 'mochi', body: '#111113', eye: '#ffffff', status: 'waiting', statusText: '待确认', summary: '需要你确认是否执行 npm run release:patch:prepare', lastWake: '2分钟前', pinned: true },
+          { id: 'b-cat', name: '巡检猫', role: 'CI 与构建守望', shape: 'cat', body: '#EF8A3C', eye: '#ffffff', status: 'busy', statusText: '干活中', summary: '正在分析 vitest 失败用例并定位竞态原因…', lastWake: '刚刚', pinned: true },
+          { id: 'b-desk', name: '文档机', role: 'Wiki 自动同步', shape: 'deskbot', body: '#2C3E70', eye: '#ffffff', status: 'idle', statusText: '18分钟前', summary: '已同步 server/bots.mjs 变更至 docs/wiki', lastWake: '18分钟前', pinned: true },
+          { id: 'b-mint', name: '夜猫复盘', role: '每日反思归档', shape: 'classic', body: '#57C2A6', eye: '#ffffff', status: 'asleep', statusText: '休眠', summary: '今晚 23:00 自动唤醒执行经验蒸馏', lastWake: '昨天', pinned: false },
+          { id: 'b-grape', name: '竞品观察', role: '每周调研简报', shape: 'mochi', body: '#6C4AB6', eye: '#ffffff', status: 'idle', statusText: '4小时前', summary: '已归档本周 AI Workbench 动态摘要', lastWake: '4小时前', pinned: false },
+        ],
+      },
+      error: {
+        label: '状态：1 心跳出错 · 1 忙碌',
+        dotClass: 'error',
+        bots: [
+          { id: 'b-mo', name: '小墨', role: '主研发助手', shape: 'mochi', body: '#111113', eye: '#ffffff', status: 'error', statusText: '出错', summary: '上次自省调用超时（429 Rate Limit），等待处理或重试', lastWake: '5分钟前', pinned: true },
+          { id: 'b-cat', name: '巡检猫', role: 'CI 与构建守望', shape: 'cat', body: '#EF8A3C', eye: '#ffffff', status: 'busy', statusText: '干活中', summary: '正在跑回归测试集（14/28）…', lastWake: '刚刚', pinned: true },
+          { id: 'b-desk', name: '文档机', role: 'Wiki 自动同步', shape: 'deskbot', body: '#2C3E70', eye: '#ffffff', status: 'idle', statusText: '40分钟前', summary: '上次同步完成，无新增偏差', lastWake: '40分钟前', pinned: true },
+          { id: 'b-mint', name: '夜猫复盘', role: '每日反思归档', shape: 'classic', body: '#57C2A6', eye: '#ffffff', status: 'asleep', statusText: '休眠', summary: '心跳已暂停', lastWake: '昨天', pinned: false },
+        ],
+      },
+      calm: {
+        label: '状态：全员待机',
+        dotClass: 'busy',
+        bots: [
+          { id: 'b-mo', name: '小墨', role: '主研发助手', shape: 'mochi', body: '#111113', eye: '#ffffff', status: 'idle', statusText: '12分钟前', summary: '一切平稳，等待下一跳（18 分钟后）', lastWake: '12分钟前', pinned: true },
+          { id: 'b-cat', name: '巡检猫', role: 'CI 与构建守望', shape: 'cat', body: '#EF8A3C', eye: '#ffffff', status: 'idle', statusText: '35分钟前', summary: '最近一次全量构建与单测全部绿灯', lastWake: '35分钟前', pinned: true },
+          { id: 'b-desk', name: '文档机', role: 'Wiki 自动同步', shape: 'deskbot', body: '#2C3E70', eye: '#ffffff', status: 'idle', statusText: '2小时前', summary: 'Wiki 与源码保持一致', lastWake: '2小时前', pinned: true },
+          { id: 'b-mint', name: '夜猫复盘', role: '每日反思归档', shape: 'classic', body: '#57C2A6', eye: '#ffffff', status: 'asleep', statusText: '休眠', summary: '今晚 23:00 自动唤醒', lastWake: '昨天', pinned: false },
+        ],
+      },
+    }
+
+    const PROPOSALS = [
+      {
+        id: 'current',
+        short: '现状（基线）',
+        rec: false,
+        badge: '当前实现',
+        badgeTone: 'warn',
+        title: '现状：侧栏顶部独立 [对话 | Bot] 分段盒子（硬模态切换）',
+        desc: '当前把「对话」与「Bot」做成两个完全隔离的侧栏世界。切到 Bot 会隐藏搜索/技能/项目并强制打开第一个 Bot；退回对话时若停留在 Bot 会话还会反向补偿跳到新建空态；且桌面侧栏收起成 56px 窄栏时，切换器直接消失。',
+        pros: ['Bot 列表独享侧栏，视角纯净'],
+        cons: ['收起态完全无法切 Bot', '在对话模式下看不到哪个 Bot 待确认/出错', '来回切丢项目上下文', '顶部多一层带框 segmented 略显厚重'],
+        tryHint: '试试切到「桌面收起」看看 Bot 入口是不是没了；或在展开态来回点「对话 / Bot」感受上下文割裂。',
+        matrix: {
+          arch: '侧栏内独立分段盒，整栏硬切',
+          collapsed: ['不可用（入口消失）', 'score-weak'],
+          awareness: ['无（必须切进去看）', 'score-weak'],
+          continuity: ['较差（切回跳空对话）', 'score-weak'],
+          cost: '—（现状）',
+          fit: '对照基准',
+        },
+      },
+      {
+        id: 'A',
+        short: '方案 A · 同屏融合',
+        rec: true,
+        badge: '推荐 · 零切换心智',
+        badgeTone: 'rec',
+        title: '方案 A：取消「对话 / Bot」硬模式，Bot 成为侧栏一级原生分区',
+        desc: '既然每个 Bot 本质上就是一条常驻会话，不如彻底消灭「模式切换」！删掉顶部 segmented 盒子，把 Bots 做成与「项目 / 普通对话」平级、默认置顶且可折叠排序的原生分区（多于 3 个自动折叠为「展开全部」）。在写代码的同时，Bot 谁在忙、谁待确认一目了然，点一下即切，点回项目无缝续接。',
+        pros: ['零模式切换成本，彻底消除割裂', '释放顶部 44px 高度，视觉最轻盈', '收起态直接露活跃 Bot 吉祥物头像', '改造成本适中，完全复用现有分区组件'],
+        cons: ['Bot 极多（>8 个）时需要折叠或搜索'],
+        tryHint: '直接点击侧栏里的 Bot 与项目会话来回切换，再切到「桌面收起」体验窄栏直达 Bot 头像！',
+        matrix: {
+          arch: '取消模式，Bots 变侧栏一级分区',
+          collapsed: ['极佳（窄栏露 Bot 头像）', 'score-good'],
+          awareness: ['极佳（常驻同屏可见）', 'score-good'],
+          continuity: ['极佳（不跳空、不丢展开态）', 'score-good'],
+          cost: '中低（复用侧栏分区）',
+          fit: '1–8 个 Bot，高频穿插项目与 Bot',
+        },
+      },
+      {
+        id: 'B',
+        short: '方案 B · 极轻双轨',
+        rec: true,
+        badge: '推荐 · 重度工作台',
+        badgeTone: 'rec',
+        title: '方案 B：最左侧 48px 极轻模式轨（Activity Rail）+ 置顶 Bot 快捷头像',
+        desc: '参考 Linear / Arc / Slack 的空间分层，但严格保持 QuickForge 的轻量底色（与侧栏同色，绝不做深色重轨）。最左轨承载「对话 / Bot」一级视角切换，以及置顶 Bot 的快捷小头像——点击轨上 Bot 头像可直接看它的会话而不替换你的项目侧栏！收起侧栏时，轨道天然保留，窄栏体验完美。',
+        pros: ['对话与 Bot 列表各自纯净，互不挤占', '收起态天然保留完整导航与状态点', '轨上挂快捷 Bot 头像：不切侧栏也能直达', '未来扩展「工作台 / 定时任务」有自然落点'],
+        cons: ['展开时总宽度增加约 48px', '移动端需退化为抽屉内底部/顶部轻切'],
+        tryHint: '试试点最左轨上的「对话 / Bot」切侧栏，再直接点轨上的小吉祥物头像：注意左侧项目树纹丝不动！',
+        matrix: {
+          arch: '48px 极轻同色模式轨 + 快捷头像',
+          collapsed: ['极佳（收起即窄轨）', 'score-good'],
+          awareness: ['极佳（轨上角标+头像）', 'score-good'],
+          continuity: ['极佳（快捷切 Bot 保留项目树）', 'score-good'],
+          cost: '中（新增极轻 Rail 层）',
+          fit: '项目多且 Bot 多，追求 IDE 级效率',
+        },
+      },
+      {
+        id: 'C',
+        short: '方案 C · 顶行轻融',
+        rec: false,
+        badge: '最小改动升级',
+        badgeTone: '',
+        title: '方案 C：顶行 Logo 同排极轻双标签 + 下拉一步直达任意 Bot',
+        desc: '如果你更喜欢当前「对话侧栏 / Bot 侧栏分离」的纯净感，但嫌现在 segmented 盒子太重占高度：直接把切换升到 Logo 同行，做成无框极轻双标签（带微弱状态点），点小箭头还能直接弹出 Bot 快选列表一步直达。同时给收起态补上一颗带状态点的一键切换钮。',
+        pros: ['代码改动最小，几乎零学习成本', '省掉一整行 44px 高度，视觉轻 50%', '下拉浮层可直接选具体 Bot，少点一次', '补齐收起态切换与状态提示'],
+        cons: ['本质仍是模态切换，切入 Bot 侧栏仍藏起项目'],
+        tryHint: '点击 Logo 旁的「对话 / Bot」切换，或点 Bot 右侧的小箭头弹出「一步直达」浮层；再切收起态看顶部切换钮。',
+        matrix: {
+          arch: 'Logo 同行极轻双标签 + 下拉快选',
+          collapsed: ['良好（补齐单键切换钮）', 'score-good'],
+          awareness: ['良好（标签旁极小状态点）', 'score-good'],
+          continuity: ['中等（浮层直达不强跳空态）', 'score-mid'],
+          cost: '极低（仅改 SidebarHeaderNav）',
+          fit: '想最小代价快速解决现有痛点',
+        },
+      },
+      {
+        id: 'D',
+        short: '方案 D · 顶栏同事胶囊',
+        rec: false,
+        badge: '打断最少 · 跨视图',
+        badgeTone: '',
+        title: '方案 D：主区顶栏常驻「在岗 Bot」胶囊 + 一键往返刚才的对话',
+        desc: '把 Bot 当作「在后台并行干活的数字同事」而非另一种侧栏：侧栏专心做项目与对话，主区顶栏右侧常驻一颗极轻的 Bot 状态胶囊（平时安静显示数量，有待确认/出错时自动浮现摘要）。点开浮层可一键催醒或跳入该 Bot 会话，进入后顶部出现「← 返回刚才的对话」轻条，审批完秒回写代码。',
+        pros: ['完全不占用侧栏结构与窄栏空间', '处理 Bot 审批后可一键秒回原项目会话', '全局状态感知最强（无论侧栏是否展开）', '可与方案 A 或 C 叠加组合'],
+        cons: ['顶栏右侧已有工作区/置顶摘要，需控宽度', '管理大量 Bot 排序时仍需进入管理列表'],
+        tryHint: '点击右上角顶栏里的 Bot 胶囊打开同事浮层，点进「小墨」后注意顶部的「← 返回刚才的对话」轻条！',
+        matrix: {
+          arch: '主区顶栏 Bot 胶囊浮层 + 一键往返',
+          collapsed: ['极佳（完全不依赖侧栏）', 'score-good'],
+          awareness: ['极佳（顶栏直接展示待办）', 'score-good'],
+          continuity: ['极佳（专属一键返回原会话）', 'score-good'],
+          cost: '中（顶栏胶囊 + 返回栈）',
+          fit: 'Bot 为后台协作者，主业写代码',
+        },
+      },
+    ]
+
+    /* =====================================================================
+       全局状态
+       ===================================================================== */
+    const state = {
+      proposal: 'A',          // 'current' | 'A' | 'B' | 'C' | 'D'
+      viewport: 'desktop',    // 'desktop' | 'collapsed' | 'mobile'
+      scenario: 'active',     // 'active' | 'error' | 'calm'
+      dark: false,
+      botMode: false,         // 用于 current / B / C 的侧栏模式
+      activeKind: 'session',  // 'session' | 'bot' | 'empty'
+      activeId: 's-1',
+      lastSessionId: 's-1',   // 方案 D 一键返回用
+      expandedProjects: { 'p-qf': true, 'p-docs': false },
+      botsSectionOpen: true,
+      botsExpandedAll: false,
+      popoverOpen: null,      // 'C-bots' | 'D-bots' | null
+      mobileDrawerOpen: true,
+    }
+
+    const $ = (sel) => document.querySelector(sel)
+    let toastTimer = null
+
+    function showToast(msg) {
+      const root = $('#toastRoot')
+      root.innerHTML = `<div class="qf-toast" role="status">${iconSvg('check', 14)}<span>${msg}</span></div>`
+      clearTimeout(toastTimer)
+      toastTimer = setTimeout(() => { root.innerHTML = '' }, 2200)
+    }
+
+    function getBots() {
+      return BOT_SCENARIOS[state.scenario].bots
+    }
+
+    function getSessionById(id) {
+      for (const p of PROJECTS) {
+        const found = p.sessions.find((s) => s.id === id)
+        if (found) return { ...found, project: p }
+      }
+      const g = GLOBAL_SESSIONS.find((s) => s.id === id)
+      return g ? { ...g, project: null } : null
+    }
+
+    function getBotAlertSummary(bots) {
+      const err = bots.find((b) => b.status === 'error')
+      const wait = bots.find((b) => b.status === 'waiting')
+      const busyCount = bots.filter((b) => b.status === 'busy').length
+      if (err) return { tone: 'error', bot: err, text: `${err.name} · 出错`, shortCount: '!' }
+      if (wait) return { tone: 'waiting', bot: wait, text: `${wait.name} · 待确认`, shortCount: '1' }
+      if (busyCount > 0) return { tone: 'busy', bot: bots.find((b) => b.status === 'busy'), text: `${busyCount} 个在忙`, shortCount: String(busyCount) }
+      return { tone: 'idle', bot: null, text: `${bots.length} 只待机`, shortCount: '' }
+    }
+
+    /* =====================================================================
+       SVG 图标与真实感 QuickForge 吉祥物生成器
+       ===================================================================== */
+    function brandSvg(size = 19) {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <polygon points="32,5.5 54.95,18.75 54.95,45.25 32,58.5 9.05,45.25 9.05,18.75" stroke="currentColor" stroke-opacity="0.58" stroke-width="4.4" stroke-linejoin="round" />
+        <path d="M36.8 11.5 L20.5 34 L30.4 34 L27.2 52.5 L43.5 30 L33.6 30 Z" fill="currentColor" />
+      </svg>`
+    }
+
+    function mascotSvg(bot, size = 22) {
+      const body = bot?.body || '#111113'
+      const eye = bot?.eye || '#ffffff'
+      const shape = bot?.shape || 'mochi'
+      const status = bot?.status || 'idle'
+
+      let extra = ''
+      if (shape === 'cat') {
+        extra = `<path d="M135 190 L118 96 L205 142 Z" fill="${body}" /><path d="M377 190 L394 96 L307 142 Z" fill="${body}" />`
+      } else if (shape === 'deskbot') {
+        extra = `<line x1="256" y1="108" x2="256" y2="62" stroke="${body}" stroke-width="18" stroke-linecap="round"/><circle cx="256" cy="52" r="22" fill="${body}" />`
+      } else if (shape === 'mochi') {
+        extra = `<path d="M256 112 Q278 62 318 82" fill="none" stroke="${body}" stroke-width="18" stroke-linecap="round"/>`
+      }
+
+      const bodyEl = shape === 'deskbot'
+        ? `<rect x="108" y="114" width="296" height="284" rx="84" fill="${body}" />`
+        : `<circle cx="256" cy="258" r="148" fill="${body}" />`
+
+      let eyes = ''
+      if (status === 'asleep') {
+        eyes = `<path d="M188 264 Q208 282 228 264" fill="none" stroke="${eye}" stroke-width="18" stroke-linecap="round"/>
+                <path d="M284 264 Q304 282 324 264" fill="none" stroke="${eye}" stroke-width="18" stroke-linecap="round"/>`
+      } else if (status === 'error') {
+        eyes = `<path d="M192 246 L224 278 M224 246 L192 278" stroke="${eye}" stroke-width="18" stroke-linecap="round"/>
+                <path d="M288 246 L320 278 M320 246 L288 278" stroke="${eye}" stroke-width="18" stroke-linecap="round"/>`
+      } else if (status === 'busy') {
+        eyes = `<ellipse cx="212" cy="256" rx="18" ry="28" fill="${eye}" />
+                <ellipse cx="304" cy="256" rx="18" ry="28" fill="${eye}" />`
+      } else {
+        eyes = `<ellipse cx="210" cy="260" rx="18" ry="32" fill="${eye}" />
+                <ellipse cx="302" cy="260" rx="18" ry="32" fill="${eye}" />`
+      }
+
+      return `<svg width="${size}" height="${size}" viewBox="0 0 512 512" fill="none" aria-hidden="true">
+        ${extra}
+        ${bodyEl}
+        <ellipse cx="216" cy="176" rx="64" ry="32" fill="#ffffff" opacity="0.14" transform="rotate(-18 216 176)" />
+        ${eyes}
+      </svg>`
+    }
+
+    function iconSvg(name, size = 15) {
+      const p = `width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`
+      const map = {
+        panelLeft: `<svg ${p}><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>`,
+        chat: `<svg ${p}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+        newChat: `<svg ${p}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h8"/><path d="M16 5h6"/><path d="M19 2v6"/></svg>`,
+        search: `<svg ${p}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+        clock: `<svg ${p}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+        book: `<svg ${p}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+        server: `<svg ${p}><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>`,
+        bot: `<svg ${p}><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>`,
+        folder: `<svg ${p}><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`,
+        branch: `<svg ${p}><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>`,
+        plus: `<svg ${p}><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
+        chevronDown: `<svg ${p}><path d="m6 9 6 6 6-6"/></svg>`,
+        chevronRight: `<svg ${p}><path d="m9 18 6-6-6-6"/></svg>`,
+        settings: `<svg ${p}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>`,
+        sliders: `<svg ${p}><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>`,
+        alarm: `<svg ${p}><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/></svg>`,
+        arrowUp: `<svg ${p}><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>`,
+        arrowLeft: `<svg ${p}><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>`,
+        menu: `<svg ${p}><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>`,
+        x: `<svg ${p}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+        check: `<svg ${p}><polyline points="20 6 9 17 4 12"/></svg>`,
+        monitor: `<svg ${p}><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>`,
+        panelRight: `<svg ${p}><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>`,
+      }
+      return map[name] || ''
+    }
+
+    /* =====================================================================
+       交互动作
+       ===================================================================== */
+    function selectSession(sessionId) {
+      state.activeKind = 'session'
+      state.activeId = sessionId
+      state.lastSessionId = sessionId
+      state.popoverOpen = null
+      if (state.viewport === 'mobile') state.mobileDrawerOpen = false
+      render()
+    }
+
+    function selectBot(botId, opts = {}) {
+      if (state.activeKind === 'session') state.lastSessionId = state.activeId
+      state.activeKind = 'bot'
+      state.activeId = botId
+      state.popoverOpen = null
+      if (opts.enterBotMode) state.botMode = true
+      if (state.viewport === 'mobile') state.mobileDrawerOpen = false
+      render()
+    }
+
+    function setBotMode(next, opts = {}) {
+      if (state.botMode === next) return
+      state.botMode = next
+      state.popoverOpen = null
+      const bots = getBots()
+
+      if (state.proposal === 'current') {
+        // 还原当前真实代码逻辑（useBotWorkspace.ts）：
+        // 进模式自动打开第一个 bot；退模式若当前是 bot 则反向补偿落到新对话空态
+        if (next && bots[0]) {
+          state.activeKind = 'bot'
+          state.activeId = bots[0].id
+        } else if (!next && state.activeKind === 'bot') {
+          state.activeKind = 'empty'
+          state.activeId = ''
+        }
+      } else if (!opts.keepActive) {
+        // 改进方案：不强制跳空对话，保留上下文或无缝切回上次会话
+        if (next && state.activeKind !== 'bot' && bots[0]) {
+          if (state.activeKind === 'session') state.lastSessionId = state.activeId
+          state.activeKind = 'bot'
+          state.activeId = bots[0].id
+        } else if (!next && state.activeKind === 'bot' && state.lastSessionId) {
+          state.activeKind = 'session'
+          state.activeId = state.lastSessionId
+        }
+      }
+      render()
+    }
+
+    /* =====================================================================
+       渲染辅助：侧栏通用区块
+       ===================================================================== */
+    function renderQuickNav(collapsed) {
+      const items = [
+        { icon: 'newChat', label: '新对话', act: 'new-chat' },
+        { icon: 'search', label: '搜索', act: 'toast:打开全局搜索（⌘K）' },
+        { icon: 'clock', label: '定时任务', act: 'toast:打开定时任务面板' },
+        { icon: 'book', label: '技能', act: 'toast:打开全局技能管理' },
+        { icon: 'server', label: 'MCP', act: 'toast:打开 MCP 服务配置' },
+        { icon: 'bot', label: '智能体', act: 'toast:打开智能体档案' },
+      ]
+      return items.map((it) => `
+        <button type="button" class="sb-row" data-act="${it.act}" title="${it.label}">
+          <span class="icon-slot">${iconSvg(it.icon, 15)}</span>
+          ${collapsed ? '' : `<span class="sb-row-label">${it.label}</span>`}
+        </button>
+      `).join('')
+    }
+
+    function renderBotRow(bot) {
+      const active = state.activeKind === 'bot' && state.activeId === bot.id
+      const toneClass = bot.status === 'error' ? 'error' : bot.status === 'waiting' ? 'waiting' : bot.status === 'busy' ? 'busy' : ''
+      return `
+        <div class="sb-row ${active ? 'active' : ''}" role="button" tabindex="0" data-act="select-bot" data-id="${bot.id}" title="${bot.name} · ${bot.summary}">
+          <span style="position:relative;display:inline-flex;flex-shrink:0;">
+            ${mascotSvg(bot, 22)}
+            ${(bot.status === 'waiting' || bot.status === 'error' || bot.status === 'busy') ? `<span class="status-dot ${bot.status}" style="right:-2px;top:-2px;"></span>` : ''}
+          </span>
+          <span class="sb-row-label">${bot.name}</span>
+          <span class="sb-row-meta hide-on-hover ${toneClass}">${bot.statusText}</span>
+          <div class="sb-row-actions">
+            <button type="button" class="mini-act-btn" data-act="wake-bot" data-id="${bot.id}" ${bot.status === 'busy' ? 'disabled' : ''} title="${bot.status === 'busy' ? '正在干活中' : '催一下'}">${iconSvg('alarm', 13)}</button>
+            <button type="button" class="mini-act-btn" data-act="toast:打开「${bot.name}」设置" title="Bot 设置">${iconSvg('sliders', 13)}</button>
+          </div>
+        </div>
+      `
+    }
+
+    function renderProjectsAndChats() {
+      const projectsHtml = PROJECTS.map((p) => {
+        const open = !!state.expandedProjects[p.id]
+        return `
+          <div>
+            <button type="button" class="sb-row" data-act="toggle-project" data-id="${p.id}">
+              <span class="icon-slot">${iconSvg('folder', 15)}</span>
+              <span class="sb-row-label">${p.name}</span>
+              <span class="sb-row-meta">${open ? iconSvg('chevronDown', 13) : iconSvg('chevronRight', 13)}</span>
+            </button>
+            ${open ? `
+              <div class="sb-indent">
+                ${p.sessions.map((s) => {
+                  const active = state.activeKind === 'session' && state.activeId === s.id
+                  return `
+                    <button type="button" class="sb-row ${active ? 'active' : ''}" data-act="select-session" data-id="${s.id}" title="${s.title}">
+                      <span class="sb-row-label">${s.title}</span>
+                      <span class="sb-row-meta">${s.time}</span>
+                    </button>
+                  `
+                }).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `
+      }).join('')
+
+      const globalsHtml = GLOBAL_SESSIONS.map((s) => {
+        const active = state.activeKind === 'session' && state.activeId === s.id
+        return `
+          <button type="button" class="sb-row ${active ? 'active' : ''}" data-act="select-session" data-id="${s.id}" title="${s.title}">
+            <span class="sb-row-label">${s.title}</span>
+            <span class="sb-row-meta">${s.time}</span>
+          </button>
+        `
+      }).join('')
+
+      return `
+        <div class="sb-section">
+          <div class="sb-section-head">
+            <span class="sb-section-title">项目</span>
+            <span class="sb-section-count">${PROJECTS.length}</span>
+            <button type="button" class="sb-section-plus" data-act="toast:添加本地项目目录" title="添加项目">${iconSvg('plus', 13)}</button>
+          </div>
+          ${projectsHtml}
+        </div>
+        <div class="sb-section">
+          <div class="sb-section-head">
+            <span class="sb-section-title">普通对话</span>
+            <span class="sb-section-count">${GLOBAL_SESSIONS.length}</span>
+            <button type="button" class="sb-section-plus" data-act="new-chat" title="新建普通对话">${iconSvg('plus', 13)}</button>
+          </div>
+          ${globalsHtml}
+        </div>
+      `
+    }
+
+    function renderBotsListFull() {
+      const bots = getBots()
+      return `
+        <div class="sb-section">
+          <div class="sb-section-head">
+            <span class="sb-section-title">Bots</span>
+            <span class="sb-section-count">${bots.length}</span>
+            <button type="button" class="sb-section-plus" data-act="toast:打开新建 Bot 对话框" title="新建 Bot">${iconSvg('plus', 13)}</button>
+          </div>
+          ${bots.map(renderBotRow).join('')}
+        </div>
+      `
+    }
+
+    /* =====================================================================
+       各方案的侧栏装配
+       ===================================================================== */
+    function renderDesktopShell() {
+      const collapsed = state.viewport === 'collapsed'
+      const bots = getBots()
+      const alertInfo = getBotAlertSummary(bots)
+      const p = state.proposal
+
+      let railHtml = ''
+      let sidebarHeaderHtml = ''
+      let sidebarScrollHtml = ''
+      let sidebarFooterHtml = `
+        <div class="sb-footer">
+          <button type="button" class="sb-row" data-act="toast:打开设置" title="设置">
+            <span class="icon-slot">${iconSvg('settings', 15)}</span>
+            ${collapsed ? '' : '<span class="sb-row-label">设置</span>'}
+          </button>
+        </div>
+      `
+
+      /* ---------- 现状（基线） ---------- */
+      if (p === 'current') {
+        sidebarHeaderHtml = `
+          <div class="sb-header">
+            <div class="sb-top-row">
+              <button type="button" class="icon-slot" data-act="toggle-collapse" title="展开 / 收起侧栏">${brandSvg(19)}</button>
+              ${collapsed ? '' : `
+                <button type="button" class="host-pill" data-act="toast:切换局域网主机">${iconSvg('monitor', 13)}<span>本机</span>${iconSvg('chevronDown', 12)}</button>
+                <button type="button" class="icon-btn" style="margin-left:auto" data-act="toggle-collapse" title="收起侧栏">${iconSvg('panelLeft', 15)}</button>
+              `}
+            </div>
+            ${collapsed ? '' : `
+              <div class="current-mode-track" role="group" aria-label="对话与 Bot 切换">
+                <button type="button" class="current-mode-opt ${!state.botMode ? 'active' : ''}" data-act="mode-chat">
+                  ${iconSvg('chat', 14)}<span>对话</span>
+                </button>
+                <button type="button" class="current-mode-opt ${state.botMode ? 'active' : ''}" data-act="mode-bot">
+                  ${mascotSvg({ body: '#111113', eye: '#fff', shape: 'mochi', status: 'idle' }, 17)}<span>Bot</span>
+                </button>
+              </div>
+            `}
+            <div style="margin-top:6px;">
+              ${state.botMode ? `
+                <button type="button" class="sb-row" data-act="toast:打开新建 Bot 对话框" title="新建 Bot">
+                  <span class="icon-slot">${iconSvg('plus', 15)}</span>
+                  ${collapsed ? '' : '<span class="sb-row-label">新建 Bot</span>'}
+                </button>
+              ` : renderQuickNav(collapsed)}
+            </div>
+          </div>
+        `
+        if (collapsed) {
+          sidebarScrollHtml = `
+            <div class="sb-scroll">
+              <div class="collapsed-gap-notice" title="现状痛点：收起态下模式切换器被隐藏，无法切换到 Bot">收起态<br/>无 Bot<br/>入口</div>
+            </div>
+          `
+        } else {
+          sidebarScrollHtml = `<div class="sb-scroll">${state.botMode ? renderBotsListFull() : renderProjectsAndChats()}</div>`
+        }
+      }
+
+      /* ---------- 方案 A：同屏融合（取消硬切换） ---------- */
+      if (p === 'A') {
+        const visibleBots = state.botsExpandedAll ? bots : bots.slice(0, 3)
+        const hiddenCount = Math.max(0, bots.length - visibleBots.length)
+        const activeAlerts = bots.filter((b) => b.status === 'busy' || b.status === 'waiting' || b.status === 'error').length
+
+        sidebarHeaderHtml = `
+          <div class="sb-header">
+            <div class="sb-top-row">
+              <button type="button" class="icon-slot" data-act="toggle-collapse" title="展开 / 收起侧栏">${brandSvg(19)}</button>
+              ${collapsed ? '' : `
+                <button type="button" class="host-pill" data-act="toast:切换局域网主机">${iconSvg('monitor', 13)}<span>本机</span>${iconSvg('chevronDown', 12)}</button>
+                <button type="button" class="icon-btn" style="margin-left:auto" data-act="toggle-collapse" title="收起侧栏">${iconSvg('panelLeft', 15)}</button>
+              `}
+            </div>
+            <div style="margin-top:4px;">${renderQuickNav(collapsed)}</div>
+          </div>
+        `
+
+        if (collapsed) {
+          sidebarScrollHtml = `
+            <div class="sb-scroll">
+              <div class="rail-sep"></div>
+              ${bots.slice(0, 4).map((b) => {
+                const isAct = state.activeKind === 'bot' && state.activeId === b.id
+                return `
+                  <button type="button" class="rail-bot-btn ${isAct ? 'active' : ''}" data-act="select-bot" data-id="${b.id}" title="${b.name} · ${b.statusText}：${b.summary}">
+                    ${mascotSvg(b, 24)}
+                    ${(b.status === 'waiting' || b.status === 'error' || b.status === 'busy') ? `<span class="status-dot ${b.status}"></span>` : ''}
+                  </button>
+                `
+              }).join('')}
+              <button type="button" class="rail-btn" data-act="toast:新建 Bot" title="新建 Bot">${iconSvg('plus', 14)}</button>
+            </div>
+          `
+        } else {
+          sidebarScrollHtml = `
+            <div class="sb-scroll">
+              <div class="sb-section">
+                <div class="sb-section-head">
+                  <button type="button" class="sb-section-title" data-act="toggle-bots-section">
+                    <span>Bots</span>
+                    ${activeAlerts > 0 ? `<span class="status-dot inline ${alertInfo.tone}"></span>` : ''}
+                  </button>
+                  <span class="sb-section-count">${bots.length}</span>
+                  <button type="button" class="sb-section-plus" style="opacity:1" data-act="toast:打开新建 Bot 对话框" title="新建 Bot">${iconSvg('plus', 13)}</button>
+                </div>
+                ${state.botsSectionOpen ? `
+                  ${visibleBots.map(renderBotRow).join('')}
+                  ${hiddenCount > 0 ? `<button type="button" class="sb-more-btn" data-act="toggle-bots-all">展开全部 ${bots.length} 个 Bot</button>` : ''}
+                  ${state.botsExpandedAll && bots.length > 3 ? `<button type="button" class="sb-more-btn" data-act="toggle-bots-all">收起部分 Bot</button>` : ''}
+                ` : ''}
+              </div>
+              ${renderProjectsAndChats()}
+            </div>
+          `
+        }
+      }
+
+      /* ---------- 方案 B：极轻 48px 模式轨 (Activity Rail) ---------- */
+      if (p === 'B') {
+        const pinnedBots = bots.filter((b) => b.pinned)
+        railHtml = `
+          <nav class="qf-rail" aria-label="主视角模式轨">
+            <button type="button" class="rail-btn" data-act="toggle-collapse" title="展开 / 收起侧栏">${brandSvg(19)}</button>
+            <div class="rail-sep"></div>
+            <button type="button" class="rail-btn ${!state.botMode ? 'active' : ''}" data-act="mode-chat-keep" title="对话工作台（项目与普通会话）">
+              ${iconSvg('chat', 16)}
+            </button>
+            <button type="button" class="rail-btn ${state.botMode ? 'active' : ''}" data-act="mode-bot-keep" title="Bot 工作台 · ${alertInfo.text}">
+              ${mascotSvg({ body: '#111113', eye: '#fff', shape: 'mochi', status: 'idle' }, 20)}
+              ${alertInfo.tone !== 'idle' ? `<span class="status-dot ${alertInfo.tone}"></span>` : ''}
+            </button>
+            <div class="rail-sep"></div>
+            ${pinnedBots.map((b) => {
+              const isAct = state.activeKind === 'bot' && state.activeId === b.id
+              return `
+                <button type="button" class="rail-bot-btn ${isAct ? 'active' : ''}" data-act="select-bot" data-id="${b.id}" title="直达 ${b.name}（不切换左侧列表）· ${b.statusText}">
+                  ${mascotSvg(b, 23)}
+                  ${(b.status === 'waiting' || b.status === 'error' || b.status === 'busy') ? `<span class="status-dot ${b.status}"></span>` : ''}
+                </button>
+              `
+            }).join('')}
+            <button type="button" class="rail-btn" data-act="toast:新建 Bot" title="新建 Bot">${iconSvg('plus', 14)}</button>
+            <div class="rail-spacer"></div>
+            <button type="button" class="rail-btn" data-act="toast:打开全局搜索（⌘K）" title="搜索">${iconSvg('search', 15)}</button>
+            <button type="button" class="rail-btn" data-act="toast:打开设置" title="设置">${iconSvg('settings', 15)}</button>
+            <button type="button" class="rail-btn" data-act="toggle-collapse" title="${collapsed ? '展开侧栏列表' : '收起侧栏列表'}">${iconSvg('panelLeft', 15)}</button>
+          </nav>
+        `
+
+        sidebarHeaderHtml = `
+          <div class="sb-header">
+            <div class="sb-top-row">
+              <span style="font-size:12.5px;font-weight:600;padding-left:2px;">${state.botMode ? 'Bots' : '对话'}</span>
+              <button type="button" class="host-pill" style="margin-left:2px;" data-act="toast:切换局域网主机">${iconSvg('monitor', 12)}<span>本机</span>${iconSvg('chevronDown', 11)}</button>
+              <button type="button" class="icon-btn" style="margin-left:auto" data-act="${state.botMode ? 'toast:打开新建 Bot 对话框' : 'new-chat'}" title="${state.botMode ? '新建 Bot' : '新对话'}">${iconSvg(state.botMode ? 'plus' : 'newChat', 15)}</button>
+            </div>
+            ${state.botMode ? '' : `
+              <div style="margin-top:2px;">
+                ${[
+                  { icon: 'clock', label: '定时任务', act: 'toast:打开定时任务面板' },
+                  { icon: 'book', label: '技能', act: 'toast:打开全局技能管理' },
+                  { icon: 'server', label: 'MCP', act: 'toast:打开 MCP 服务配置' },
+                  { icon: 'bot', label: '智能体', act: 'toast:打开智能体档案' },
+                ].map((it) => `
+                  <button type="button" class="sb-row" data-act="${it.act}">
+                    <span class="icon-slot">${iconSvg(it.icon, 15)}</span>
+                    <span class="sb-row-label">${it.label}</span>
+                  </button>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `
+        sidebarScrollHtml = `<div class="sb-scroll">${state.botMode ? renderBotsListFull() : renderProjectsAndChats()}</div>`
+        sidebarFooterHtml = '' // 设置与收起已在左侧轨底部
+      }
+
+      /* ---------- 方案 C：顶行极轻双标签 + 下拉直选 ---------- */
+      if (p === 'C') {
+        sidebarHeaderHtml = `
+          <div class="sb-header">
+            <div class="sb-top-row">
+              <button type="button" class="icon-slot" data-act="toggle-collapse" title="展开 / 收起侧栏">${brandSvg(19)}</button>
+              ${collapsed ? '' : `
+                <div class="inline-mode-tabs" role="group" aria-label="对话与 Bot 切换">
+                  <button type="button" class="inline-mode-tab ${!state.botMode ? 'active' : ''}" data-act="mode-chat">对话</button>
+                  <button type="button" class="inline-mode-tab ${state.botMode ? 'active' : ''}" data-act="mode-bot" title="${alertInfo.text}">
+                    <span>Bot</span>
+                    ${alertInfo.tone !== 'idle' ? `<span class="status-dot inline ${alertInfo.tone}"></span>` : ''}
+                  </button>
+                  <button type="button" class="inline-mode-chevron" data-act="toggle-popover" data-id="C-bots" title="快速直选某只 Bot">
+                    ${iconSvg('chevronDown', 13)}
+                  </button>
+                </div>
+                <button type="button" class="icon-btn" style="margin-left:auto" data-act="toggle-collapse" title="收起侧栏">${iconSvg('panelLeft', 15)}</button>
+              `}
+            </div>
+            ${collapsed ? `
+              <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:4px;">
+                <button type="button" class="rail-btn active" data-act="toggle-mode" title="当前：${state.botMode ? 'Bot 模式（点此切回对话）' : '对话模式（点此切到 Bot · ' + alertInfo.text + '）'}">
+                  ${state.botMode ? mascotSvg({ body: '#111113', eye: '#fff', shape: 'mochi', status: 'idle' }, 20) : iconSvg('chat', 16)}
+                  ${!state.botMode && alertInfo.tone !== 'idle' ? `<span class="status-dot ${alertInfo.tone}"></span>` : ''}
+                </button>
+              </div>
+              <div style="margin-top:6px;">
+                ${state.botMode ? `
+                  <button type="button" class="sb-row" data-act="toast:新建 Bot" title="新建 Bot"><span class="icon-slot">${iconSvg('plus', 15)}</span></button>
+                ` : renderQuickNav(true)}
+              </div>
+            ` : `
+              <div style="margin-top:4px;">
+                ${state.botMode ? `
+                  <button type="button" class="sb-row" data-act="toast:打开新建 Bot 对话框">
+                    <span class="icon-slot">${iconSvg('plus', 15)}</span>
+                    <span class="sb-row-label">新建 Bot</span>
+                  </button>
+                ` : renderQuickNav(false)}
+              </div>
+            `}
+          </div>
+        `
+        sidebarScrollHtml = collapsed
+          ? `<div class="sb-scroll">${state.botMode ? bots.slice(0, 4).map((b) => `
+              <button type="button" class="rail-bot-btn ${state.activeKind === 'bot' && state.activeId === b.id ? 'active' : ''}" data-act="select-bot" data-id="${b.id}" title="${b.name} · ${b.statusText}">
+                ${mascotSvg(b, 23)}
+                ${(b.status === 'waiting' || b.status === 'error' || b.status === 'busy') ? `<span class="status-dot ${b.status}"></span>` : ''}
+              </button>
+            `).join('') : ''}</div>`
+          : `<div class="sb-scroll">${state.botMode ? renderBotsListFull() : renderProjectsAndChats()}</div>`
+      }
+
+      /* ---------- 方案 D：顶栏常驻 Bot 同事胶囊 + 一键往返 ---------- */
+      if (p === 'D') {
+        sidebarHeaderHtml = `
+          <div class="sb-header">
+            <div class="sb-top-row">
+              <button type="button" class="icon-slot" data-act="toggle-collapse" title="展开 / 收起侧栏">${brandSvg(19)}</button>
+              ${collapsed ? '' : `
+                <button type="button" class="host-pill" data-act="toast:切换局域网主机">${iconSvg('monitor', 13)}<span>本机</span>${iconSvg('chevronDown', 12)}</button>
+                <button type="button" class="icon-btn" style="margin-left:auto" data-act="toggle-collapse" title="收起侧栏">${iconSvg('panelLeft', 15)}</button>
+              `}
+            </div>
+            <div style="margin-top:4px;">${renderQuickNav(collapsed)}</div>
+          </div>
+        `
+        sidebarScrollHtml = collapsed
+          ? `<div class="sb-scroll"></div>`
+          : `<div class="sb-scroll">${renderProjectsAndChats()}</div>`
+      }
+
+      /* ---------- 浮层（方案 C / 方案 D） ---------- */
+      let popoverHtml = ''
+      if (state.popoverOpen === 'C-bots' && p === 'C') {
+        popoverHtml = renderBotQuickPopover('align-sidebar', true)
+      } else if (state.popoverOpen === 'D-bots' && p === 'D') {
+        popoverHtml = renderBotQuickPopover('align-right', false)
+      }
+
+      const sidebarClass = p === 'B'
+        ? (collapsed ? 'qf-sidebar hidden-by-rail' : 'qf-sidebar')
+        : (collapsed ? 'qf-sidebar collapsed' : 'qf-sidebar')
+
+      return `
+        <div class="qf-window">
+          <div class="qf-titlebar">
+            <div class="win-dots"><span class="win-dot"></span><span class="win-dot"></span><span class="win-dot"></span></div>
+            <div class="win-caption">QuickForge · ${PROPOSALS.find((x) => x.id === p).short}</div>
+            <div style="width:40px"></div>
+          </div>
+          <div class="qf-shell">
+            ${railHtml}
+            <aside class="${sidebarClass}">
+              ${sidebarHeaderHtml}
+              ${sidebarScrollHtml}
+              ${sidebarFooterHtml}
+            </aside>
+            ${renderMainCanvas(alertInfo)}
+            ${popoverHtml}
+          </div>
+        </div>
+      `
+    }
+
+    function renderBotQuickPopover(alignClass, showModeFooter) {
+      const bots = getBots()
+      return `
+        <div class="qf-popover ${alignClass}" role="dialog" aria-label="快速切换 Bot">
+          <div class="pop-head">
+            <span>在岗 Bots（${bots.length}）</span>
+            <button type="button" style="color:var(--foreground);font-weight:500;font-size:11.5px;" data-act="toast:打开新建 Bot 对话框">+ 新建</button>
+          </div>
+          ${bots.map((b) => {
+            const isAct = state.activeKind === 'bot' && state.activeId === b.id
+            const toneClass = b.status === 'error' ? 'error' : b.status === 'waiting' ? 'waiting' : b.status === 'busy' ? 'busy' : ''
+            return `
+              <div class="pop-item ${isAct ? 'active' : ''}" role="button" tabindex="0" data-act="select-bot" data-id="${b.id}">
+                <span style="position:relative;display:inline-flex;flex-shrink:0;">
+                  ${mascotSvg(b, 26)}
+                  ${(b.status === 'waiting' || b.status === 'error' || b.status === 'busy') ? `<span class="status-dot ${b.status}" style="right:-2px;top:-2px;box-shadow:0 0 0 2px var(--popover);"></span>` : ''}
+                </span>
+                <div class="pop-item-info">
+                  <div class="pop-item-name">
+                    <span>${b.name}</span>
+                    <span class="sb-row-meta ${toneClass}" style="margin-left:auto">${b.statusText}</span>
+                  </div>
+                  <div class="pop-item-sub">${b.summary}</div>
+                </div>
+                <button type="button" class="mini-act-btn" data-act="wake-bot" data-id="${b.id}" ${b.status === 'busy' ? 'disabled' : ''} title="催一下">${iconSvg('alarm', 13)}</button>
+              </div>
+            `
+          }).join('')}
+          ${showModeFooter ? `
+            <div class="pop-divider"></div>
+            <button type="button" class="pop-item" data-act="mode-bot" style="padding:6px 8px;color:var(--muted-foreground);font-size:12px;">
+              ${iconSvg('sliders', 14)}<span>进入完整 Bot 列表与排序管理</span>
+            </button>
+          ` : ''}
+        </div>
+      `
+    }
+
+    function renderMainCanvas(alertInfo) {
+      const bots = getBots()
+      const p = state.proposal
+      let headerLeft = ''
+      let bodyHtml = ''
+      let returnBarHtml = ''
+
+      if (state.activeKind === 'bot') {
+        const bot = bots.find((b) => b.id === state.activeId) || bots[0]
+        headerLeft = `
+          ${mascotSvg(bot, 22)}
+          <span class="conv-title">${bot.name}</span>
+          <span class="conv-slash">/</span>
+          <span class="conv-project">${bot.role}</span>
+        `
+        if (p === 'D' && state.lastSessionId) {
+          const prev = getSessionById(state.lastSessionId)
+          if (prev) {
+            returnBarHtml = `
+              <div class="return-bar">
+                <button type="button" class="return-btn" data-act="return-last-session">
+                  ${iconSvg('arrowLeft', 13)}
+                  <span>返回刚才的对话：${prev.project ? prev.project.name + ' · ' : ''}${prev.title}</span>
+                </button>
+                <span>Bot 会话独立上下文</span>
+              </div>
+            `
+          }
+        }
+
+        const statusCard = bot.status === 'waiting'
+          ? `<div class="inline-card-box warn">
+               <div>
+                 <div style="font-weight:550;color:var(--warn-strong);font-size:12.5px;">等待你的审批确认</div>
+                 <div style="font-size:12px;color:var(--muted-foreground);margin-top:2px;">${bot.summary}</div>
+               </div>
+               <div style="display:flex;gap:6px;">
+                 <button type="button" class="card-action-ghost" data-act="toast:已拒绝该操作">暂缓</button>
+                 <button type="button" class="card-action-btn" data-act="toast:已批准，${bot.name}继续执行">批准继续</button>
+               </div>
+             </div>`
+          : bot.status === 'error'
+          ? `<div class="inline-card-box err">
+               <div>
+                 <div style="font-weight:550;color:var(--destructive);font-size:12.5px;">心跳执行异常</div>
+                 <div style="font-size:12px;color:var(--muted-foreground);margin-top:2px;">${bot.summary}</div>
+               </div>
+               <button type="button" class="card-action-ghost" data-act="wake-bot" data-id="${bot.id}">立刻重试</button>
+             </div>`
+          : `<div class="inline-card-box">
+               <div>
+                 <div style="font-weight:550;font-size:12.5px;">当前状态 · ${bot.statusText}</div>
+                 <div style="font-size:12px;color:var(--muted-foreground);margin-top:2px;">${bot.summary}</div>
+               </div>
+               <button type="button" class="card-action-ghost" data-act="wake-bot" data-id="${bot.id}" ${bot.status === 'busy' ? 'disabled' : ''}>催一下</button>
+             </div>`
+
+        bodyHtml = `
+          <div class="chat-col">
+            ${statusCard}
+            <div class="msg-ai">
+              <div class="msg-bot-meta">
+                ${mascotSvg(bot, 18)}
+                <strong>${bot.name}</strong>
+                <span>· 上次唤醒 ${bot.lastWake}</span>
+              </div>
+              <div>我已完成本轮工作区巡检并更新了记忆笔记。${bot.summary}。你可以直接在这里给我下达长期目标，或调整我的心跳周期。</div>
+            </div>
+            <div class="msg-user">好的，顺便帮我看一下这次改动对移动端抽屉的影响。</div>
+          </div>
+        `
+      } else if (state.activeKind === 'session') {
+        const s = getSessionById(state.activeId) || getSessionById('s-1')
+        headerLeft = `
+          <span class="conv-title">${s.title}</span>
+          ${s.project ? `
+            <span class="conv-slash">/</span>
+            <span class="conv-project">${iconSvg('folder', 13)}<span>${s.project.name}</span></span>
+            <button type="button" class="conv-branch" data-act="toast:打开 Git 分支菜单">
+              ${iconSvg('branch', 13)}<span>${s.project.branch}</span>
+              ${s.project.dirty ? `<span style="padding:0 5px;border-radius:999px;background:color-mix(in oklab,var(--warn-strong) 14%,transparent);color:var(--warn-strong);font-size:10.5px;font-weight:600;">${s.project.dirty}</span>` : ''}
+            </button>
+          ` : ''}
+        `
+        bodyHtml = `
+          <div class="chat-col">
+            <div class="msg-user">对话 bot 切换你觉得有什么更好的方案，设计一下 html 给我看一下。</div>
+            <div class="msg-ai">
+              <div>当前顶部独立的分段切换条在侧栏收起时会隐藏入口，且切进 Bot 模式后隐藏了搜索与项目树。我们可以结合侧栏结构、状态感知与上下文连续性来对比 4 种改进思路：同屏分区、极轻双轨、顶行轻融、以及顶栏在岗胶囊。</div>
+              <div class="inline-card-box">
+                <div>
+                  <div style="font-weight:520;font-size:12.5px;">工作区上下文保持中</div>
+                  <div style="font-size:12px;color:var(--muted-foreground);margin-top:2px;">左侧项目树展开态与当前分支会话正在被保留，随时可跨去查看 Bot 再切回。</div>
+                </div>
+                <span style="font-size:11px;color:var(--muted-foreground);white-space:nowrap;">${s.project ? s.project.name : '普通对话'}</span>
+              </div>
+            </div>
+          </div>
+        `
+      } else {
+        headerLeft = `<span class="conv-title">新对话</span>`
+        bodyHtml = `
+          <div class="empty-chat">
+            ${brandSvg(30)}
+            <div class="empty-chat-title">已退回新对话空态（现状行为）</div>
+            <div class="empty-chat-sub">注意看：在现状逻辑中，当你从 Bot 模式切回「对话」模式时，因为当前停留在 Bot 会话，系统会反向补偿清空主区落回新对话——刚才正在看的项目会话需要重新翻找。</div>
+          </div>
+        `
+      }
+
+      const headerBotPill = p === 'D' ? `
+        <button type="button" class="header-bot-pill ${state.popoverOpen === 'D-bots' ? 'open' : ''} ${alertInfo.tone === 'waiting' ? 'alert-waiting' : alertInfo.tone === 'error' ? 'alert-error' : ''}" data-act="toggle-popover" data-id="D-bots" title="查看所有在岗 Bot 状态并快速切换">
+          ${mascotSvg(alertInfo.bot || bots[0], 19)}
+          <span>${alertInfo.text}</span>
+          ${iconSvg('chevronDown', 12)}
+        </button>
+      ` : ''
+
+      return `
+        <main class="qf-main">
+          <header class="qf-conv-header">
+            ${headerLeft}
+            <div class="conv-header-right">
+              ${headerBotPill}
+              <button type="button" class="icon-btn" data-act="toast:切换右侧工作区面板" title="工作区面板">${iconSvg('panelRight', 15)}</button>
+            </div>
+          </header>
+          ${returnBarHtml}
+          <div class="qf-chat-body">${bodyHtml}</div>
+          <div class="qf-composer-wrap">
+            <div class="qf-composer">
+              <div class="composer-placeholder">${state.activeKind === 'bot' ? '给 Bot 发消息，或交代下一个自主目标…' : '输入指令、拖入文件，或用 / 触发技能…'}</div>
+              <div class="composer-bottom">
+                <span>${state.activeKind === 'bot' ? '持久 Bot 会话 · 独立工作区' : 'quickforge · dev'}</span>
+                <button type="button" class="composer-send" data-act="toast:演示原型暂不发送真实请求" aria-label="发送">${iconSvg('arrowUp', 14)}</button>
+              </div>
+            </div>
+          </div>
+        </main>
+      `
+    }
+
+    /* =====================================================================
+       移动端 H5 视图（Liquid Glass 磨玻璃 + 44px 热区）
+       ===================================================================== */
+    function renderMobileShell() {
+      const bots = getBots()
+      const alertInfo = getBotAlertSummary(bots)
+      const p = state.proposal
+      const currentBot = state.activeKind === 'bot' ? (bots.find((b) => b.id === state.activeId) || bots[0]) : null
+      const currentSession = state.activeKind === 'session' ? getSessionById(state.activeId) : null
+
+      const topTitle = currentBot
+        ? `${mascotSvg(currentBot, 20)}<span class="conv-title" style="font-size:13px;">${currentBot.name}</span><span style="margin-left:auto;font-size:11px;color:var(--muted-foreground)">${currentBot.statusText}</span>`
+        : `<span class="conv-title" style="font-size:13px;">${currentSession ? currentSession.title : '新对话'}</span>`
+
+      let drawerTop = ''
+      let drawerBody = ''
+
+      if (p === 'A') {
+        drawerTop = `
+          <div style="display:flex;align-items:center;gap:8px;padding:12px 12px 6px;">
+            <span class="icon-slot">${brandSvg(19)}</span>
+            <span style="font-weight:600;font-size:13.5px;">QuickForge</span>
+            <button type="button" class="mobile-glass-btn" style="margin-left:auto;width:36px;height:36px;" data-act="toggle-mobile-drawer">${iconSvg('x', 15)}</button>
+          </div>
+          <div style="display:flex;gap:8px;padding:4px 12px 8px;">
+            <button type="button" class="ctrl-pill" style="flex:1;height:40px;justify-content:flex-start;" data-act="toast:搜索">${iconSvg('search', 15)}<span>搜索对话与 Bot</span></button>
+            <button type="button" class="ctrl-pill" style="width:40px;height:40px;justify-content:center;padding:0;" data-act="new-chat">${iconSvg('newChat', 16)}</button>
+          </div>
+        `
+        drawerBody = `<div class="sb-scroll">${renderBotsListFull()}${renderProjectsAndChats()}</div>`
+      } else if (p === 'D') {
+        drawerTop = `
+          <div style="display:flex;align-items:center;gap:8px;padding:12px 12px 6px;">
+            <span class="icon-slot">${brandSvg(19)}</span>
+            <span style="font-weight:600;font-size:13.5px;">对话列表</span>
+            <button type="button" class="mobile-glass-btn" style="margin-left:auto;width:36px;height:36px;" data-act="toggle-mobile-drawer">${iconSvg('x', 15)}</button>
+          </div>
+          <div style="padding:2px 12px 8px;font-size:11.5px;color:var(--muted-foreground);">移动端右上角玻璃按钮直达「在岗 Bots」浮层</div>
+        `
+        drawerBody = `<div class="sb-scroll">${renderProjectsAndChats()}</div>`
+      } else {
+        // current / B / C 在移动端抽屉均提供明确 44px 触控切换，其中 B/C 带有状态点感知
+        drawerTop = `
+          <div style="display:flex;align-items:center;gap:8px;padding:12px 12px 8px;">
+            <div class="current-mode-track" style="margin-top:0;flex:1;">
+              <button type="button" class="current-mode-opt ${!state.botMode ? 'active' : ''}" style="height:34px;" data-act="mode-chat">
+                ${iconSvg('chat', 14)}<span>对话</span>
+              </button>
+              <button type="button" class="current-mode-opt ${state.botMode ? 'active' : ''}" style="height:34px;" data-act="mode-bot">
+                ${mascotSvg({ body: '#111113', eye: '#fff', shape: 'mochi', status: 'idle' }, 17)}<span>Bot</span>
+                ${p !== 'current' && alertInfo.tone !== 'idle' ? `<span class="status-dot inline ${alertInfo.tone}"></span>` : ''}
+              </button>
+            </div>
+            <button type="button" class="mobile-glass-btn" style="width:40px;height:40px;" data-act="toggle-mobile-drawer">${iconSvg('x', 15)}</button>
+          </div>
+        `
+        drawerBody = `<div class="sb-scroll">${state.botMode ? renderBotsListFull() : renderProjectsAndChats()}</div>`
+      }
+
+      return `
+        <div class="mobile-frame">
+          <div class="mobile-topbar">
+            <button type="button" class="mobile-glass-btn" data-act="toggle-mobile-drawer" aria-label="打开侧栏">
+              ${iconSvg('menu', 18)}
+              ${p !== 'current' && alertInfo.tone !== 'idle' ? `<span class="status-dot ${alertInfo.tone}" style="right:6px;top:6px;"></span>` : ''}
+            </button>
+            <div class="mobile-pill-title">${topTitle}</div>
+            ${p === 'D' ? `
+              <button type="button" class="mobile-glass-btn" data-act="toggle-popover" data-id="D-bots" title="${alertInfo.text}">
+                ${mascotSvg(alertInfo.bot || bots[0], 22)}
+                ${alertInfo.tone !== 'idle' ? `<span class="status-dot ${alertInfo.tone}" style="right:5px;top:5px;"></span>` : ''}
+              </button>
+            ` : `
+              <button type="button" class="mobile-glass-btn" data-act="new-chat" title="新对话">${iconSvg('newChat', 17)}</button>
+            `}
+          </div>
+
+          <div class="qf-chat-body" style="padding:12px 16px;">
+            <div class="msg-user">帮我看看移动端下的对话与 Bot 切换手感</div>
+            <div class="msg-ai">
+              <div>${p === 'A' ? '方案 A 在移动端抽屉里无需顶部再切一次 Tab，打开抽屉就能直接点进正在忙的 Bot 或最近项目会话。' : p === 'D' ? '方案 D 在移动端顶栏右上角常驻一颗磨玻璃 Bot 按钮，单手拇指即可点开在岗浮层。' : '点击左上角玻璃按钮可开合移动端抽屉，感受不同方案下的切换层级。'}</div>
+            </div>
+          </div>
+
+          <div class="qf-composer-wrap" style="padding:0 12px 16px;">
+            <div class="qf-composer" style="border-radius:20px;background:var(--qf-glass-bg);backdrop-filter:blur(14px);">
+              <div class="composer-placeholder">发消息…</div>
+              <div class="composer-bottom">
+                <span>Liquid Glass · 44px 热区</span>
+                <button type="button" class="composer-send">${iconSvg('arrowUp', 14)}</button>
+              </div>
+            </div>
+          </div>
+
+          ${state.mobileDrawerOpen ? `
+            <div class="mobile-drawer-backdrop" data-act="close-mobile-backdrop">
+              <div class="mobile-drawer" onclick="event.stopPropagation()">
+                ${drawerTop}
+                ${drawerBody}
+              </div>
+            </div>
+          ` : ''}
+
+          ${state.popoverOpen === 'D-bots' && p === 'D' ? renderBotQuickPopover('align-right', false) : ''}
+        </div>
+      `
+    }
+
+    /* =====================================================================
+       总渲染管线
+       ===================================================================== */
+    function render() {
+      document.documentElement.classList.toggle('dark', state.dark)
+      $('#themeIcon').textContent = state.dark ? '☀️' : '🌙'
+      $('#themeLabel').textContent = state.dark ? '浅色' : '深色'
+
+      const sc = BOT_SCENARIOS[state.scenario]
+      $('#stateLabel').textContent = sc.label
+      $('#stateDot').className = `status-dot inline ${sc.dotClass}`
+
+      // 1. 方案 tabs
+      $('#proposalTabs').innerHTML = PROPOSALS.map((pr) => `
+        <button type="button" class="seg-btn ${state.proposal === pr.id ? 'active' : ''}" data-act="set-proposal" data-id="${pr.id}">
+          <span>${pr.short}</span>
+          ${pr.rec ? '<span class="rec-tag">推荐</span>' : ''}
+        </button>
+      `).join('')
+
+      // 2. 视口 tabs
+      const viewports = [
+        { id: 'desktop', label: '桌面展开' },
+        { id: 'collapsed', label: '桌面收起' },
+        { id: 'mobile', label: '移动端 H5' },
+      ]
+      $('#viewportTabs').innerHTML = viewports.map((vp) => `
+        <button type="button" class="seg-btn ${state.viewport === vp.id ? 'active' : ''}" data-act="set-viewport" data-id="${vp.id}">${vp.label}</button>
+      `).join('')
+
+      // 3. 方案解读卡片
+      const cur = PROPOSALS.find((pr) => pr.id === state.proposal)
+      $('#proposalBrief').innerHTML = `
+        <div>
+          <div class="brief-head">
+            <span class="brief-badge ${cur.badgeTone}">${cur.badge}</span>
+            <span class="brief-title">${cur.title}</span>
+          </div>
+          <p class="brief-desc">${cur.desc}</p>
+          <div class="brief-points">
+            ${cur.pros.map((t) => `<span class="brief-chip pro">${t}</span>`).join('')}
+            ${cur.cons.map((t) => `<span class="brief-chip con">${t}</span>`).join('')}
+          </div>
+        </div>
+        <div class="brief-try">
+          <strong>动手试一下</strong>
+          ${cur.tryHint}
+        </div>
+      `
+
+      // 4. 交互舞台
+      $('#viewportStage').innerHTML = state.viewport === 'mobile' ? renderMobileShell() : renderDesktopShell()
+
+      // 5. 对比矩阵
+      $('#compareBody').innerHTML = PROPOSALS.map((pr) => `
+        <tr class="${state.proposal === pr.id ? 'row-highlight' : ''}" data-act="set-proposal" data-id="${pr.id}">
+          <td style="font-weight:600;white-space:nowrap;">${pr.short}${pr.rec ? ' <span class="rec-tag">推荐</span>' : ''}</td>
+          <td>${pr.matrix.arch}</td>
+          <td class="${pr.matrix.collapsed[1]}">${pr.matrix.collapsed[0]}</td>
+          <td class="${pr.matrix.awareness[1]}">${pr.matrix.awareness[0]}</td>
+          <td class="${pr.matrix.continuity[1]}">${pr.matrix.continuity[0]}</td>
+          <td>${pr.matrix.cost}</td>
+          <td>${pr.matrix.fit}</td>
+        </tr>
+      `).join('')
+    }
+
+    /* =====================================================================
+       事件委托
+       ===================================================================== */
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-act]')
+      if (!el) {
+        if (state.popoverOpen && !e.target.closest('.qf-popover')) {
+          state.popoverOpen = null
+          render()
+        }
+        return
+      }
+      const act = el.dataset.act
+      const id = el.dataset.id
+
+      if (act === 'wake-bot') {
+        e.stopPropagation()
+        const bot = getBots().find((b) => b.id === id)
+        if (bot) showToast(`已催醒「${bot.name}」，跳过休眠立刻执行下一跳`)
+        return
+      }
+      if (act.startsWith('toast:')) {
+        e.stopPropagation()
+        showToast(act.slice(6))
+        return
+      }
+      if (act === 'set-proposal') {
+        state.proposal = id
+        state.popoverOpen = null
+        if (id === 'A' || id === 'D') state.botMode = false
+        if (state.activeKind === 'empty') {
+          state.activeKind = 'session'
+          state.activeId = 's-1'
+        }
+        render()
+        return
+      }
+      if (act === 'set-viewport') {
+        state.viewport = id
+        state.popoverOpen = null
+        if (id === 'mobile') state.mobileDrawerOpen = true
+        render()
+        return
+      }
+      if (act === 'toggle-collapse') {
+        state.viewport = state.viewport === 'collapsed' ? 'desktop' : 'collapsed'
+        state.popoverOpen = null
+        render()
+        return
+      }
+      if (act === 'mode-chat') { setBotMode(false); return }
+      if (act === 'mode-bot') { setBotMode(true); return }
+      if (act === 'mode-chat-keep') { setBotMode(false, { keepActive: true }); return }
+      if (act === 'mode-bot-keep') { setBotMode(true, { keepActive: true }); return }
+      if (act === 'toggle-mode') { setBotMode(!state.botMode); return }
+      if (act === 'select-session') { selectSession(id); return }
+      if (act === 'select-bot') { selectBot(id); return }
+      if (act === 'new-chat') {
+        state.activeKind = 'session'
+        state.activeId = 's-1'
+        showToast('已新建对话（保持当前工作区）')
+        render()
+        return
+      }
+      if (act === 'toggle-project') {
+        state.expandedProjects[id] = !state.expandedProjects[id]
+        render()
+        return
+      }
+      if (act === 'toggle-bots-section') {
+        state.botsSectionOpen = !state.botsSectionOpen
+        render()
+        return
+      }
+      if (act === 'toggle-bots-all') {
+        state.botsExpandedAll = !state.botsExpandedAll
+        render()
+        return
+      }
+      if (act === 'toggle-popover') {
+        e.stopPropagation()
+        state.popoverOpen = state.popoverOpen === id ? null : id
+        render()
+        return
+      }
+      if (act === 'return-last-session') {
+        if (state.lastSessionId) selectSession(state.lastSessionId)
+        return
+      }
+      if (act === 'toggle-mobile-drawer') {
+        state.mobileDrawerOpen = !state.mobileDrawerOpen
+        render()
+        return
+      }
+      if (act === 'close-mobile-backdrop') {
+        state.mobileDrawerOpen = false
+        render()
+        return
+      }
+    })
+
+    $('#btnTheme').addEventListener('click', () => {
+      state.dark = !state.dark
+      render()
+    })
+
+    $('#btnCycleState').addEventListener('click', () => {
+      const order = ['active', 'error', 'calm']
+      state.scenario = order[(order.indexOf(state.scenario) + 1) % order.length]
+      render()
+    })
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.popoverOpen) {
+        state.popoverOpen = null
+        render()
+      }
+    })
+
+    render()
+  </script>
+</body>
+</html>

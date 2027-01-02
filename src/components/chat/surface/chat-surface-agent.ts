@@ -36,6 +36,7 @@ export interface SendMessageContext {
       | UserMessageWithAttachments
       | { role: 'user'; content: string; timestamp: number; details: { pastedFilePaths: PastedPathRange[] } },
   ) => Promise<boolean | void>
+  getErrorMessage?: () => string | undefined
   onError?: (message: string) => void
 }
 
@@ -89,7 +90,8 @@ export async function runSendMessage(
       : await context.prompt(details ? { role: 'user', content: input, timestamp: Date.now(), details } : input)
     if (result === false) {
       context.restoreEditor?.(input, attachments)
-      context.onError?.(t('chatSendFailedNotAccepted'))
+      const reason = context.getErrorMessage?.()?.trim()
+      context.onError?.(reason ? t('chatSendFailed', { error: reason }) : t('chatSendFailedNotAccepted'))
     }
   } catch (error) {
     context.restoreEditor?.(input, attachments)

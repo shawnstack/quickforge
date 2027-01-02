@@ -17,6 +17,12 @@ type CapabilitySuggestionsOptions = {
   enabled?: boolean
 }
 
+const HIDDEN_COMPOSER_PLUGINS = new Set(['inline-cards'])
+
+function isComposerSelectablePlugin(plugin: QuickForgePlugin) {
+  return plugin.enabled && plugin.status === 'loaded' && !HIDDEN_COMPOSER_PLUGINS.has(plugin.name)
+}
+
 function titleCase(value: string) {
   return value
     .split(/[-_/\\]+/)
@@ -121,7 +127,7 @@ export function createCapabilitySuggestions({
     loadState = 'loading'
     loadPromise = loadPlugins()
       .then((payload) => {
-        plugins = (payload.plugins ?? []).filter((plugin) => plugin.enabled && plugin.status === 'loaded')
+        plugins = (payload.plugins ?? []).filter(isComposerSelectablePlugin)
       })
       .catch(() => {
         plugins = []

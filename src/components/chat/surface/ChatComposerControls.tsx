@@ -200,7 +200,6 @@ export const ChatComposerEditor = memo(function ChatComposerEditor({
         <ComposerPlusTrigger
           controller={activePlusMenu}
           disabled={composerControlsDisabled}
-          showAccessWarning={showAgentAccessControl && agentAccessMode === 'full-access'}
         />
       ) : null}
       <PluginSlot

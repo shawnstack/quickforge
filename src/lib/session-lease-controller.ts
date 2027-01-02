@@ -20,6 +20,7 @@ export type SessionLeaseControllerOptions = {
 
 export class SessionLeaseController {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null
+  private pageHideHandler: (() => void) | null = null
   private enabled = false
   private failures = 0
   private disposed = false
@@ -32,6 +33,7 @@ export class SessionLeaseController {
   enable(): void {
     if (this.enabled || this.isDisposed()) return
     this.enabled = true
+    this.installPageHideRelease()
     void this.renew()
     this.heartbeatTimer = setInterval(() => {
       void this.renew()
@@ -43,6 +45,9 @@ export class SessionLeaseController {
     const result = await takeOverLease(this.options.baseUrl, this.options.sessionId)
     this.failures = result.ok ? 0 : this.failures + 1
     this.options.applySnapshot(result.snapshot)
+    if (result.snapshot.isOwner && result.snapshot.holder === getClientId()) {
+      this.installPageHideRelease()
+    }
     return result.snapshot.isOwner
   }
 
@@ -59,7 +64,12 @@ export class SessionLeaseController {
   }
 
   writeHeaders(): Record<string, string> {
-    return this.enabled ? { 'x-quickforge-client-id': getClientId() } : {}
+    if (this.enabled) return { 'x-quickforge-client-id': getClientId() }
+    const snapshot = this.options.getSnapshot()
+    if (snapshot?.isOwner && snapshot.holder === getClientId()) {
+      return { 'x-quickforge-client-id': getClientId() }
+    }
+    return {}
   }
 
   applyWireLease(lease: { clientId?: string; expiresAt?: string } | null | undefined): void {
@@ -69,10 +79,34 @@ export class SessionLeaseController {
   dispose(): void {
     this.disposed = true
     this.stopHeartbeat()
-    if (this.enabled) {
+    this.removePageHideRelease()
+    if (this.holdsLease()) {
       void releaseLease(this.options.baseUrl, this.options.sessionId).catch(() => {})
       this.enabled = false
     }
+  }
+
+  private holdsLease(): boolean {
+    if (this.enabled) return true
+    const snapshot = this.options.getSnapshot()
+    return Boolean(snapshot?.isOwner && snapshot.holder === getClientId())
+  }
+
+  private installPageHideRelease(): void {
+    if (this.pageHideHandler || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+    this.pageHideHandler = () => {
+      if (!this.holdsLease()) return
+      this.stopHeartbeat()
+      this.enabled = false
+      void releaseLease(this.options.baseUrl, this.options.sessionId).catch(() => {})
+    }
+    window.addEventListener('pagehide', this.pageHideHandler)
+  }
+
+  private removePageHideRelease(): void {
+    if (!this.pageHideHandler || typeof window === 'undefined' || typeof window.removeEventListener !== 'function') return
+    window.removeEventListener('pagehide', this.pageHideHandler)
+    this.pageHideHandler = null
   }
 
   private async renew(): Promise<void> {

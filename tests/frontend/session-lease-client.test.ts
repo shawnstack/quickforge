@@ -137,7 +137,7 @@ describe('session lease client', () => {
     expect(JSON.parse(init.body)).toMatchObject({ takeover: true })
   })
 
-  it('releases with DELETE and no body', async () => {
+  it('releases with DELETE, keepalive, and no body', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ released: true }))
 
     const result = await releaseLease('', 'session-1')
@@ -147,6 +147,7 @@ describe('session lease client', () => {
     expect(url).toBe('/api/agents/session-1/lease')
     expect(init.method).toBe('DELETE')
     expect(init.body).toBeUndefined()
+    expect(init.keepalive).toBe(true)
   })
 
   it('encodes the session id in the lease URL', async () => {

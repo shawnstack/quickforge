@@ -3,13 +3,25 @@ import { ArrowRight, CheckCircle2 } from 'lucide-react'
 import { getAppStorage, type CustomProvider } from '@/storage'
 import { t } from '@/lib/i18n'
 import { logger } from '@/lib/logger'
-import { randomId } from '@/lib/random-id'
 import { showAlert, showConfirm } from '@/components/ui/confirm-dialog'
+import { useRegisterMobileSettingsSubNav } from '@/components/settings/mobile-settings-subnav'
 import { clearModelListCache } from '@/lib/model-list-cache'
 import { ProviderListPane } from '@/components/settings/custom-providers/provider-list-pane'
 import { ProviderDetailEmpty, ProviderDetailPane } from '@/components/settings/custom-providers/provider-detail-pane'
 import { ConnectionSection } from '@/components/settings/custom-providers/connection-section'
-import { ModelListSection, type ModelTestOutcome } from '@/components/settings/custom-providers/model-list-section'
+import {
+  ModelListSection,
+  type ModelTestOutcome,
+  type QuickTestState,
+} from '@/components/settings/custom-providers/model-list-section'
+import {
+  discoverProviderModelIds,
+  loadProvidersWithKeyStatus,
+  persistProviderConnection,
+  persistProviderKey,
+  removeStoredProvider,
+  testProviderModelConnection,
+} from '@/components/settings/custom-providers/provider-api'
 import {
   buildModelFromDrafts,
   buildPresetProviderDraft,
@@ -35,7 +47,6 @@ export type CustomProvidersSettingsTabProps = {
   onFinishModelSetup?: () => void
 }
 
-const JSON_HEADERS = { 'content-type': 'application/json' }
 const DRAFT_ID = 'draft'
 
 export function CustomProvidersSettingsTab({
@@ -53,11 +64,14 @@ export function CustomProvidersSettingsTab({
   const [discovering, setDiscovering] = useState(false)
   const [loading, setLoading] = useState(true)
   const [detailOpen, setDetailOpen] = useState(false)
+  const [expandConnectionSeq, setExpandConnectionSeq] = useState(0)
+  const [quickTestMap, setQuickTestMap] = useState<Record<string, Record<string, QuickTestState>>>({})
 
   const providersRef = useRef(providers)
   const draftRef = useRef(draftProvider)
   const selectedIdRef = useRef(selectedId)
   const autoEditConsumedRef = useRef(false)
+  const testReqSeqRef = useRef<Record<string, number>>({})
   useEffect(() => {
     providersRef.current = providers
     draftRef.current = draftProvider
@@ -74,14 +88,9 @@ export function CustomProvidersSettingsTab({
   const loadProviders = async () => {
     setLoading(true)
     try {
-      const storage = getAppStorage()
-      const next = await storage.customProviders.getAll()
+      const { providers: next, keyConfigured: keyMap } = await loadProvidersWithKeyStatus()
       providersRef.current = next
       setProviders(next)
-      const keyMap: Record<string, boolean> = {}
-      for (const provider of next) {
-        keyMap[provider.id] = Boolean(provider.apiKey || (await storage.providerKeys.get(provider.name)))
-      }
       setKeyConfigured(keyMap)
     } catch (error) {
       logger.error('Failed to load custom providers:', error)
@@ -116,15 +125,20 @@ export function CustomProvidersSettingsTab({
     selectProvider(DRAFT_ID)
   }
 
-  // 写回已持久化的提供商并同步本地列表。
-  const applyProvider = async (provider: CustomProvider) => {
-    await getAppStorage().customProviders.set(provider)
-    clearModelListCache()
+  /** 同步本地列表状态（供已经完成存储写入的路径复用）。 */
+  const syncProviderInList = (provider: CustomProvider) => {
     const next = providersRef.current.some((existing) => existing.id === provider.id)
       ? providersRef.current.map((existing) => (existing.id === provider.id ? provider : existing))
       : [...providersRef.current, provider]
     providersRef.current = next
     setProviders(next)
+  }
+
+  // 写回已持久化的提供商并同步本地列表。
+  const applyProvider = async (provider: CustomProvider) => {
+    await getAppStorage().customProviders.set(provider)
+    clearModelListCache()
+    syncProviderInList(provider)
   }
 
   const updateDraft = (next: CustomProvider) => {
@@ -134,48 +148,23 @@ export function CustomProvidersSettingsTab({
 
   /** L2：保存连接层（名称/地址/协议/请求头）；草稿态首次落库并携带密钥。 */
   const saveConnection = async (draft: ConnectionDraft, apiKey: string): Promise<boolean> => {
-    const name = draft.name.trim()
-    const baseUrl = draft.baseUrl.trim().replace(/\/$/, '')
-    if (!name || !baseUrl) {
+    if (!draft.name.trim() || !draft.baseUrl.trim()) {
       void showAlert(t('fillProviderBaseUrlModel'))
       return false
     }
     const current = currentProvider()
     if (!current) return false
-
-    const headers = headersFromRows(draft.headerRows)
-    const models = (current.models ?? []).map((model) => buildModelFromDrafts(
-      { name, baseUrl, protocol: draft.protocol },
-      modelDraftOf(model as AnyModel),
-      headers,
-    ))
-
+    const isDraftProvider = current.id === DRAFT_ID
     try {
-      const storage = getAppStorage()
-      if (current.id === DRAFT_ID) {
-        const trimmedKey = apiKey.trim()
-        const provider: CustomProvider = { id: randomId(), name, type: draft.protocol, baseUrl, apiKey: trimmedKey || undefined, models }
-        await storage.customProviders.set(provider)
-        if (trimmedKey) await storage.providerKeys.set(name, trimmedKey)
-        clearModelListCache()
+      const { provider, hasKey } = await persistProviderConnection(current, isDraftProvider, draft, apiKey)
+      if (isDraftProvider) {
         setDraftProvider(null)
         draftRef.current = null
-        providersRef.current = [...providersRef.current, provider]
-        setProviders(providersRef.current)
-        setKeyConfigured((map) => ({ ...map, [provider.id]: Boolean(trimmedKey) }))
         setSelectedId(provider.id)
         selectedIdRef.current = provider.id
-        return true
       }
-
-      const renamed = current.name !== name
-      const storedKey = (await storage.providerKeys.get(renamed ? current.name : name)) ?? ''
-      const nextKey = apiKey.trim() || storedKey
-      const provider: CustomProvider = { ...current, name, type: draft.protocol, baseUrl, apiKey: nextKey || undefined, models }
-      await applyProvider(provider)
-      if (renamed && storedKey) await storage.providerKeys.delete(current.name)
-      if (nextKey) await storage.providerKeys.set(name, nextKey)
-      setKeyConfigured((map) => ({ ...map, [provider.id]: Boolean(nextKey) }))
+      syncProviderInList(provider)
+      setKeyConfigured((map) => ({ ...map, [provider.id]: hasKey }))
       return true
     } catch (error) {
       logger.error('Failed to save provider connection:', error)
@@ -201,16 +190,10 @@ export function CustomProvidersSettingsTab({
   const saveKey = async (value: string): Promise<boolean> => {
     const current = currentProvider()
     if (!current || current.id === DRAFT_ID) return false
-    const trimmed = value.trim()
     try {
-      const storage = getAppStorage()
-      if (trimmed) {
-        await storage.providerKeys.set(current.name, trimmed)
-      } else {
-        await storage.providerKeys.delete(current.name)
-      }
-      await applyProvider({ ...current, apiKey: trimmed || undefined })
-      setKeyConfigured((map) => ({ ...map, [current.id]: Boolean(trimmed) }))
+      const { provider, hasKey } = await persistProviderKey(current, value)
+      syncProviderInList(provider)
+      setKeyConfigured((map) => ({ ...map, [provider.id]: hasKey }))
       return true
     } catch (error) {
       logger.error('Failed to save provider key:', error)
@@ -255,67 +238,67 @@ export function CustomProvidersSettingsTab({
     }
   }
 
-  const removeModel = (index: number) => {
+  const mutateModels = (
+    transform: (models: NonNullable<CustomProvider['models']>) => NonNullable<CustomProvider['models']>,
+    logLabel: string,
+  ) => {
     const current = currentProvider()
     if (!current) return
-    const models = (current.models ?? []).filter((_, i) => i !== index)
+    const models = transform(current.models ?? [])
     if (current.id === DRAFT_ID) {
       updateDraft({ ...current, models })
     } else {
       applyProvider({ ...current, models }).catch((error: unknown) => {
-        logger.error('Failed to remove model:', error)
+        logger.error(logLabel, error)
         void showAlert(t('saveCustomModelFailed'))
       })
     }
   }
 
+  const removeModel = (index: number) =>
+    mutateModels((models) => models.filter((_, i) => i !== index), 'Failed to remove model:')
+
   /** L3：可见性行内开关，即时写回。 */
-  const toggleVisible = (index: number) => {
-    const current = currentProvider()
-    if (!current) return
-    const models = (current.models ?? []).map((model, i) =>
-      i === index
-        ? { ...model, quickforgeHidden: (model as AnyModel).quickforgeHidden === true ? undefined : true }
-        : model,
+  const toggleVisible = (index: number) =>
+    mutateModels(
+      (models) => models.map((model, i) => (
+        i === index ? { ...model, quickforgeHidden: (model as AnyModel).quickforgeHidden === true ? undefined : true } : model
+      )),
+      'Failed to toggle model visibility:',
     )
-    if (current.id === DRAFT_ID) {
-      updateDraft({ ...current, models })
-    } else {
-      applyProvider({ ...current, models }).catch((error: unknown) => {
-        logger.error('Failed to toggle model visibility:', error)
-        void showAlert(t('saveCustomModelFailed'))
-      })
-    }
+
+  /** L3：批量显隐，单次原子写回避免连续写丢更新。 */
+  const batchSetVisible = (indices: number[], visible: boolean) => {
+    if (indices.length === 0) return
+    const targetSet = new Set(indices)
+    mutateModels(
+      (models) => models.map((model, i) => (
+        targetSet.has(i) ? { ...model, quickforgeHidden: visible ? undefined : true } : model
+      )),
+      'Failed to batch update model visibility:',
+    )
   }
 
   /** L3：模型级测试，复用 /api/models/test-connection。 */
   const testModel = async (_index: number | 'new', draft: ModelDraft): Promise<ModelTestOutcome> => {
     const current = currentProvider()
     if (!current) return { ok: false, error: t('connectionFailed') }
-    const modelId = draft.modelId.trim()
-    if (!current.baseUrl.trim() || !modelId) {
-      return { ok: false, error: t('testRequiresFields') }
-    }
-    const model = buildModelFromDrafts(
-      { name: current.name, baseUrl: current.baseUrl, protocol: protocolOfProvider(current) },
-      draft,
-      headersFromRows(connectionDraftOf(current).headerRows),
-    )
-    let apiKey = ''
-    if (current.id !== DRAFT_ID) {
-      apiKey = (await getAppStorage().providerKeys.get(current.name)) ?? current.apiKey ?? ''
-    }
-    try {
-      const resp = await fetch('/api/models/test-connection', {
-        method: 'POST',
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ model, apiKey }),
-      })
-      const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string }
-      return data?.ok ? { ok: true } : { ok: false, error: data?.error || t('connectionFailed') }
-    } catch (error) {
-      return { ok: false, error: (error as Error)?.message || t('connectionFailed') }
-    }
+    const apiKey = current.id === DRAFT_ID
+      ? ''
+      : (await getAppStorage().providerKeys.get(current.name)) ?? current.apiKey ?? ''
+    return testProviderModelConnection(current, draft, apiKey)
+  }
+
+  const updateQuickTestState = (providerId: string, modelId: string, next: QuickTestState | null) => {
+    setQuickTestMap((prev) => {
+      const group = { ...(prev[providerId] ?? {}) }
+      if (next === null) {
+        delete group[modelId]
+      } else {
+        group[modelId] = next
+      }
+      return { ...prev, [providerId]: group }
+    })
   }
 
   /** L3：模型行内一键连通性测试——直接用已保存的模型配置，不需要展开编辑。 */
@@ -325,7 +308,33 @@ export function CustomProvidersSettingsTab({
     if (!current || !model) {
       return { ok: false, error: t('connectionFailed') }
     }
-    return testModel(index, modelDraftOf(model as AnyModel))
+    const key = `${current.id}:${model.id}`
+    const seq = (testReqSeqRef.current[key] ?? 0) + 1
+    testReqSeqRef.current[key] = seq
+    updateQuickTestState(current.id, model.id, { status: 'testing' })
+    const outcome = await testModel(index, modelDraftOf(model as AnyModel))
+    if (testReqSeqRef.current[key] === seq) {
+      updateQuickTestState(
+        current.id,
+        model.id,
+        outcome.ok
+          ? { status: 'ok', durationMs: outcome.durationMs }
+          : { status: 'fail', error: outcome.error },
+      )
+    }
+    return outcome
+  }
+
+  /** 顶栏「更多」菜单：批量测试当前提供商下所有在选择器中可见的模型。 */
+  const testVisibleModels = () => {
+    const current = currentProvider()
+    if (!current || current.id === DRAFT_ID) return
+    const models = current.models ?? []
+    models.forEach((model, index) => {
+      if ((model as AnyModel).quickforgeHidden !== true) {
+        void quickTestModel(index)
+      }
+    })
   }
 
   /** L3：从服务器拉取模型列表，合并为新的模型行。 */
@@ -335,30 +344,19 @@ export function CustomProvidersSettingsTab({
     setDiscovering(true)
     setModelsNotice('')
     try {
-      const connection = connectionDraftOf(current)
       const apiKey = (await getAppStorage().providerKeys.get(current.name)) ?? current.apiKey ?? ''
-      const resp = await fetch('/api/models/provider-discover', {
-        method: 'POST',
-        headers: JSON_HEADERS,
-        body: JSON.stringify({
-          baseUrl: current.baseUrl,
-          protocol: protocolOfProvider(current),
-          apiKey: apiKey || undefined,
-          headers: headersFromRows(connection.headerRows),
-        }),
-      })
-      const data = (await resp.json().catch(() => ({}))) as { ok?: boolean; models?: string[]; error?: string }
-      if (!data?.ok || !Array.isArray(data.models)) {
-        setModelsNotice(data?.error || t('fetchModelsFailed'))
+      const result = await discoverProviderModelIds(current, apiKey)
+      if (!result.ok) {
+        setModelsNotice(result.error)
         return
       }
       const existing = new Set((current.models ?? []).map((model) => model.id))
-      const fresh = data.models.filter((id) => !existing.has(id))
+      const fresh = result.models.filter((id) => !existing.has(id))
       if (fresh.length === 0) {
         setModelsNotice(t('noNewModels'))
         return
       }
-      const headers = headersFromRows(connection.headerRows)
+      const headers = headersFromRows(connectionDraftOf(current).headerRows)
       const added = fresh.map((id) => buildModelFromDrafts(
         { name: current.name, baseUrl: current.baseUrl, protocol: protocolOfProvider(current) },
         { ...emptyModelDraft(), modelId: id },
@@ -366,24 +364,23 @@ export function CustomProvidersSettingsTab({
       ))
       await applyProvider({ ...current, models: [...(current.models ?? []), ...added] })
       setModelsNotice(t('fetchedModels', { count: fresh.length }))
-    } catch (error) {
-      setModelsNotice((error as Error)?.message || t('fetchModelsFailed'))
     } finally {
       setDiscovering(false)
     }
   }
 
   const deleteProvider = async (provider: CustomProvider) => {
-    if (provider.id === DRAFT_ID) {
-      const confirmed = await showConfirm({
-        description: t('confirmDiscardDraft', {
-          name: provider.name.trim() || t('newProviderFallback'),
-        }),
-        confirmLabel: t('discard'),
-        cancelLabel: t('cancel'),
-        variant: 'destructive',
-      })
-      if (!confirmed) return
+    const isDraftTarget = provider.id === DRAFT_ID
+    const confirmed = await showConfirm({
+      description: isDraftTarget
+        ? t('confirmDiscardDraft', { name: provider.name.trim() || t('newProviderFallback') })
+        : t('confirmDeleteProvider', { name: provider.name }),
+      confirmLabel: isDraftTarget ? t('discard') : t('confirmDelete'),
+      cancelLabel: t('cancel'),
+      variant: 'destructive',
+    })
+    if (!confirmed) return
+    if (isDraftTarget) {
       setDraftProvider(null)
       draftRef.current = null
       if (selectedIdRef.current === DRAFT_ID) {
@@ -393,18 +390,8 @@ export function CustomProvidersSettingsTab({
       }
       return
     }
-    const confirmed = await showConfirm({
-      description: t('confirmDeleteProvider', { name: provider.name }),
-      confirmLabel: t('confirmDelete'),
-      cancelLabel: t('cancel'),
-      variant: 'destructive',
-    })
-    if (!confirmed) return
     try {
-      const storage = getAppStorage()
-      await storage.customProviders.delete(provider.id)
-      await storage.providerKeys.delete(provider.name)
-      clearModelListCache()
+      await removeStoredProvider(provider)
       const next = providersRef.current.filter((existing) => existing.id !== provider.id)
       providersRef.current = next
       setProviders(next)
@@ -454,15 +441,21 @@ export function CustomProvidersSettingsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active])
 
-  const selectedProvider = selectedId === DRAFT_ID
-    ? draftProvider
-    : providers.find((provider) => provider.id === selectedId) ?? null
+  const selectedProvider = selectedId === DRAFT_ID ? draftProvider : providers.find((provider) => provider.id === selectedId) ?? null
   const isDraft = selectedId === DRAFT_ID && draftProvider !== null
+  const showMobileSubNav = active !== false && detailOpen && selectedProvider !== null
+  useRegisterMobileSettingsSubNav(
+    showMobileSubNav ? (selectedProvider.name.trim() || t('newProviderFallback')) : null,
+    showMobileSubNav ? () => setDetailOpen(false) : null,
+  )
   const detailKey = isDraft ? `${DRAFT_ID}:${draftSeq}` : selectedProvider?.id ?? 'none'
   const hasSelectableSavedModel = hasSelectableSavedModels(providers)
+  const hasVisibleSelectedModels = Boolean(
+    selectedProvider?.models?.some((model) => (model as AnyModel).quickforgeHidden !== true),
+  )
 
   return (
-    <div className="quickforge-settings-stack">
+    <div className="quickforge-settings-stack quickforge-settings-stack-wide">
       {needsModelSetup && hasSelectableSavedModel && onFinishModelSetup ? (
         <div className="quickforge-providers-ready-banner" role="status">
           <div className="quickforge-providers-ready-copy">
@@ -501,6 +494,8 @@ export function CustomProvidersSettingsTab({
             <ProviderDetailPane
               provider={selectedProvider}
               isDraft={isDraft}
+              hasVisibleModels={hasVisibleSelectedModels}
+              onTestVisible={testVisibleModels}
               onDelete={() => void deleteProvider(selectedProvider)}
               onBack={() => setDetailOpen(false)}
             >
@@ -509,6 +504,7 @@ export function CustomProvidersSettingsTab({
                 provider={selectedProvider}
                 isDraft={isDraft}
                 keyConfigured={isDraft ? false : keyConfigured[selectedProvider.id] === true}
+                expandSignal={expandConnectionSeq}
                 onRevealKey={revealKey}
                 onSaveConnection={saveConnection}
                 onSaveKey={saveKey}
@@ -519,16 +515,25 @@ export function CustomProvidersSettingsTab({
                 notice={modelsNotice}
                 discovering={discovering}
                 canDiscover={!isDraft}
+                quickTestStates={quickTestMap[selectedProvider.id]}
                 onSaveModel={saveModel}
                 onRemoveModel={removeModel}
                 onToggleVisible={toggleVisible}
+                onBatchSetVisible={batchSetVisible}
                 onTestModel={testModel}
                 onQuickTest={quickTestModel}
+                onDismissQuickTest={(modelId) => updateQuickTestState(selectedProvider.id, modelId, null)}
+                onRequestEditConnection={() => setExpandConnectionSeq((seq) => seq + 1)}
                 onDiscover={() => void discoverModels()}
               />
             </ProviderDetailPane>
           )
-          : <ProviderDetailEmpty />}
+          : (
+            <ProviderDetailEmpty
+              hasProviders={providers.length > 0 || draftProvider !== null}
+              onAddPreset={addPreset}
+            />
+          )}
         <button type="button" className="quickforge-providers-backdrop" aria-label={t('back')} tabIndex={-1} onClick={() => setDetailOpen(false)} />
       </section>
     </div>

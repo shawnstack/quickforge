@@ -229,6 +229,37 @@ describe('plugin capability controller', () => {
     expect(chips.parentElement).toBe(inputCard)
   })
 
+  it('excludes inline-cards from composer plugin rows and selection', async () => {
+    vi.mocked(loadPlugins).mockResolvedValue({
+      plugins: [
+        plugin,
+        {
+          ...plugin,
+          name: 'inline-cards',
+          displayName: 'Inline Cards',
+          features: ['inline-cards'],
+        },
+      ] as never,
+      searchPaths: [],
+      errors: [],
+    })
+    const panel = node()
+    const editor = node('div')
+    editor.className = 'qf-message-editor'
+    const card = node()
+    card.append(node('textarea'))
+    editor.append(card)
+    panel.append(editor)
+    const restoreDraftIntoComposer = vi.fn()
+    const controller = createCapabilitySuggestions({ panel: panel as unknown as HTMLElement, restoreDraftIntoComposer, enabled: true })
+    await controller.refresh()
+
+    expect(controller.availablePluginRows().map((row) => row.pluginName)).toEqual(['documents'])
+    controller.selectPlugin('inline-cards')
+    expect(controller.snapshotSelectedCapabilities()).toEqual([])
+    expect(restoreDraftIntoComposer).not.toHaveBeenCalled()
+  })
+
   it('uses dedicated built-in plugin icons and the generic fallback for unknown plugins without a remove button', () => {
     const builtins = [
       ['documents', capabilityIcons.document],

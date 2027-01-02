@@ -24,6 +24,7 @@ import {
 import { cloneElement, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { InfoTip } from '@/components/ui/info-tip'
+import { useMobileSettingsSubNav } from '@/components/settings/mobile-settings-subnav'
 import { createSettingsTabs, type SettingsInitialTab } from '@/lib/settings-tabs'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -93,6 +94,7 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
     needsModelSetup && initialTab === 'customModels' ? defaultTabIndex : null
   ))
   const [searchQuery, setSearchQuery] = useState('')
+  const mobileSubNav = useMobileSettingsSubNav()
   const activeTabIndex = selectedTabIndex ?? defaultTabIndex
   const activeItem = settings.items[activeTabIndex] ?? settings.items[0]
   const activeDescription = activeItem?.getDescription?.()
@@ -128,8 +130,8 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
   const contentRef = useRef<HTMLElement>(null)
   const [showToTop, setShowToTop] = useState(false)
   useEffect(() => {
-    contentRef.current?.scrollTo({ top: 0 })
-  }, [activeTabIndex, mobileDetail])
+    contentRef.current?.scrollTo?.({ top: 0 })
+  }, [activeTabIndex, mobileDetail, mobileSubNav?.title])
 
   const selectTab = (index: number) => {
     setSelectedTabIndex(index)
@@ -268,29 +270,44 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
             variant="ghost"
             size="icon"
             className="quickforge-mobile-glass-btn size-[44px] shrink-0 md:hidden"
-            onClick={mobileDetail === null ? onBack : () => setMobileDetail(null)}
-            aria-label={mobileDetail === null ? t('backToWorkspace') : t('backToSettings')}
+            onClick={() => {
+              if (mobileDetail !== null && mobileSubNav) {
+                mobileSubNav.onBack()
+                return
+              }
+              if (mobileDetail === null) {
+                onBack()
+                return
+              }
+              setMobileDetail(null)
+            }}
+            aria-label={mobileDetail === null ? t('backToWorkspace') : (mobileSubNav ? t('back') : t('backToSettings'))}
           >
             <ArrowLeft className="size-4" />
           </Button>
           <div className="quickforge-mobile-settings-header-title min-w-0 flex-1">
-            {/* 移动端主菜单：设置标题 */}
-            <div className={cn('quickforge-mobile-settings-title-pill flex min-w-0 items-center gap-2', mobileDetail === null ? 'md:hidden' : 'hidden')}>
-              <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />
-              <div className="min-w-0 truncate text-sm font-medium">{t('settings')}</div>
+            {/* Mobile title pill: single active label (settings home / tab / sub-detail) */}
+            <div className="quickforge-mobile-settings-title-pill flex min-w-0 items-center gap-2 md:hidden">
+              {mobileDetail === null
+                ? <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />
+                : (!mobileSubNav && ActiveIcon ? <ActiveIcon className="size-4 shrink-0" aria-hidden="true" /> : null)}
+              <div className="min-w-0 truncate text-sm font-medium">
+                {mobileDetail === null ? t('settings') : (mobileSubNav?.title ?? activeItem?.getTabName())}
+              </div>
             </div>
-            {/* 二级页 / 桌面端：当前 tab 标题 */}
-            <div className={cn('quickforge-mobile-settings-title-pill flex min-w-0 items-center gap-2', mobileDetail === null && 'hidden md:flex')}>
+            {/* Desktop header title: unchanged */}
+            <div className="hidden min-w-0 items-center gap-2 md:flex">
               {ActiveIcon ? <ActiveIcon className="size-4 shrink-0" aria-hidden="true" /> : null}
               <div className="min-w-0 truncate text-sm font-medium">{activeItem?.getTabName()}</div>
               {activeDescription ? <InfoTip label={activeDescription} /> : null}
             </div>
           </div>
+          <span className="size-[40px] shrink-0 md:hidden" aria-hidden="true" />
         </header>
 
         <div className={cn('flex min-h-0 flex-1 flex-col md:hidden', mobileDetail !== null && 'hidden')}>
           <div className="quickforge-settings-mobile-list">
-            <nav className="flex flex-col gap-4" aria-label={t('settings')}>
+            <nav className="flex flex-col gap-3.5" aria-label={t('settings')}>
               {mobileCoreItems.length > 0 ? (
                 <div className="quickforge-settings-mobile-list-card">
                   {mobileCoreItems.map((item) => renderMobileNavItem(item, settings.items.indexOf(item)))}
@@ -310,9 +327,9 @@ export function SettingsWorkspacePage({ initialTab, customProvider, needsModelSe
         <section
           ref={contentRef}
           onScroll={() => setShowToTop((contentRef.current?.scrollTop ?? 0) > 160)}
-          className={cn('min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7', mobileDetail === null && 'hidden md:block')}
+          className={cn('quickforge-settings-content-scroll min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7', mobileDetail === null && 'hidden md:block')}
         >
-          <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col">
+          <div className={cn('mx-auto flex min-h-full w-full flex-col', activeKey === 'customModels' ? 'max-w-[72rem]' : 'max-w-5xl')}>
             {activeItem ? (
               <div className="quickforge-settings-tab-host min-h-0 flex-1">
                 {settings.items.map((item) => {

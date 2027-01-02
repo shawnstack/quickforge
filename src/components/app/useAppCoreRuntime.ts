@@ -74,7 +74,7 @@ export function useAppCoreState() {
   const workspaceInspectorRequestIdRef = useRef(0)
   const loadingState = useAppLoadingState()
   const [storage, setStorage] = useState<Awaited<ReturnType<typeof initializePiStorage>> | null>(null)
-  const { toasts, handleTaskComplete: addTaskCompletionToast, addToast, dismissToast } = useTaskToasts()
+  const { toasts, handleTaskComplete: addTaskCompletionToast, addToast, dismissToast, clearToasts } = useTaskToasts()
   const handleTaskComplete = useCallback((sessionId: string, title: string, status: BackgroundTaskStatus) => {
     addTaskCompletionToast(sessionId, title, status)
     void showTaskSystemNotification({
@@ -134,6 +134,7 @@ export function useAppCoreState() {
     toasts,
     addToast,
     dismissToast,
+    clearToasts,
     handleTaskComplete,
     closeWorkspacePage,
     crossTabRef,

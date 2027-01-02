@@ -5,6 +5,7 @@ import { t, type AppTextKey } from '@/lib/i18n'
 const SERVER_ERROR_TRANSLATIONS: Partial<Record<string, AppTextKey>> = {
   GENERATION_ALREADY_RUNNING: 'generationAlreadyRunning',
   GENERATION_STILL_RUNNING_BEFORE_ROLLBACK: 'generationStillRunning',
+  SESSION_WRITE_CONFLICT: 'sessionWriteConflict',
 }
 
 export type ServerErrorPayload = {

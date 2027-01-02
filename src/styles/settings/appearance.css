@@ -211,7 +211,23 @@
 
 @media (max-width: 767px) {
   .quickforge-appearance-theme-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+
+  .quickforge-appearance-theme-tile {
+    gap: 0.375rem;
+    padding: 0.4rem;
+    border-radius: 1rem;
+  }
+
+  .quickforge-appearance-theme-preview {
+    height: 4.25rem;
+  }
+
+  .quickforge-appearance-theme-label {
+    padding: 0.2rem 0.2rem 0.1rem;
+    font-size: 13.5px;
   }
 
   .quickforge-appearance-preview-thread[data-content-width] {

@@ -89,8 +89,9 @@ export async function serverAgentPrompt(
   core.stateVersion++
   core.emitToListeners({ type: 'message_start', message: agentMessage })
 
+  const optimisticRunGeneration = !core.state.isStreaming ? core.runGeneration + 1 : core.runGeneration
   if (!core.state.isStreaming) {
-    core.runGeneration++
+    core.runGeneration = optimisticRunGeneration
     core.pendingPrompt = true
     core.state.isStreaming = true
     core.state.errorMessage = undefined
@@ -111,15 +112,46 @@ export async function serverAgentPrompt(
     clearTimeout(timeoutId)
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as ServerErrorPayload | null
-      throw new Error(serverErrorMessage(payload, `Failed to send prompt: HTTP ${response.status}`))
+      const error = new Error(serverErrorMessage(payload, `Failed to send prompt: HTTP ${response.status}`)) as Error & {
+        status?: number
+        code?: string
+      }
+      error.status = response.status
+      if (typeof payload?.code === 'string') error.code = payload.code
+      throw error
     }
     return true
   } catch (err) {
     clearTimeout(timeoutId)
     const errorText = err instanceof Error ? err.message : String(err)
+    const errorStatus = (err as { status?: number } | null)?.status
+    const errorCode = (err as { code?: string } | null)?.code
+    const isWriteConflict = errorStatus === 409 && (
+      errorCode === 'GENERATION_ALREADY_RUNNING'
+      || errorCode === 'SESSION_WRITE_CONFLICT'
+    )
     logger.error('Failed to send prompt:', err)
-    if (core.state.messages.length === msgCountBeforeOptimistic + 1 && core.state.messages[core.state.messages.length - 1] === agentMessage) {
-      core.state.messages = core.state.messages.slice(0, -1)
+    const optimisticIndex = core.state.messages.lastIndexOf(agentMessage)
+    if (optimisticIndex >= 0 && optimisticIndex >= msgCountBeforeOptimistic) {
+      core.state.messages = [
+        ...core.state.messages.slice(0, optimisticIndex),
+        ...core.state.messages.slice(optimisticIndex + 1),
+      ]
+    }
+    if (isWriteConflict) {
+      // Another window already owns the active run or exclusive mutation: roll
+      // back our optimistic bubble without polluting the shared transcript or
+      // overriding streaming state if SSE already advanced into the winner's run.
+      core.state.errorMessage = errorText
+      core.pendingPrompt = false
+      if (core.runGeneration === optimisticRunGeneration) {
+        core.applyServerStreaming(false)
+        core.state.streamingMessage = undefined
+        core.stopStateWatchdog()
+      }
+      core.emitToListeners({ type: 'message_start' })
+      core.emitToListeners({ type: 'error', error: errorText })
+      return false
     }
     core.state.messages = appendAssistantErrorMessageOnce(core.state.messages, errorText, core.state.model, agentMessage)
     core.state.errorMessage = errorText

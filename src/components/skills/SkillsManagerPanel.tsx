@@ -45,7 +45,6 @@ export function SkillsManagerPanel({
     pendingNames,
     bulkSaving,
     busy,
-    toast,
     selectedSkillName,
     skillContent,
     contentLoading,
@@ -102,7 +101,7 @@ export function SkillsManagerPanel({
       }, 1600)
       showToast(successMessage)
     } catch {
-      showToast(t('skillsCopyFailed'))
+      showToast(t('skillsCopyFailed'), undefined, 'error')
     }
   }, [showToast])
 
@@ -227,27 +226,6 @@ export function SkillsManagerPanel({
     })
   }
 
-  const handleUndo = () => {
-    const undo = toast?.undo
-    if (!undo) return
-    queueSelection(new Set(undo), [], { bulk: true, message: t('skillsUndone') })
-  }
-
-  const toastView = toast
-    ? (
-      <div className="quickforge-skills-toast" role="status" aria-live="polite">
-        <span>{toast.message}</span>
-        {toast.undo
-          ? (
-            <button type="button" className="quickforge-skills-toast-action" onClick={handleUndo}>
-              {t('skillsUndo')}
-            </button>
-          )
-          : null}
-      </div>
-    )
-    : null
-
   const page = (
     <>
       <div className="quickforge-skills-page">
@@ -325,7 +303,6 @@ export function SkillsManagerPanel({
             refreshing={refreshing}
           />
         </section>
-        {toastView}
       </div>
       {selectedSkill
         ? (

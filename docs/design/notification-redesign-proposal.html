@@ -1,0 +1,2353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickForge · 通知显示评审与重设计方案</title>
+  <style>
+    /* =====================================================================
+       QuickForge 官方设计 Token（同步自 src/styles/foundation.css & mobile.css）
+       ===================================================================== */
+    :root {
+      color-scheme: light;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.145 0 0);
+      --card: oklch(1 0 0);
+      --popover: oklch(1 0 0);
+      --popover-foreground: oklch(0.145 0 0);
+      --primary: oklch(0.205 0 0);
+      --primary-foreground: oklch(0.985 0 0);
+      --muted: oklch(0.97 0 0);
+      --muted-foreground: oklch(0.556 0 0);
+      --destructive: oklch(0.577 0.245 27.325);
+      --success: oklch(0.55 0.13 158);
+      --warning: oklch(0.68 0.15 70);
+      --info: oklch(0.48 0.17 245);
+      --border: oklch(0.922 0 0);
+      --ring: oklch(0.708 0 0);
+      --divider: color-mix(in oklab, var(--border) 60%, transparent);
+
+      --quickforge-sidebar-bg: #f3f4f6;
+      --quickforge-sidebar-hover-bg: #e5e7eb;
+      --quickforge-sidebar-active-bg: #ffffff;
+      --quickforge-main-bg: #ffffff;
+      --qf-canvas-bg: #eceef1;
+      --qf-shadow: 0 8px 24px -10px rgb(15 23 42 / 0.18), 0 1px 3px rgb(15 23 42 / 0.06);
+      --qf-shadow-toast: 0 10px 28px -12px rgb(15 23 42 / 0.16), 0 2px 6px -1px rgb(15 23 42 / 0.05);
+      --qf-shadow-window: 0 24px 60px -22px rgb(15 23 42 / 0.16), 0 2px 8px rgb(15 23 42 / 0.05);
+
+      --quickforge-dur-fast: 120ms;
+      --quickforge-dur-base: 180ms;
+      --quickforge-dur-slow: 280ms;
+      --quickforge-dur-exit: 140ms;
+      --quickforge-ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+      /* 移动端磨玻璃 Token */
+      --qf-glass-sky: rgb(147 197 253 / 0.18);
+      --qf-glass-violet: rgb(196 181 253 / 0.14);
+      --qf-glass-mint: rgb(165 243 252 / 0.13);
+      --qf-glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.90) 0%, rgb(246 248 252 / 0.84) 100%);
+      --qf-glass-bg-strong: linear-gradient(180deg, rgb(255 255 255 / 0.96) 0%, rgb(245 247 252 / 0.92) 100%);
+      --qf-glass-border: rgb(255 255 255 / 0.9);
+      --qf-glass-hairline: color-mix(in oklab, var(--border) 62%, transparent);
+      --qf-glass-shadow:
+        0 12px 30px -10px rgb(24 42 74 / 0.15),
+        0 2px 6px rgb(24 42 74 / 0.055),
+        0 0 0 0.5px rgb(15 23 42 / 0.06),
+        inset 0 1px 0.5px rgb(255 255 255 / 0.95),
+        inset 0 -1px 1px rgb(15 23 42 / 0.04);
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --background: oklch(0.195 0.006 260);
+      --foreground: oklch(0.945 0.004 260);
+      --card: oklch(0.232 0.007 260);
+      --popover: oklch(0.252 0.008 260);
+      --popover-foreground: oklch(0.945 0.004 260);
+      --primary: oklch(0.935 0.004 260);
+      --primary-foreground: oklch(0.175 0.006 260);
+      --muted: oklch(0.255 0.007 260);
+      --muted-foreground: oklch(0.695 0.008 260);
+      --destructive: oklch(0.704 0.191 22.216);
+      --success: oklch(0.75 0.15 160);
+      --warning: oklch(0.78 0.14 75);
+      --info: oklch(0.75 0.14 240);
+      --border: oklch(0.305 0.008 260);
+      --ring: oklch(0.56 0.01 260);
+
+      --quickforge-sidebar-bg: oklch(0.172 0.006 260);
+      --quickforge-sidebar-hover-bg: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+      --quickforge-sidebar-active-bg: oklch(0.242 0.008 260);
+      --quickforge-main-bg: var(--background);
+      --qf-canvas-bg: oklch(0.138 0.006 260);
+      --qf-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.56), 0 2px 6px rgb(0 0 0 / 0.34);
+      --qf-shadow-toast: 0 14px 32px -10px rgb(0 0 0 / 0.55), 0 1px 4px rgb(0 0 0 / 0.36);
+      --qf-shadow-window: 0 28px 64px -18px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.38);
+
+      --qf-glass-sky: rgb(56 118 214 / 0.18);
+      --qf-glass-violet: rgb(109 88 196 / 0.14);
+      --qf-glass-mint: rgb(36 140 168 / 0.12);
+      --qf-glass-bg: linear-gradient(180deg, rgb(36 40 49 / 0.88) 0%, rgb(26 29 36 / 0.84) 100%);
+      --qf-glass-bg-strong: linear-gradient(180deg, rgb(35 39 48 / 0.96) 0%, rgb(25 28 35 / 0.94) 100%);
+      --qf-glass-border: rgb(255 255 255 / 0.14);
+      --qf-glass-hairline: rgb(255 255 255 / 0.08);
+      --qf-glass-shadow:
+        0 14px 34px -8px rgb(0 0 0 / 0.64),
+        0 2px 8px rgb(0 0 0 / 0.34),
+        inset 0 1px 0.5px rgb(255 255 255 / 0.22),
+        inset 0 -1px 1px rgb(0 0 0 / 0.38);
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 13px; font-family: var(--font-sans); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--qf-canvas-bg);
+      color: var(--foreground);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      transition:
+        background-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+        color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+        border-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+        opacity var(--quickforge-dur-fast) var(--quickforge-ease-out),
+        transform var(--quickforge-dur-fast) var(--quickforge-ease-out);
+    }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 1px;
+    }
+    svg { display: block; flex-shrink: 0; }
+
+    /* ================= 顶栏导航 ================= */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      padding: 10px 20px;
+      background: color-mix(in oklab, var(--quickforge-main-bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--divider);
+    }
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .topbar-mark {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .topbar-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .topbar-sub {
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      margin-left: 4px;
+      font-weight: 400;
+    }
+
+    /* Segmented 控件（遵循 DESIGN_LANGUAGE.md） */
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--muted);
+    }
+    .segmented button {
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .segmented button:hover:not(.is-active) {
+      color: var(--foreground);
+    }
+    .segmented button.is-active {
+      background: var(--background);
+      color: var(--foreground);
+      font-weight: 500;
+      border-color: var(--divider);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .chip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      font-size: 12px;
+      color: var(--foreground);
+    }
+    .chip-btn:hover {
+      background: var(--muted);
+    }
+
+    /* ================= 主体容器 ================= */
+    .page {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 18px 20px 48px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.is-active { display: block; }
+
+    /* ================= 交互体验区（Tab 1） ================= */
+    .control-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: var(--background);
+      border: 1px solid var(--divider);
+      margin-bottom: 14px;
+    }
+    .control-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .control-label {
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      font-weight: 500;
+    }
+
+    .trigger-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--background);
+      border: 1px solid var(--divider);
+      margin-bottom: 14px;
+    }
+    .trigger-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      font-size: 12px;
+      color: var(--foreground);
+    }
+    .trigger-btn:hover {
+      background: var(--muted);
+    }
+    .trigger-btn.is-burst {
+      border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+      font-weight: 500;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot--success { background: var(--success); }
+    .dot--error { background: var(--destructive); }
+    .dot--warning { background: var(--warning); }
+    .dot--info { background: var(--info); }
+    .dot--neutral { background: var(--muted-foreground); }
+
+    .mode-note {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      background: color-mix(in oklab, var(--background) 85%, var(--muted));
+      border: 1px solid var(--divider);
+    }
+    .mode-note strong { color: var(--foreground); font-weight: 600; }
+    .mode-badge {
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .mode-badge--after {
+      background: color-mix(in oklab, var(--success) 14%, transparent);
+      color: var(--success);
+    }
+    .mode-badge--before {
+      background: color-mix(in oklab, var(--warning) 18%, transparent);
+      color: var(--warning);
+    }
+
+    /* ================= 模拟 QuickForge 桌面工作区 ================= */
+    .qf-window {
+      position: relative;
+      height: 610px;
+      border-radius: 16px;
+      background: var(--quickforge-sidebar-bg);
+      border: 1px solid var(--border);
+      box-shadow: var(--qf-shadow-window);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 224px 1fr;
+      grid-template-rows: 34px 1fr;
+    }
+    .qf-window.with-inspector {
+      grid-template-columns: 210px 1fr 270px;
+    }
+    .qf-titlebar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      background: var(--quickforge-sidebar-bg);
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      user-select: none;
+    }
+    .qf-traffic {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+    .qf-traffic span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: color-mix(in oklab, var(--foreground) 14%, transparent);
+    }
+
+    .qf-sidebar {
+      padding: 8px 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow: hidden;
+    }
+    .qf-sidebar-sec {
+      font-size: 11px;
+      color: var(--muted-foreground);
+      padding: 8px 8px 4px;
+      font-weight: 500;
+    }
+    .qf-sidebar-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .qf-sidebar-item.is-active {
+      background: var(--quickforge-sidebar-active-bg);
+      color: var(--foreground);
+      font-weight: 500;
+    }
+    .qf-sidebar-item.is-child {
+      padding-left: 22px;
+    }
+    .qf-sidebar-item .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--info);
+      margin-left: auto;
+      animation: qf-pulse 1.8s ease-in-out infinite;
+    }
+
+    .qf-main {
+      position: relative;
+      background: var(--quickforge-main-bg);
+      border-top-left-radius: 16px;
+      border-top: 1px solid var(--divider);
+      border-left: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .qf-conv-header {
+      height: 44px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--divider);
+      gap: 12px;
+    }
+    .qf-conv-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .qf-conv-title {
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .qf-branch-pill {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--muted-foreground);
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--muted);
+    }
+    .qf-header-tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .qf-icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+      color: var(--muted-foreground);
+    }
+    .qf-icon-btn:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+    .qf-icon-btn.is-active {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    .qf-chat-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .qf-msg-user {
+      align-self: flex-end;
+      max-width: 72%;
+      padding: 8px 13px;
+      border-radius: 12px;
+      background: var(--muted);
+      font-size: 13px;
+    }
+    .qf-msg-ai {
+      max-width: 88%;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--foreground);
+    }
+    .qf-msg-ai p { margin: 0 0 8px; }
+    .qf-tool-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      margin-bottom: 8px;
+    }
+    .qf-session-switch-banner {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--info);
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: color-mix(in oklab, var(--info) 8%, transparent);
+      border: 1px solid color-mix(in oklab, var(--info) 20%, transparent);
+    }
+    .qf-session-switch-banner.is-show { display: flex; }
+
+    .qf-composer-wrap {
+      padding: 10px 24px 16px;
+    }
+    .qf-composer {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--background);
+      box-shadow: 0 4px 14px -8px rgb(15 23 42 / 0.14);
+      padding: 10px 12px 8px;
+    }
+    .qf-composer-placeholder {
+      color: var(--muted-foreground);
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    .qf-composer-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    .qf-send-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      display: grid;
+      place-items: center;
+    }
+
+    .qf-inspector {
+      display: none;
+      background: var(--quickforge-main-bg);
+      border-top: 1px solid var(--divider);
+      border-left: 1px solid var(--divider);
+      flex-direction: column;
+    }
+    .qf-window.with-inspector .qf-inspector { display: flex; }
+    .qf-inspector-head {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--divider);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .qf-inspector-body {
+      padding: 12px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .qf-diff-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: color-mix(in oklab, var(--muted) 55%, transparent);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--foreground);
+    }
+    .qf-diff-stat { font-size: 10.5px; color: var(--success); }
+
+    /* =====================================================================
+       现状 Toast（Before - 1:1 复原 src/components/ui/toast.tsx）
+       ===================================================================== */
+    .legacy-toast-container {
+      position: absolute;
+      top: 52px; /* max(4rem, ...) @ 13px */
+      right: 16px;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .legacy-toast {
+      pointer-events: auto;
+      display: flex;
+      width: 260px; /* w-80 @ 13px = 20rem = 260px */
+      align-items: flex-start;
+      gap: 8px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--popover);
+      padding: 10px;
+      color: var(--popover-foreground);
+      box-shadow: var(--qf-shadow);
+      animation: legacy-in var(--quickforge-dur-base) var(--quickforge-ease-out) both;
+    }
+    .legacy-toast.is-leaving {
+      animation: legacy-out var(--quickforge-dur-exit) var(--quickforge-ease-out) forwards;
+    }
+    .legacy-toast-body {
+      display: flex;
+      min-width: 0;
+      flex: 1;
+      align-items: flex-start;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer; /* 现状 bug：空 sessionId 也是 pointer */
+      border-radius: 6px;
+    }
+    .legacy-toast-icon {
+      width: 17px;
+      height: 17px;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+    .legacy-toast-title {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .legacy-toast-msg {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin-top: 2px;
+      font-size: 11px;
+      color: var(--muted-foreground);
+    }
+    .legacy-toast-close {
+      padding: 2px;
+      border-radius: 5px;
+      color: var(--muted-foreground);
+      flex-shrink: 0;
+    }
+    .legacy-toast-close:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+    /* 现状 Skills 底部反色胶囊 */
+    .legacy-skills-toast {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 32;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      background: #1f2430;
+      color: #f8fafc;
+      font-size: 12px;
+      white-space: nowrap;
+      box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.55);
+      animation: qf-up-in var(--quickforge-dur-base) var(--quickforge-ease-out) both;
+    }
+    html.dark .legacy-skills-toast {
+      background: oklch(0.97 0 0);
+      color: oklch(0.205 0 0);
+    }
+    .legacy-skills-toast button {
+      color: #93c5fd;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    html.dark .legacy-skills-toast button { color: #1d4ed8; }
+
+    /* =====================================================================
+       新设计 Toast（After - 轻盈、克制、分级、可堆叠、语义准确）
+       ===================================================================== */
+    .qf-toast-region {
+      position: absolute;
+      z-index: 35;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      width: 316px;
+      max-width: calc(100% - 32px);
+    }
+    .qf-toast-region[data-pos="bottom-right"] {
+      right: 16px;
+      bottom: 16px;
+      align-items: flex-end;
+    }
+    .qf-toast-region[data-pos="top-right"] {
+      right: 16px;
+      top: 86px; /* 避让 titlebar(34px) + conv-header(44px) + 8px 呼吸 */
+      align-items: flex-end;
+    }
+    .qf-toast-region[data-pos="top-center"] {
+      left: 50%;
+      top: 86px;
+      transform: translateX(-50%);
+      align-items: center;
+      width: 340px;
+    }
+
+    .qf-toast-stack {
+      position: relative;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      pointer-events: auto;
+    }
+    .qf-toast-region[data-pos="bottom-right"] .qf-toast-stack {
+      flex-direction: column-reverse;
+    }
+
+    /* 栈顶管理条（超过 2 条且 hover 时浮现，极克制） */
+    .qf-toast-stack-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px 2px;
+      font-size: 11px;
+      color: var(--muted-foreground);
+      opacity: 0;
+      max-height: 0;
+      overflow: hidden;
+      transition:
+        opacity var(--quickforge-dur-fast) var(--quickforge-ease-out),
+        max-height var(--quickforge-dur-base) var(--quickforge-ease-out);
+    }
+    .qf-toast-stack.is-expanded .qf-toast-stack-bar,
+    .qf-toast-stack:hover .qf-toast-stack-bar {
+      opacity: 1;
+      max-height: 24px;
+    }
+    .qf-toast-clear-btn {
+      font-size: 11px;
+      color: var(--muted-foreground);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .qf-toast-clear-btn:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    /* 单条 Toast 本体 */
+    .qf-toast {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      border-radius: 11px;
+      border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
+      background: color-mix(in oklab, var(--popover) 96%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--popover-foreground);
+      box-shadow: var(--qf-shadow-toast);
+      overflow: hidden;
+      transition:
+        transform var(--quickforge-dur-base) var(--quickforge-ease-out),
+        opacity var(--quickforge-dur-base) var(--quickforge-ease-out),
+        border-color var(--quickforge-dur-fast) var(--quickforge-ease-out),
+        background-color var(--quickforge-dur-fast) var(--quickforge-ease-out);
+      animation: qf-toast-enter var(--quickforge-dur-base) var(--quickforge-ease-out) both;
+    }
+    .qf-toast.is-leaving {
+      animation: qf-toast-leave var(--quickforge-dur-exit) var(--quickforge-ease-out) forwards;
+    }
+
+    /* 形态一：Compact 单行轻提示（宽度贴合内容，克制不臃肿） */
+    .qf-toast--compact {
+      width: fit-content;
+      max-width: 100%;
+      padding: 7px 9px 7px 11px;
+      border-radius: 10px;
+      gap: 8px;
+    }
+    .qf-toast-region[data-pos="bottom-right"] .qf-toast--compact,
+    .qf-toast-region[data-pos="top-right"] .qf-toast--compact {
+      margin-left: auto;
+    }
+    .qf-toast-region[data-pos="top-center"] .qf-toast--compact {
+      margin-inline: auto;
+    }
+
+    /* 形态二：Rich 结构化通知（任务完成 / 错误 / 报告） */
+    .qf-toast--rich {
+      align-items: flex-start;
+      padding: 9px 10px 10px 11px;
+    }
+
+    /* 语义色微弱边界（仅 error 略微带边，其余保持中性干净） */
+    .qf-toast[data-tone="error"] {
+      border-color: color-mix(in oklab, var(--destructive) 34%, var(--border));
+    }
+
+    /* 折叠堆叠态（超过 1 条且未 hover 时，用轻叠片收拢多余项） */
+    .qf-toast.is-stacked-1 {
+      margin-top: -34px;
+      transform: scale(0.96);
+      opacity: 0.72;
+      pointer-events: none;
+    }
+    .qf-toast-region[data-pos="bottom-right"] .qf-toast.is-stacked-1 {
+      margin-top: 0;
+      margin-bottom: -34px;
+    }
+    .qf-toast.is-stacked-2 {
+      margin-top: -36px;
+      transform: scale(0.92);
+      opacity: 0.42;
+      pointer-events: none;
+    }
+    .qf-toast-region[data-pos="bottom-right"] .qf-toast.is-stacked-2 {
+      margin-top: 0;
+      margin-bottom: -36px;
+    }
+    .qf-toast.is-stacked-hidden {
+      display: none;
+    }
+
+    /* 溢出折叠微标 */
+    .qf-toast-overflow-pill {
+      align-self: flex-end;
+      font-size: 11px;
+      color: var(--muted-foreground);
+      background: var(--popover);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 9px;
+      box-shadow: var(--qf-shadow-toast);
+      cursor: pointer;
+    }
+    .qf-toast-region[data-pos="top-center"] .qf-toast-overflow-pill {
+      align-self: center;
+    }
+
+    /* 左侧语义图标 */
+    .qf-toast-icon {
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+    }
+    .qf-toast--rich .qf-toast-icon {
+      margin-top: 2px;
+    }
+    .qf-toast[data-tone="success"] .qf-toast-icon { color: var(--success); }
+    .qf-toast[data-tone="error"] .qf-toast-icon { color: var(--destructive); }
+    .qf-toast[data-tone="warning"] .qf-toast-icon { color: var(--warning); }
+    .qf-toast[data-tone="running"] .qf-toast-icon { color: var(--info); }
+    .qf-toast[data-tone="info"] .qf-toast-icon { color: var(--info); }
+    .qf-toast[data-tone="neutral"] .qf-toast-icon { color: var(--muted-foreground); }
+
+    /* 运行中图标轻柔旋转 */
+    .qf-spin { animation: qf-spin 1s linear infinite; }
+
+    /* 中间内容区 */
+    .qf-toast-main {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .qf-toast-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .qf-toast-title {
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1.35;
+      color: var(--foreground);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .qf-toast--compact .qf-toast-title {
+      font-weight: 450;
+    }
+    .qf-toast-source {
+      font-size: 10.5px;
+      line-height: 1.2;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--muted);
+      color: var(--muted-foreground);
+      flex-shrink: 0;
+    }
+    .qf-toast-desc {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--muted-foreground);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .qf-toast-meta-inline {
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 140px;
+    }
+
+    /* 可点击跳转的会话主体 */
+    .qf-toast-clickable {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+      text-align: left;
+      border-radius: 7px;
+      padding: 2px 4px;
+      margin: -2px -4px;
+    }
+    .qf-toast-clickable:hover {
+      background: color-mix(in oklab, var(--muted) 72%, transparent);
+    }
+    .qf-toast-static {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+      cursor: default;
+    }
+    .qf-toast--rich .qf-toast-static {
+      align-items: flex-start;
+      gap: 9px;
+    }
+
+    /* 操作按钮槽位（撤销 / 查看 / 重试） */
+    .qf-toast-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .qf-toast--rich .qf-toast-actions {
+      margin-top: 6px;
+    }
+    .qf-toast-action-btn {
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+      white-space: nowrap;
+    }
+    .qf-toast-action-btn:hover {
+      background: var(--muted);
+    }
+    .qf-toast-action-btn--ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--info);
+      padding: 3px 6px;
+    }
+    .qf-toast-action-btn--ghost:hover {
+      background: color-mix(in oklab, var(--info) 10%, transparent);
+    }
+
+    /* 关闭按钮：克制弱化，hover 显现（error 常显） */
+    .qf-toast-close {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      color: var(--muted-foreground);
+      flex-shrink: 0;
+      opacity: 0.45;
+    }
+    .qf-toast:hover .qf-toast-close,
+    .qf-toast:focus-within .qf-toast-close,
+    .qf-toast[data-tone="error"] .qf-toast-close {
+      opacity: 1;
+    }
+    .qf-toast-close:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    /* 底部极细倒计时发丝线（1.5px，hover 暂停） */
+    .qf-toast-progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1.5px;
+      background: transparent;
+      pointer-events: none;
+    }
+    .qf-toast-progress-fill {
+      height: 100%;
+      width: 100%;
+      transform-origin: left center;
+      background: color-mix(in oklab, var(--foreground) 16%, transparent);
+    }
+    .qf-toast[data-tone="error"] .qf-toast-progress-fill {
+      background: color-mix(in oklab, var(--destructive) 45%, transparent);
+    }
+    .qf-toast[data-tone="success"] .qf-toast-progress-fill {
+      background: color-mix(in oklab, var(--success) 38%, transparent);
+    }
+    .qf-toast[data-tone="warning"] .qf-toast-progress-fill {
+      background: color-mix(in oklab, var(--warning) 45%, transparent);
+    }
+
+    /* ================= Tab 2：组件矩阵与规范 ================= */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 900px) {
+      .spec-grid { grid-template-columns: 1fr; }
+    }
+    .spec-card {
+      background: var(--background);
+      border: 1px solid var(--divider);
+      border-radius: 13px;
+      padding: 16px 18px;
+    }
+    .spec-card h3 {
+      margin: 0 0 4px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .spec-card .spec-sub {
+      margin: 0 0 14px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+    }
+    .spec-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .spec-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-top: 1px solid var(--divider);
+    }
+    .spec-row:first-child { border-top: 0; padding-top: 0; }
+    .spec-tag {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--muted-foreground);
+      width: 112px;
+      flex-shrink: 0;
+    }
+    .spec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .spec-table th,
+    .spec-table td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--divider);
+      vertical-align: top;
+    }
+    .spec-table th {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+    }
+    .code-inline {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--muted);
+    }
+
+    /* ================= Tab 3：移动端 H5 磨玻璃 ================= */
+    .mobile-stage {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 390px));
+      justify-content: center;
+      gap: 28px;
+    }
+    @media (max-width: 860px) {
+      .mobile-stage { grid-template-columns: minmax(0, 390px); }
+    }
+    .phone-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .phone-caption {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+    .phone-frame {
+      position: relative;
+      width: 375px;
+      max-width: 100%;
+      height: 660px;
+      border-radius: 36px;
+      border: 6px solid color-mix(in oklab, var(--foreground) 14%, var(--background));
+      box-shadow: var(--qf-shadow-window);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(ellipse 76% 24% at 14% -2%, var(--qf-glass-sky), transparent 72%),
+        radial-gradient(ellipse 68% 22% at 88% 2%, var(--qf-glass-violet), transparent 70%),
+        radial-gradient(ellipse 66% 20% at 8% 102%, var(--qf-glass-mint), transparent 72%),
+        radial-gradient(ellipse 62% 20% at 92% 104%, var(--qf-glass-violet), transparent 72%),
+        var(--quickforge-main-bg);
+    }
+    .phone-statusbar {
+      height: 36px;
+      padding: 10px 22px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--foreground);
+      flex-shrink: 0;
+    }
+    .phone-notch {
+      width: 84px;
+      height: 20px;
+      border-radius: 999px;
+      background: #0f1117;
+    }
+    .phone-header {
+      padding: 6px 14px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .glass-circle {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      background: var(--qf-glass-bg);
+      border: 1px solid var(--qf-glass-border);
+      backdrop-filter: blur(22px) saturate(185%);
+      -webkit-backdrop-filter: blur(22px) saturate(185%);
+      box-shadow: var(--qf-glass-shadow);
+      color: var(--foreground);
+    }
+    .glass-island {
+      flex: 1;
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 500;
+      background: var(--qf-glass-bg);
+      border: 1px solid var(--qf-glass-border);
+      backdrop-filter: blur(22px) saturate(185%);
+      -webkit-backdrop-filter: blur(22px) saturate(185%);
+      box-shadow: var(--qf-glass-shadow);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .phone-body {
+      flex: 1;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: hidden;
+    }
+    .phone-composer {
+      margin: 0 14px 18px;
+      padding: 10px 14px;
+      border-radius: 22px;
+      background: var(--qf-glass-bg-strong);
+      border: 1px solid var(--qf-glass-border);
+      backdrop-filter: blur(22px) saturate(185%);
+      box-shadow: var(--qf-glass-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--muted-foreground);
+      font-size: 12.5px;
+    }
+
+    /* 移动端现状（碰撞顶栏的生硬方块） */
+    .mobile-legacy-toast-wrap {
+      position: absolute;
+      top: 52px; /* 现状 max(4rem, safe-top+12px)，会压在灵动岛顶栏上 */
+      left: 14px;
+      right: 14px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mobile-legacy-toast-wrap .legacy-toast {
+      width: 100%;
+    }
+
+    /* 移动端新设计（磨玻璃灵动通知胶囊，避让顶栏，44px 热区） */
+    .mobile-new-toast-wrap {
+      position: absolute;
+      top: 94px; /* 避让状态栏(36) + 灵动岛顶栏(52) + 6px 呼吸 */
+      left: 12px;
+      right: 12px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .qf-mobile-toast {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 6px 10px 14px;
+      border-radius: 18px;
+      background: var(--qf-glass-bg-strong);
+      border: 1px solid var(--qf-glass-border);
+      border-bottom-color: var(--qf-glass-hairline);
+      backdrop-filter: blur(24px) saturate(190%);
+      -webkit-backdrop-filter: blur(24px) saturate(190%);
+      box-shadow: var(--qf-glass-shadow);
+      animation: qf-mobile-drop var(--quickforge-dur-base) var(--quickforge-ease-out) both;
+    }
+    .qf-mobile-toast[data-tone="error"] {
+      border-color: color-mix(in oklab, var(--destructive) 36%, var(--qf-glass-border));
+    }
+    .qf-mobile-toast-close {
+      width: 44px;
+      height: 44px;
+      margin: -6px 0 -6px -4px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      color: var(--muted-foreground);
+      flex-shrink: 0;
+    }
+    .qf-mobile-toast-close:hover {
+      background: color-mix(in oklab, var(--foreground) 6%, transparent);
+      color: var(--foreground);
+    }
+
+    /* ================= Tab 4：评审清单 ================= */
+    .audit-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 860px) {
+      .audit-list { grid-template-columns: 1fr; }
+    }
+    .audit-item {
+      background: var(--background);
+      border: 1px solid var(--divider);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .audit-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .sev {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+    .sev--p0 { background: color-mix(in oklab, var(--destructive) 14%, transparent); color: var(--destructive); }
+    .sev--p1 { background: color-mix(in oklab, var(--warning) 18%, transparent); color: var(--warning); }
+    .sev--p2 { background: color-mix(in oklab, var(--info) 14%, transparent); color: var(--info); }
+    .audit-title { font-size: 13px; font-weight: 600; }
+    .audit-desc {
+      margin: 0 0 8px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      line-height: 1.55;
+    }
+    .audit-fix {
+      font-size: 12px;
+      padding-top: 8px;
+      border-top: 1px solid var(--divider);
+      color: var(--foreground);
+    }
+    .audit-fix strong { color: var(--success); font-weight: 600; }
+
+    /* ================= 动效（含 prefers-reduced-motion 降级） ================= */
+    @keyframes legacy-in {
+      from { opacity: 0; transform: translateX(16px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes legacy-out {
+      from { opacity: 1; transform: translateX(0); }
+      to { opacity: 0; transform: translateX(16px); }
+    }
+    @keyframes qf-toast-enter {
+      from { opacity: 0; transform: translateY(8px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes qf-toast-leave {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(4px) scale(0.97); }
+    }
+    @keyframes qf-mobile-drop {
+      from { opacity: 0; transform: translateY(-10px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes qf-up-in {
+      from { opacity: 0; transform: translate(-50%, 10px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    @keyframes qf-spin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes qf-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="topbar-mark">QF</div>
+      <div class="topbar-title">
+        通知显示评审与重设计方案
+        <span class="topbar-sub">Toast / 应用内通知系统</span>
+      </div>
+    </div>
+
+    <div class="segmented" role="tablist" aria-label="方案视图">
+      <button type="button" class="is-active" data-tab="live">1. 实时交互对比</button>
+      <button type="button" data-tab="spec">2. 状态与组件规范</button>
+      <button type="button" data-tab="mobile">3. 移动端 H5 磨玻璃</button>
+      <button type="button" data-tab="audit">4. 现状评审清单 (6)</button>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" class="chip-btn" id="themeToggle">
+        <span id="themeIcon">◐</span>
+        <span id="themeLabel">暗色模式</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- ===================== TAB 1: 实时交互对比 ===================== -->
+    <section class="tab-panel is-active" id="tab-live">
+      <div class="control-strip">
+        <div class="control-group">
+          <span class="control-label">渲染模式</span>
+          <div class="segmented" id="modeSwitch">
+            <button type="button" class="is-active" data-mode="after">新设计（After）</button>
+            <button type="button" data-mode="before">现状实现（Before）</button>
+          </div>
+        </div>
+
+        <div class="control-group" id="posControlWrap">
+          <span class="control-label">通知位置</span>
+          <div class="segmented" id="posSwitch">
+            <button type="button" class="is-active" data-pos="bottom-right">右下角（推荐）</button>
+            <button type="button" data-pos="top-right">右上角（避让顶栏）</button>
+            <button type="button" data-pos="top-center">顶部居中</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <button type="button" class="chip-btn" id="toggleInspectorBtn">切换右侧面板</button>
+          <button type="button" class="chip-btn" id="clearAllBtn">清空通知</button>
+        </div>
+      </div>
+
+      <div class="trigger-bar" aria-label="触发测试通知">
+        <span class="control-label">点击触发真实场景：</span>
+        <button type="button" class="trigger-btn" data-fire="git-branch">
+          <span class="dot dot--success"></span>切换分支 (轻确认)
+        </button>
+        <button type="button" class="trigger-btn" data-fire="worktree-detach">
+          <span class="dot dot--success"></span>切回主工作区 (无 message)
+        </button>
+        <button type="button" class="trigger-btn" data-fire="skills-undo">
+          <span class="dot dot--neutral"></span>停用技能 + 撤销
+        </button>
+        <button type="button" class="trigger-btn" data-fire="task-done">
+          <span class="dot dot--success"></span>后台任务完成 (可跳转)
+        </button>
+        <button type="button" class="trigger-btn" data-fire="bot-report">
+          <span class="dot dot--info"></span>Bot 心跳 [报告]
+        </button>
+        <button type="button" class="trigger-btn" data-fire="task-aborted">
+          <span class="dot dot--warning"></span>任务已中止 (aborted)
+        </button>
+        <button type="button" class="trigger-btn" data-fire="task-running">
+          <span class="dot dot--info"></span>正在压缩 (running)
+        </button>
+        <button type="button" class="trigger-btn" data-fire="file-error">
+          <span class="dot dot--error"></span>文件打开失败 (长错误)
+        </button>
+        <button type="button" class="trigger-btn is-burst" data-fire="burst">
+          ⚡ 连发 5 条 (测堆叠)
+        </button>
+      </div>
+
+      <div class="mode-note" id="modeNote">
+        <span class="mode-badge mode-badge--after">新设计</span>
+        <span>
+          <strong>分级轻量化 + 堆叠收拢 + 悬停暂停：</strong>纯确认收为单行轻提示；任务/报告/报错保留结构化动作；超过 3 条自动折叠，鼠标移入展开并暂停计时；可跳转与不可点明确区分。
+        </span>
+      </div>
+
+      <!-- 模拟 QuickForge 桌面端窗口 -->
+      <div class="qf-window" id="qfWindow">
+        <div class="qf-titlebar">
+          <div class="qf-traffic"><span></span><span></span><span></span></div>
+          <div>QuickForge — D:\quickforge</div>
+          <div style="width: 48px;"></div>
+        </div>
+
+        <aside class="qf-sidebar">
+          <div class="qf-sidebar-sec">Projects</div>
+          <div class="qf-sidebar-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+            quickforge
+          </div>
+          <div class="qf-sidebar-item is-child is-active">评审通知显示设计</div>
+          <div class="qf-sidebar-item is-child">
+            Remote-SSH 批量修复
+            <span class="live-dot" title="后台运行中"></span>
+          </div>
+          <div class="qf-sidebar-item is-child">重构移动端磨玻璃顶栏</div>
+          <div class="qf-sidebar-item is-child">修复工作区缓存竞态</div>
+
+          <div class="qf-sidebar-sec" style="margin-top: 8px;">Bots</div>
+          <div class="qf-sidebar-item">
+            <span class="dot dot--success"></span>巡检助手 · 值守中
+          </div>
+          <div class="qf-sidebar-item">
+            <span class="dot dot--neutral"></span>文档同步 Bot
+          </div>
+        </aside>
+
+        <section class="qf-main">
+          <div class="qf-conv-header">
+            <div class="qf-conv-title-wrap">
+              <span class="qf-conv-title" id="convTitle">评审通知显示设计</span>
+              <span class="qf-branch-pill">feat/toast-polish</span>
+            </div>
+            <div class="qf-header-tools" title="右上角高频操作区（注意观察 Before 模式下右上角通知会遮挡附近区域）">
+              <button type="button" class="qf-icon-btn" title="导出 HTML">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </button>
+              <button type="button" class="qf-icon-btn" title="分享对话">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              </button>
+              <button type="button" class="qf-icon-btn" id="headerInspectorBtn" title="工作区面板">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="qf-chat-scroll">
+            <div class="qf-session-switch-banner" id="sessionBanner">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+              <span id="sessionBannerText"></span>
+            </div>
+
+            <div class="qf-msg-user">评审一下通知的显示，如果你有更好的，可以用 HTML 设计出来给我看一下</div>
+
+            <div class="qf-msg-ai">
+              <div class="qf-tool-chip">
+                <span class="dot dot--success"></span>
+                已检查 toast.tsx · task-toasts-store.ts · skills.css · workbench-analog.css
+              </div>
+              <p>已定位当前通知层的 6 处核心问题：语义与图标错配（aborted/running 渲染成叉号）、无 message 时误回退「对话任务完成」、空 sessionId 仍显示可点击指针、悬停不暂停且无堆叠上限、全应用三套割裂 Toast 样式，以及移动端 H5 缺少磨玻璃与 44px 触控热区。</p>
+              <p style="color: var(--muted-foreground);">点击上方场景按钮即可实时体验 Before / After 差异，鼠标移到右下角通知叠片上可展开并暂停倒计时。</p>
+            </div>
+          </div>
+
+          <div class="qf-composer-wrap">
+            <div class="qf-composer">
+              <div class="qf-composer-placeholder">输入消息，按 Enter 发送…</div>
+              <div class="qf-composer-foot">
+                <span>Claude / Default · 自动压缩</span>
+                <span class="qf-send-btn">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="qf-inspector">
+          <div class="qf-inspector-head">
+            <span>Changes (3)</span>
+            <span style="color: var(--muted-foreground); font-size: 11px;">Inspector</span>
+          </div>
+          <div class="qf-inspector-body">
+            <div class="qf-diff-row"><span>src/components/ui/toast.tsx</span><span class="qf-diff-stat">+84 -42</span></div>
+            <div class="qf-diff-row"><span>src/stores/task-toasts-store.ts</span><span class="qf-diff-stat">+38 -11</span></div>
+            <div class="qf-diff-row"><span>src/styles/mobile.css</span><span class="qf-diff-stat">+26 -0</span></div>
+            <div style="margin-top: 6px; font-size: 11.5px; line-height: 1.55;">
+              打开右侧 Inspector 时，可切换顶部「通知位置」观察右下角 vs 右上角（避让顶栏）在双栏下的遮挡情况。
+            </div>
+          </div>
+        </aside>
+
+        <!-- 通知渲染挂载点 -->
+        <div id="desktopToastHost"></div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 2: 状态与组件规范 ===================== -->
+    <section class="tab-panel" id="tab-spec">
+      <div class="spec-grid">
+        <div class="spec-card">
+          <h3>形态一：Compact 单行轻提示（高频即时反馈）</h3>
+          <p class="spec-sub">替代目前“切分支 / 切工作区 / 压缩完成 / Skills 撤销”被硬塞进两行大卡与反色条的割裂体验。宽度贴合内容，不再强行拼接「对话任务完成」。</p>
+          <div class="spec-stack" style="align-items: flex-start;">
+            <div class="qf-toast qf-toast--compact" data-tone="success" style="animation:none;">
+              <span class="qf-toast-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.3 2.3 4.8-5"/></svg></span>
+              <span class="qf-toast-title">已切换分支</span>
+              <span class="qf-toast-meta-inline">main</span>
+              <button type="button" class="qf-toast-close" style="opacity:.65;" aria-label="关闭"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+
+            <div class="qf-toast qf-toast--compact" data-tone="success" style="animation:none;">
+              <span class="qf-toast-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.3 2.3 4.8-5"/></svg></span>
+              <span class="qf-toast-title">已切回主工作区</span>
+              <button type="button" class="qf-toast-close" style="opacity:.65;" aria-label="关闭"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+
+            <div class="qf-toast qf-toast--compact" data-tone="neutral" style="animation:none;">
+              <span class="qf-toast-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
+              <span class="qf-toast-title">已停用 3 项技能</span>
+              <div class="qf-toast-actions">
+                <button type="button" class="qf-toast-action-btn qf-toast-action-btn--ghost">撤销</button>
+              </div>
+              <button type="button" class="qf-toast-close" style="opacity:.65;" aria-label="关闭"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+
+            <div class="qf-toast qf-toast--compact" data-tone="running" style="animation:none;">
+              <span class="qf-toast-icon"><svg class="qf-spin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg></span>
+              <span class="qf-toast-title">正在压缩上下文…</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="spec-card">
+          <h3>形态二：Rich 结构化通知（异步任务 / 报告 / 报错）</h3>
+          <p class="spec-sub">用于需要上下文摘要或下一步操作的通知。5 种语义全部匹配独立图标；仅可跳转/可操作项展示清晰交互。</p>
+          <div class="spec-stack" style="max-width: 332px;">
+            <div class="qf-toast qf-toast--rich" data-tone="success" style="animation:none;">
+              <button type="button" class="qf-toast-clickable">
+                <span class="qf-toast-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.3 2.3 4.8-5"/></svg></span>
+                <span class="qf-toast-main">
+                  <span class="qf-toast-head">
+                    <span class="qf-toast-title">Remote-SSH 批量修复</span>
+                    <span class="qf-toast-source">后台任务</span>
+                  </span>
+                  <span class="qf-toast-desc">对话任务已完成 · 点击切换至该会话</span>
+                </span>
+              </button>
+              <button type="button" class="qf-toast-close" style="opacity:.65;" aria-label="关闭"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+
+            <div class="qf-toast qf-toast--rich" data-tone="warning" style="animation:none;">
+              <div class="qf-toast-static">
+                <span class="qf-toast-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg></span>
+                <span class="qf-toast-main">
+                  <span class="qf-toast-head">
+                    <span class="qf-toast-title">每晚依赖巡检</span>
+                    <span class="qf-toast-source">定时任务</span>
+                  </span>
+                  <span class="qf-toast-desc">运行已中止（由用户手动停止）</span>
+                </span>
+              </div>
+              <button type="button" class="qf-toast-close" style="opacity:.65;" aria-label="关闭"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+
+            <div class="qf-toast qf-toast--rich" data-tone="error" style="animation:none;">
+              <div class="qf-toast-static">
+                <span class="qf-toast-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12.5"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
+                <span class="qf-toast-main">
+                  <span class="qf-toast-head">
+                    <span class="qf-toast-title">无法打开文件</span>
+                  </span>
+                  <span class="qf-toast-desc">目标路径不在当前工作区目录内，或文件已被移动：src/lib/legacy-bridge.ts</span>
+                  <div class="qf-toast-actions">
+                    <button type="button" class="qf-toast-action-btn">复制详情</button>
+                  </div>
+                </span>
+              </div>
+              <button type="button" class="qf-toast-close" aria-label="关闭"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="spec-card" style="grid-column: 1 / -1;">
+          <h3>数据模型与策略升级对照（向后兼容现有调用方）</h3>
+          <p class="spec-sub">不强迫 20+ 调用方一次性重写：保留 <span class="code-inline">status?: BackgroundTaskStatus</span> 兼容字段，同时引入解耦后的语义字段。</p>
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>维度</th>
+                <th>现状实现</th>
+                <th>重设计规范</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>语义字段</strong></td>
+                <td>强绑 <span class="code-inline">status: BackgroundTaskStatus</span>，默认回退「对话任务完成/出错」</td>
+                <td>新增 <span class="code-inline">tone?: 'success' | 'error' | 'warning' | 'info' | 'running' | 'neutral'</span>；仅通过 <span class="code-inline">handleTaskComplete</span> 进来的任务通知才补任务副文案，普通操作无 <span class="code-inline">message</span> 自动降级为单行 Compact</td>
+              </tr>
+              <tr>
+                <td><strong>图标映射</strong></td>
+                <td>仅 <span class="code-inline">isSuccess ? CheckCircle : XCircle</span>，aborted / running 全是叉号</td>
+                <td>5 态独立图标：Success 勾圆 / Error 感叹圆 / Warning·Aborted 停止圆 / Running 旋转加载（reduced-motion 静态）/ Info·Neutral 信息圆</td>
+              </tr>
+              <tr>
+                <td><strong>点击行为</strong></td>
+                <td>一律渲染 <span class="code-inline">&lt;button cursor-pointer&gt;</span>，空 <span class="code-inline">sessionId</span> 点下去无响应</td>
+                <td>仅当 <span class="code-inline">sessionId</span> 非空且非当前会话（或存在 <span class="code-inline">onClick</span>）时渲染可点击主体，点击后自动 dismiss；否则渲染静态节点 + 可选 <span class="code-inline">action: { label, onClick }</span></td>
+              </tr>
+              <tr>
+                <td><strong>停留与悬停</strong></td>
+                <td>全类型固定 5000ms，鼠标移入不暂停</td>
+                <td>Compact 3.2s / Rich·Action 5s / Error 8s / Running 常驻；Hover 或 Focus 整叠自动暂停剩余计时</td>
+              </tr>
+              <tr>
+                <td><strong>容量与去重</strong></td>
+                <td>无上限直接数组追加，容易瀑布刷屏遮挡</td>
+                <td>默认最多展开 3 条，超出自动叠片并显示 <span class="code-inline">+N 条</span>；支持 <span class="code-inline">dedupeKey</span> 原地更新（如 running → done）</td>
+              </tr>
+              <tr>
+                <td><strong>多套整合</strong></td>
+                <td>全局 Toast + Skills 反色底栏 + 工作台右下点状条 3 套并行</td>
+                <td>统一由 <span class="code-inline">ToastContainer</span> 承载（通过 <span class="code-inline">action</span> 槽位覆盖 Skills「撤销」）；工作台保留垂直视图边界但对齐状态语义</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 3: 移动端 H5 磨玻璃 ===================== -->
+    <section class="tab-panel" id="tab-mobile">
+      <div class="control-strip" style="justify-content: center; margin-bottom: 18px;">
+        <span class="control-label">移动端预览操作：</span>
+        <button type="button" class="trigger-btn" id="mobileFireSuccess"><span class="dot dot--success"></span>任务完成</button>
+        <button type="button" class="trigger-btn" id="mobileFireError"><span class="dot dot--error"></span>网络断开错误</button>
+        <button type="button" class="trigger-btn" id="mobileFireUndo"><span class="dot dot--neutral"></span>停用技能 + 撤销</button>
+      </div>
+
+      <div class="mobile-stage">
+        <!-- 左侧：现状移动端 -->
+        <div class="phone-col">
+          <div class="phone-caption">
+            <span class="mode-badge mode-badge--before">现状 Before</span>
+            <span>生硬纯色方块 + 碰撞灵动岛 + 关闭热区仅 17px</span>
+          </div>
+          <div class="phone-frame">
+            <div class="phone-statusbar">
+              <span>09:41</span>
+              <div class="phone-notch"></div>
+              <span>5G 98%</span>
+            </div>
+            <div class="phone-header">
+              <div class="glass-circle">☰</div>
+              <div class="glass-island">评审通知显示设计</div>
+              <div class="glass-circle">＋</div>
+            </div>
+
+            <div class="mobile-legacy-toast-wrap" id="mobileLegacyHost">
+              <div class="legacy-toast">
+                <button type="button" class="legacy-toast-body">
+                  <svg class="legacy-toast-icon" style="color:var(--warning)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
+                  <span style="min-width:0;flex:1;">
+                    <span class="legacy-toast-title">每晚依赖巡检</span>
+                    <span class="legacy-toast-msg">已中止</span>
+                  </span>
+                </button>
+                <button type="button" class="legacy-toast-close" aria-label="关闭">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="phone-body">
+              <div class="qf-msg-user" style="max-width:82%;">帮我看下手机端的通知会不会压住顶栏？</div>
+              <div class="qf-msg-ai" style="max-width:100%;">
+                <p>现状 <span class="code-inline">top-[max(4rem, safe-top+0.75rem)]</span> 在 13px 根字号下仅有 52px，会直接压在磨玻璃灵动岛顶栏上，而且纯白不透明方块与背景液态玻璃风格割裂。</p>
+              </div>
+            </div>
+            <div class="phone-composer">
+              <span>输入消息…</span>
+              <span class="qf-send-btn">↑</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：新设计移动端 -->
+        <div class="phone-col">
+          <div class="phone-caption">
+            <span class="mode-badge mode-badge--after">新设计 After</span>
+            <span>消费 --qf-glass-* 磨玻璃 · 避让灵动岛 · 44px 热区</span>
+          </div>
+          <div class="phone-frame">
+            <div class="phone-statusbar">
+              <span>09:41</span>
+              <div class="phone-notch"></div>
+              <span>5G 98%</span>
+            </div>
+            <div class="phone-header">
+              <div class="glass-circle">☰</div>
+              <div class="glass-island">评审通知显示设计</div>
+              <div class="glass-circle">＋</div>
+            </div>
+
+            <div class="mobile-new-toast-wrap" id="mobileNewHost"></div>
+
+            <div class="phone-body" style="padding-top: 76px;">
+              <div class="qf-msg-user" style="max-width:82%;">新方案在手机上看起来舒服很多</div>
+              <div class="qf-msg-ai" style="max-width:100%;">
+                <p>通知自然落在磨玻璃灵动岛下方（<span class="code-inline">calc(var(--qf-safe-top) + 64px)</span>），共用统一 <span class="code-inline">--qf-glass-bg-strong</span> 与高光描边，右侧关闭按钮拥有显式 <span class="code-inline">44×44px</span> 触控热区。</p>
+              </div>
+            </div>
+            <div class="phone-composer">
+              <span>输入消息…</span>
+              <span class="qf-send-btn">↑</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== TAB 4: 现状评审清单 ===================== -->
+    <section class="tab-panel" id="tab-audit">
+      <div class="audit-list">
+        <article class="audit-item">
+          <div class="audit-head">
+            <span class="sev sev--p0">P0 · 语义 Bug</span>
+            <span class="audit-title">aborted 与 running 被渲染成叉号图标</span>
+          </div>
+          <p class="audit-desc"><span class="code-inline">toast.tsx:100-104</span> 仅判断 <span class="code-inline">isSuccess ? CheckCircle : XCircle</span>，导致「已中止」（橙黄）与「执行中」（蓝色）都显示为彩色叉号，与文字语义直接冲突。</p>
+          <div class="audit-fix"><strong>改进：</strong>5 种语义各配专属 15-16px 线性图标，running 使用受 <span class="code-inline">prefers-reduced-motion</span> 保护的轻旋转圈。</div>
+        </article>
+
+        <article class="audit-item">
+          <div class="audit-head">
+            <span class="sev sev--p0">P0 · 文案错乱</span>
+            <span class="audit-title">通用操作复用 status: 'idle' 导致误显「对话任务完成」</span>
+          </div>
+          <p class="audit-desc">切回主工作区、上下文压缩完成、交接完成、LAN 节点告警等 10+ 处调用不传 <span class="code-inline">message</span>，UI 会自动回退为「对话任务完成 / 对话任务出错」，造成牛头不对马嘴。</p>
+          <div class="audit-fix"><strong>改进：</strong>拆分 <span class="code-inline">tone</span> 与任务默认文案；非任务类通知若无 <span class="code-inline">message</span> 自动使用 Compact 单行形态，干净利落。</div>
+        </article>
+
+        <article class="audit-item">
+          <div class="audit-head">
+            <span class="sev sev--p1">P1 · 交互误导</span>
+            <span class="audit-title">不可点击的通知仍有 pointer 手型，跳转后不自动收起</span>
+          </div>
+          <p class="audit-desc">当 <span class="code-inline">sessionId === ''</span> 或就是当前会话时，主体仍包在 <span class="code-inline">&lt;button class="cursor-pointer"&gt;</span> 里，用户点了毫无反应；真正能跳转的通知点完也不会自动消失。</p>
+          <div class="audit-fix"><strong>改进：</strong>按是否可执行动作区分静态文本与可点击按钮；可跳转项 hover 有轻底色反馈，点击跳转后立即 dismiss。</div>
+        </article>
+
+        <article class="audit-item">
+          <div class="audit-head">
+            <span class="sev sev--p1">P1 · 可读与遮挡</span>
+            <span class="audit-title">无悬停暂停、无时长分级、无堆叠上限</span>
+          </div>
+          <p class="audit-desc">所有通知固定 5 秒消失且 hover 不暂停（长错误信息读不完）；<span class="code-inline">task-toasts-store</span> 无最大条数限制，多任务/心跳并发时从右上角一路瀑布压住顶栏和右侧面板。</p>
+          <div class="audit-fix"><strong>改进：</strong>按语义分 3.2s / 5s / 8s；Hover/Focus 暂停倒计时；最多显示 3 条并支持叠片展开与一键清空；桌面端建议移至右下角或明确避让顶栏。</div>
+        </article>
+
+        <article class="audit-item">
+          <div class="audit-head">
+            <span class="sev sev--p1">P1 · 视觉分裂</span>
+            <span class="audit-title">全应用存在 3 套独立 Toast 风格</span>
+          </div>
+          <p class="audit-desc">全局右上白卡（<span class="code-inline">toast.tsx</span>）、Skills 底部反色黑条（<span class="code-inline">skills.css</span>）、翻页钟工作台右下点状条（<span class="code-inline">workbench-analog.css</span>）各写各的，主因是全局 Toast 缺少 <span class="code-inline">action</span> 槽位（无法放「撤销」）。</p>
+          <div class="audit-fix"><strong>改进：</strong>全局 Toast 增加原生 <span class="code-inline">action</span> 槽位与 Compact 形态，直接统一收编 Skills 面板通知，符合 <span class="code-inline">DESIGN_LANGUAGE.md</span> 一致性原则。</div>
+        </article>
+
+        <article class="audit-item">
+          <div class="audit-head">
+            <span class="sev sev--p2">P2 · 移动端合规</span>
+            <span class="audit-title">移动端 H5 未对齐液态磨玻璃材质与 44px 触控热区</span>
+          </div>
+          <p class="audit-desc">移动端通知仍为不透明平底卡片，<span class="code-inline">top: max(4rem, safe-top+0.75rem)</span> 在 13px 根字号下会压住 56px 灵动岛顶栏，且关闭按钮仅 ~17px，不符合 <span class="code-inline">DESIGN_LANGUAGE.md</span> 44px 热区约束。</p>
+          <div class="audit-fix"><strong>改进：</strong><span class="code-inline">@media (max-width: 767px)</span> 下切换为 <span class="code-inline">--qf-glass-bg-strong</span> 磨玻璃胶囊，定位至灵动岛下方，关闭按钮显式 44×44px。</div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ================= 图标工厂 =================
+    const ICONS = {
+      success: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.3 2.3 4.8-5"/></svg>`,
+      error: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12.5"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+      warning: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>`,
+      running: `<svg class="qf-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
+      info: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+      neutral: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+      close: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
+      legacyCheck: `<svg class="legacy-toast-icon" style="color:var(--success)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+      legacyX: (color) => `<svg class="legacy-toast-icon" style="color:${color}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`,
+    };
+
+    // ================= 场景预设 =================
+    const SCENARIOS = {
+      'git-branch': () => ({
+        variant: 'compact',
+        tone: 'success',
+        legacyStatus: 'idle',
+        title: '已切换分支',
+        metaInline: 'main',
+        legacyMessage: 'main',
+        duration: 3200,
+      }),
+      'worktree-detach': () => ({
+        variant: 'compact',
+        tone: 'success',
+        legacyStatus: 'idle',
+        title: '已切回主工作区',
+        legacyMessage: undefined, // 展示现状误回退「对话任务完成」的 Bug
+        duration: 3200,
+      }),
+      'skills-undo': () => ({
+        variant: 'compact',
+        tone: 'neutral',
+        isLegacySkills: true,
+        title: '已停用 3 项技能',
+        actionLabel: '撤销',
+        onAction: () => pushToast({
+          variant: 'compact',
+          tone: 'success',
+          legacyStatus: 'idle',
+          title: '已撤销技能变更',
+          duration: 2800,
+        }),
+        duration: 5000,
+      }),
+      'task-done': () => ({
+        variant: 'rich',
+        tone: 'success',
+        legacyStatus: 'idle',
+        source: '后台任务',
+        title: 'Remote-SSH 批量修复',
+        description: '对话任务已完成 · 点击切换至该会话',
+        legacyMessage: '对话任务完成',
+        sessionId: 'sess-remote-ssh',
+        duration: 5000,
+      }),
+      'bot-report': () => ({
+        variant: 'rich',
+        tone: 'info',
+        legacyStatus: 'idle',
+        source: '巡检助手',
+        title: '每日构建与测试巡检报告',
+        description: '142 项测试全部通过，发现 1 个未清理的临时 worktree 分支。',
+        legacyMessage: '142 项测试全部通过，发现 1 个未清理的临时 worktree 分支。',
+        sessionId: 'sess-bot-daily',
+        duration: 5500,
+      }),
+      'task-aborted': () => ({
+        variant: 'rich',
+        tone: 'warning',
+        legacyStatus: 'aborted',
+        source: '定时任务',
+        title: '每晚依赖巡检',
+        description: '运行已中止（由用户手动停止）',
+        legacyMessage: '已中止',
+        duration: 5000,
+      }),
+      'task-running': () => ({
+        variant: 'compact',
+        tone: 'running',
+        legacyStatus: 'running',
+        title: '正在压缩上下文…',
+        legacyMessage: '执行中',
+        duration: 4500,
+      }),
+      'file-error': () => ({
+        variant: 'rich',
+        tone: 'error',
+        legacyStatus: 'error',
+        title: '无法打开文件',
+        description: '路径超出当前工作区根目录或文件不存在：D:\\quickforge\\src\\lib\\legacy-bridge.ts',
+        legacyMessage: '路径超出当前工作区根目录或文件不存在：D:\\quickforge\\src\\lib\\legacy-bridge.ts',
+        actionLabel: '复制错误',
+        onAction: () => pushToast({
+          variant: 'compact',
+          tone: 'success',
+          legacyStatus: 'idle',
+          title: '已复制错误详情',
+          duration: 2400,
+        }),
+        duration: 8000,
+      }),
+    };
+
+    // ================= 状态管理 =================
+    let mode = 'after'; // 'after' | 'before'
+    let position = 'bottom-right';
+    let stackHovered = false;
+    let idSeq = 1;
+    let toasts = [];
+    let legacySkillsToast = null;
+    let legacySkillsTimer = null;
+
+    const hostEl = document.getElementById('desktopToastHost');
+    const qfWindow = document.getElementById('qfWindow');
+    const modeNote = document.getElementById('modeNote');
+    const posControlWrap = document.getElementById('posControlWrap');
+    const sessionBanner = document.getElementById('sessionBanner');
+    const sessionBannerText = document.getElementById('sessionBannerText');
+    const convTitle = document.getElementById('convTitle');
+
+    function showSessionSwitch(title) {
+      convTitle.textContent = title;
+      sessionBannerText.textContent = `已从通知跳转至会话：「${title}」（并自动收起该通知）`;
+      sessionBanner.classList.add('is-show');
+    }
+
+    function pushToast(config) {
+      if (mode === 'before' && config.isLegacySkills) {
+        if (legacySkillsTimer) clearTimeout(legacySkillsTimer);
+        legacySkillsToast = { title: config.title, actionLabel: config.actionLabel, onAction: config.onAction };
+        renderToasts();
+        legacySkillsTimer = setTimeout(() => {
+          legacySkillsToast = null;
+          renderToasts();
+        }, 4200);
+        return;
+      }
+
+      const duration = mode === 'before' ? 5000 : (config.duration ?? 4500);
+      const item = {
+        ...config,
+        id: 't-' + (idSeq++),
+        duration,
+        remaining: duration,
+        lastTick: performance.now(),
+        leaving: false,
+      };
+      toasts.unshift(item); // 最新在最前
+      renderToasts();
+    }
+
+    function dismissToast(id) {
+      const target = toasts.find((t) => t.id === id);
+      if (!target || target.leaving) return;
+      target.leaving = true;
+      renderToasts();
+      setTimeout(() => {
+        toasts = toasts.filter((t) => t.id !== id);
+        renderToasts();
+      }, 145);
+    }
+
+    function clearAllToasts() {
+      toasts = [];
+      legacySkillsToast = null;
+      renderToasts();
+    }
+
+    // 统一计时循环：After 模式下 hover 自动暂停；Before 模式下永不暂停（真实复现痛点）
+    let lastFrame = performance.now();
+    function tick(now) {
+      const dt = Math.min(100, now - lastFrame);
+      lastFrame = now;
+      const shouldPause = mode === 'after' && stackHovered;
+      let changed = false;
+
+      for (const item of toasts) {
+        if (item.leaving) continue;
+        if (!shouldPause) {
+          item.remaining -= dt;
+          if (item.remaining <= 0) {
+            item.remaining = 0;
+            dismissToast(item.id);
+            changed = true;
+          } else {
+            const bar = document.querySelector(`[data-progress-id="${item.id}"]`);
+            if (bar) {
+              bar.style.transform = `scaleX(${Math.max(0, item.remaining / item.duration)})`;
+            }
+          }
+        }
+      }
+      if (changed) renderToasts();
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    function renderToasts() {
+      hostEl.innerHTML = '';
+
+      if (mode === 'before') {
+        // 1:1 复原现状右上角容器
+        const container = document.createElement('div');
+        container.className = 'legacy-toast-container';
+        // 现状是按追加顺序从上往下堆叠，这里翻转以还原
+        [...toasts].reverse().forEach((item) => {
+          const el = document.createElement('div');
+          el.className = 'legacy-toast' + (item.leaving ? ' is-leaving' : '');
+          const st = item.legacyStatus || 'idle';
+          const iconHtml = st === 'idle'
+            ? ICONS.legacyCheck
+            : ICONS.legacyX(
+                st === 'error' ? 'var(--destructive)' :
+                st === 'aborted' ? 'var(--warning)' :
+                st === 'running' ? 'var(--info)' : 'var(--muted-foreground)'
+              );
+          const fallbackMsg = st === 'idle' ? '对话任务完成' : st === 'error' ? '对话任务出错' : st === 'aborted' ? '已中止' : '执行中';
+          el.innerHTML = `
+            <button type="button" class="legacy-toast-body">
+              ${iconHtml}
+              <span style="min-width:0;flex:1;">
+                <span class="legacy-toast-title">${item.title}</span>
+                <span class="legacy-toast-msg">${item.legacyMessage || fallbackMsg}</span>
+              </span>
+            </button>
+            <button type="button" class="legacy-toast-close" aria-label="关闭">${ICONS.close}</button>
+          `;
+          el.querySelector('.legacy-toast-body').addEventListener('click', () => {
+            if (item.sessionId) {
+              showSessionSwitch(item.title);
+              // 现状不会自动关闭，保留复现
+            }
+          });
+          el.querySelector('.legacy-toast-close').addEventListener('click', () => dismissToast(item.id));
+          container.appendChild(el);
+        });
+        hostEl.appendChild(container);
+
+        if (legacySkillsToast) {
+          const sk = document.createElement('div');
+          sk.className = 'legacy-skills-toast';
+          sk.innerHTML = `<span>${legacySkillsToast.title}</span><button type="button">${legacySkillsToast.actionLabel}</button>`;
+          sk.querySelector('button').addEventListener('click', () => {
+            const fn = legacySkillsToast.onAction;
+            legacySkillsToast = null;
+            renderToasts();
+            if (fn) fn();
+          });
+          hostEl.appendChild(sk);
+        }
+        return;
+      }
+
+      // ===== 新设计 After =====
+      if (toasts.length === 0) return;
+
+      const region = document.createElement('div');
+      region.className = 'qf-toast-region';
+      region.dataset.pos = position;
+
+      const stack = document.createElement('div');
+      stack.className = 'qf-toast-stack' + (stackHovered ? ' is-expanded' : '');
+
+      stack.addEventListener('mouseenter', () => {
+        if (!stackHovered) {
+          stackHovered = true;
+          renderToasts();
+        }
+      });
+      stack.addEventListener('mouseleave', () => {
+        if (stackHovered) {
+          stackHovered = false;
+          renderToasts();
+        }
+      });
+
+      const isCollapsed = !stackHovered && toasts.length > 3;
+
+      // 多条时 hover 显示精简管理条
+      if (toasts.length >= 2) {
+        const bar = document.createElement('div');
+        bar.className = 'qf-toast-stack-bar';
+        bar.innerHTML = `
+          <span>共 ${toasts.length} 条通知 · 已暂停计时</span>
+          <button type="button" class="qf-toast-clear-btn">全部清空</button>
+        `;
+        bar.querySelector('button').addEventListener('click', clearAllToasts);
+        stack.appendChild(bar);
+      }
+
+      toasts.forEach((item, idx) => {
+        const card = document.createElement('div');
+        const isCompact = item.variant === 'compact';
+        card.className = `qf-toast ${isCompact ? 'qf-toast--compact' : 'qf-toast--rich'}` + (item.leaving ? ' is-leaving' : '');
+        card.dataset.tone = item.tone || 'neutral';
+        card.setAttribute('role', item.tone === 'error' ? 'alert' : 'status');
+
+        if (isCollapsed) {
+          if (idx === 3) card.classList.add('is-stacked-1');
+          else if (idx === 4) card.classList.add('is-stacked-2');
+          else if (idx > 4) card.classList.add('is-stacked-hidden');
+        }
+
+        const iconSvg = ICONS[item.tone] || ICONS.neutral;
+
+        if (isCompact) {
+          card.innerHTML = `
+            <span class="qf-toast-icon">${iconSvg}</span>
+            <span class="qf-toast-title">${item.title}</span>
+            ${item.metaInline ? `<span class="qf-toast-meta-inline">${item.metaInline}</span>` : ''}
+            ${item.actionLabel ? `<div class="qf-toast-actions"><button type="button" class="qf-toast-action-btn qf-toast-action-btn--ghost" data-act="1">${item.actionLabel}</button></div>` : ''}
+            <button type="button" class="qf-toast-close" aria-label="关闭">${ICONS.close}</button>
+            <div class="qf-toast-progress"><div class="qf-toast-progress-fill" data-progress-id="${item.id}" style="transform:scaleX(${Math.max(0, item.remaining / item.duration)})"></div></div>
+          `;
+        } else {
+          const isClickable = Boolean(item.sessionId);
+          const bodyTag = isClickable ? 'button' : 'div';
+          const bodyAttrs = isClickable ? 'type="button" class="qf-toast-clickable"' : 'class="qf-toast-static"';
+          card.innerHTML = `
+            <${bodyTag} ${bodyAttrs}>
+              <span class="qf-toast-icon">${iconSvg}</span>
+              <span class="qf-toast-main">
+                <span class="qf-toast-head">
+                  <span class="qf-toast-title">${item.title}</span>
+                  ${item.source ? `<span class="qf-toast-source">${item.source}</span>` : ''}
+                </span>
+                ${item.description ? `<span class="qf-toast-desc">${item.description}</span>` : ''}
+                ${item.actionLabel ? `<span class="qf-toast-actions"><button type="button" class="qf-toast-action-btn" data-act="1">${item.actionLabel}</button></span>` : ''}
+              </span>
+            </${bodyTag}>
+            <button type="button" class="qf-toast-close" aria-label="关闭">${ICONS.close}</button>
+            <div class="qf-toast-progress"><div class="qf-toast-progress-fill" data-progress-id="${item.id}" style="transform:scaleX(${Math.max(0, item.remaining / item.duration)})"></div></div>
+          `;
+
+          if (isClickable) {
+            card.querySelector('.qf-toast-clickable').addEventListener('click', () => {
+              showSessionSwitch(item.title);
+              dismissToast(item.id);
+            });
+          }
+        }
+
+        const actBtn = card.querySelector('[data-act="1"]');
+        if (actBtn && item.onAction) {
+          actBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            dismissToast(item.id);
+            item.onAction();
+          });
+        }
+
+        card.querySelector('.qf-toast-close').addEventListener('click', (e) => {
+          e.stopPropagation();
+          dismissToast(item.id);
+        });
+
+        stack.appendChild(card);
+      });
+
+      if (isCollapsed) {
+        const overflow = document.createElement('button');
+        overflow.type = 'button';
+        overflow.className = 'qf-toast-overflow-pill';
+        overflow.textContent = `+${toasts.length - 3} 条通知 · 悬停展开`;
+        overflow.addEventListener('click', () => {
+          stackHovered = true;
+          renderToasts();
+        });
+        stack.appendChild(overflow);
+      }
+
+      region.appendChild(stack);
+      hostEl.appendChild(region);
+    }
+
+    // ================= 交互绑定 =================
+    // 顶部 Tab 切换
+    document.querySelectorAll('[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-tab]').forEach((b) => b.classList.remove('is-active'));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('is-active');
+      });
+    });
+
+    // 亮暗切换
+    const themeToggle = document.getElementById('themeToggle');
+    const themeLabel = document.getElementById('themeLabel');
+    themeToggle.addEventListener('click', () => {
+      const dark = document.documentElement.classList.toggle('dark');
+      themeLabel.textContent = dark ? '浅色模式' : '暗色模式';
+    });
+
+    // After / Before 切换
+    document.querySelectorAll('#modeSwitch button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#modeSwitch button').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        mode = btn.dataset.mode;
+        posControlWrap.style.opacity = mode === 'after' ? '1' : '0.35';
+        posControlWrap.style.pointerEvents = mode === 'after' ? 'auto' : 'none';
+        modeNote.innerHTML = mode === 'after'
+          ? `<span class="mode-badge mode-badge--after">新设计</span><span><strong>分级轻量化 + 堆叠收拢 + 悬停暂停：</strong>纯确认收为单行轻提示；任务/报告/报错保留结构化动作；超过 3 条自动折叠，鼠标移入展开并暂停计时；可跳转与不可点明确区分。</span>`
+          : `<span class="mode-badge mode-badge--before">现状实现</span><span><strong>观察痛点：</strong>点击「切回主工作区」会误显“对话任务完成”；「任务已中止 / 正在压缩」图标仍是叉号；「停用技能」弹出底部黑条样式分裂；连发 5 条会直接瀑布刷屏且鼠标悬停不暂停。</span>`;
+        clearAllToasts();
+        pushToast(SCENARIOS['task-done']());
+        pushToast(SCENARIOS['worktree-detach']());
+      });
+    });
+
+    // 位置切换
+    document.querySelectorAll('#posSwitch button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#posSwitch button').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        position = btn.dataset.pos;
+        renderToasts();
+      });
+    });
+
+    // Inspector 开关
+    function toggleInspector() {
+      const on = qfWindow.classList.toggle('with-inspector');
+      document.getElementById('headerInspectorBtn').classList.toggle('is-active', on);
+    }
+    document.getElementById('toggleInspectorBtn').addEventListener('click', toggleInspector);
+    document.getElementById('headerInspectorBtn').addEventListener('click', toggleInspector);
+    document.getElementById('clearAllBtn').addEventListener('click', clearAllToasts);
+
+    // 场景触发按钮
+    document.querySelectorAll('[data-fire]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.fire;
+        if (key === 'burst') {
+          ['git-branch', 'task-aborted', 'bot-report', 'file-error', 'task-done'].forEach((k, i) => {
+            setTimeout(() => pushToast(SCENARIOS[k]()), i * 110);
+          });
+          return;
+        }
+        if (SCENARIOS[key]) pushToast(SCENARIOS[key]());
+      });
+    });
+
+    // ================= Tab 3: 移动端预览 =================
+    const mobileNewHost = document.getElementById('mobileNewHost');
+    function renderMobileNew(cfg) {
+      mobileNewHost.innerHTML = '';
+      const el = document.createElement('div');
+      el.className = 'qf-mobile-toast';
+      el.dataset.tone = cfg.tone;
+      el.innerHTML = `
+        <span class="qf-toast-icon" style="color:var(--${cfg.tone === 'error' ? 'destructive' : cfg.tone === 'neutral' ? 'muted-foreground' : cfg.tone})">${ICONS[cfg.tone]}</span>
+        <div class="qf-toast-main">
+          <div class="qf-toast-head">
+            <span class="qf-toast-title">${cfg.title}</span>
+            ${cfg.source ? `<span class="qf-toast-source">${cfg.source}</span>` : ''}
+          </div>
+          ${cfg.desc ? `<div class="qf-toast-desc">${cfg.desc}</div>` : ''}
+        </div>
+        ${cfg.action ? `<button type="button" class="qf-toast-action-btn qf-toast-action-btn--ghost">${cfg.action}</button>` : ''}
+        <button type="button" class="qf-mobile-toast-close" title="44×44px 触控热区" aria-label="关闭">${ICONS.close}</button>
+      `;
+      el.querySelector('.qf-mobile-toast-close').addEventListener('click', () => el.remove());
+      mobileNewHost.appendChild(el);
+    }
+
+    document.getElementById('mobileFireSuccess').addEventListener('click', () => renderMobileNew({
+      tone: 'success', source: '后台任务', title: 'Remote-SSH 批量修复', desc: '对话任务已完成 · 轻点查看',
+    }));
+    document.getElementById('mobileFireError').addEventListener('click', () => renderMobileNew({
+      tone: 'error', title: '局域网主机连接中断', desc: '192.168.1.28:3210 无响应，将在 5 秒后自动重试',
+    }));
+    document.getElementById('mobileFireUndo').addEventListener('click', () => renderMobileNew({
+      tone: 'neutral', title: '已停用 3 项技能', action: '撤销',
+    }));
+
+    // 默认首屏展示两条代表性通知
+    pushToast(SCENARIOS['task-done']());
+    pushToast(SCENARIOS['git-branch']());
+    renderMobileNew({
+      tone: 'success', source: '后台任务', title: 'Remote-SSH 批量修复', desc: '对话任务已完成 · 轻点查看',
+    });
+  </script>
+</body>
+</html>

@@ -14,7 +14,7 @@ export function LanPlatformIcon({ platform }: { platform?: string }) {
 }
 
 const deviceRowClass =
-  'flex items-center justify-between gap-3 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3 transition-colors duration-(--quickforge-dur-fast) last:border-b-0 hover:bg-accent/50'
+  'quickforge-lan-device-row flex items-center justify-between gap-3 border-b border-[color-mix(in_oklab,var(--border)_60%,transparent)] px-5 py-3 transition-colors duration-(--quickforge-dur-fast) last:border-b-0 hover:bg-accent/50'
 
 /** 「附近」分段内容：手动输入地址、独立出站配对中条目与自动发现的附近 QuickForge 列表。 */
 export function LanPairingNearbyTab({
@@ -145,7 +145,7 @@ export function LanPairingNearbyTab({
                   </div>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="quickforge-lan-device-actions flex shrink-0 items-center gap-1.5">
                 {isCurrent ? (
                   <span className="px-2 text-xs text-muted-foreground">{t('lanPairingCurrentHost')}</span>
                 ) : existingHost ? (

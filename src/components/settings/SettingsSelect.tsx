@@ -1,5 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet'
+import { useMobileViewport } from '@/hooks/useMobileViewport'
 import { moveSelectFocus, positionSettingsSelect, visibleSelectIndexes, type SettingsSelectOption } from './settings-select-state'
 
 export type SettingsSelectProps = {
@@ -25,11 +27,14 @@ export function SettingsSelect({
   const [expanded, setExpanded] = useState(false)
   const [query, setQuery] = useState('')
   const [focusedIndex, setFocusedIndex] = useState(-1)
+  const isMobileViewport = useMobileViewport()
   const open = expanded && !disabled
+  const useSheet = open && isMobileViewport
+  const usePopover = open && !isMobileViewport
   const visible = visibleSelectIndexes(options, searchable ? query : '')
   const selectable = visible.filter((index) => !options[index].disabled)
   const focused = selectable.includes(focusedIndex) ? focusedIndex : (selectable[0] ?? -1)
-  const activeId = open && focused >= 0 ? `${listboxId}-option-${focused}` : undefined
+  const activeId = usePopover && focused >= 0 ? `${listboxId}-option-${focused}` : undefined
   const selected = options.find((option) => option.value === value)
 
   if (disabled && expanded) {
@@ -42,7 +47,7 @@ export function SettingsSelect({
     setExpanded(false)
     setQuery('')
     setFocusedIndex(-1)
-    if (restoreFocus) triggerRef.current?.focus()
+    if (restoreFocus && !isMobileViewport) triggerRef.current?.focus()
   }
 
   function openMenu(key?: string) {
@@ -64,15 +69,15 @@ export function SettingsSelect({
   }
 
   useLayoutEffect(() => {
-    if (!open) return
+    if (!usePopover) return
     if (searchable) searchRef.current?.focus()
     else triggerRef.current?.focus()
-  }, [open, searchable])
+  }, [usePopover, searchable])
 
   useLayoutEffect(() => {
     const menu = menuRef.current
     const trigger = triggerRef.current
-    if (!open || !menu || !trigger) return
+    if (!usePopover || !menu || !trigger) return
     positionSettingsSelect(menu, trigger)
     const list = menu.querySelector<HTMLElement>('[role="listbox"]')
     const option = activeId ? document.getElementById(activeId) : null
@@ -84,7 +89,7 @@ export function SettingsSelect({
   })
 
   useEffect(() => {
-    if (!open) return
+    if (!usePopover) return
     const reposition = () => {
       if (menuRef.current && triggerRef.current) positionSettingsSelect(menuRef.current, triggerRef.current)
     }
@@ -155,7 +160,57 @@ export function SettingsSelect({
         <span className="quickforge-settings-select-trigger-label">{selected ? selected.label : placeholder}</span>
         <span className="quickforge-settings-select-chevron" aria-hidden="true">▾</span>
       </button>
-      {open && createPortal(
+      {useSheet && (
+        <MobileBottomSheet
+          open
+          title={label || placeholder || undefined}
+          ariaLabel={label || placeholder || 'Select'}
+          onClose={() => close(false)}
+        >
+          {searchable && (
+            <div className="quickforge-settings-select-sheet-search">
+              <input
+                className="quickforge-settings-select-search-input"
+                type="text"
+                role="searchbox"
+                placeholder={searchPlaceholder}
+                aria-label={label || searchPlaceholder || undefined}
+                value={query}
+                onChange={(event) => setQuery(event.currentTarget.value)}
+              />
+            </div>
+          )}
+          <div id={listboxId} className="quickforge-settings-select-sheet-list" role="listbox" aria-label={label || undefined}>
+            {visible.map((index) => {
+              const option = options[index]
+              const isSelected = option.value === value
+              return (
+                <button
+                  key={index}
+                  id={`${listboxId}-option-${index}`}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  disabled={Boolean(option.disabled)}
+                  className={`quickforge-settings-select-sheet-option${isSelected ? ' quickforge-settings-select-sheet-option-selected' : ''}`}
+                  onClick={() => select(index)}
+                >
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  {isSelected && (
+                    <svg className="quickforge-settings-select-option-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+          {searchable && visible.length === 0 && (
+            <div className="quickforge-settings-select-no-results" role="status">{noResultsLabel}</div>
+          )}
+        </MobileBottomSheet>
+      )}
+      {usePopover && createPortal(
         <div ref={menuRef} className="quickforge-settings-select-menu">
           {searchable && <div className="quickforge-settings-select-search">
             <input

@@ -7,6 +7,7 @@ import { projectStateForClient, sessionAttachmentUrlFor } from '../../client-att
 import { projectSessionSnapshot } from '../../message-log.mjs'
 import { rollbackSessionMessages, isSessionFileRollbackBusy } from '../../agent-manager.mjs'
 import { agentSessions } from '../../agent-session-store.mjs'
+import { withSessionOperation } from '../../session-operation-lock.mjs'
 import { assertSessionWriteAccess } from './lease.mjs'
 
 /** Map missing or unreadable asset errors to clean HTTP status codes without leaking absolute paths. */
@@ -120,12 +121,12 @@ export async function handleSessionAssetsAndRollbackRoute(req, res, url, session
       throw error
     }
     const activeBackend = agentSessions.get(sessionId)?.projectContext?.backend || null
-    const result = await rollbackSessionTurn(sessionId, {
+    const result = await withSessionOperation(sessionId, 'rollback-turn', () => rollbackSessionTurn(sessionId, {
       turnIds,
       revision: body?.revision,
       ...(activeBackend ? { backend: activeBackend } : {}),
       isSessionBusy: () => isSessionFileRollbackBusy(sessionId),
-    })
+    }), 'rollback')
     sendJson(res, result.status === 'completed' || result.status === 'partial' ? 200 : result.status === 'blocked' ? 409 : 500, result)
     return true
   }

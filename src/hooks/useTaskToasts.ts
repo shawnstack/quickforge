@@ -9,11 +9,13 @@ export function useTaskToasts() {
   const handleTaskComplete = useTaskToastsStore((s) => s.handleTaskComplete)
   const addToast = useTaskToastsStore((s) => s.addToast)
   const dismissToast = useTaskToastsStore((s) => s.dismissToast)
+  const clearToasts = useTaskToastsStore((s) => s.clearToasts)
 
   return {
     toasts,
     handleTaskComplete,
     addToast,
     dismissToast,
+    clearToasts,
   }
 }

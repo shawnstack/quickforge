@@ -183,7 +183,7 @@ export function renderInteractionSection({
           </div>
         </div>
 
-        <div className="quickforge-settings-row">
+        <div className="quickforge-settings-row" data-mobile-hidden="true">
           <div className="quickforge-settings-row-main">
             <div className="quickforge-settings-row-title">
               {t('showContextUsage')}
@@ -195,7 +195,7 @@ export function renderInteractionSection({
           </div>
         </div>
 
-        <div className="quickforge-settings-row">
+        <div className="quickforge-settings-row" data-mobile-hidden="true">
           <div className="quickforge-settings-row-main">
             <div className="quickforge-settings-row-title">
               {t('showConversationTrace')}
